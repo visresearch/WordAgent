@@ -167,13 +167,6 @@ else:
     logger.warning("前端 dist 目录不存在: %s", FRONTEND_DIST_DIR)
 
 
-@app.get("/publish")
-async def publish():
-    """发布页 - WPS 加载项配置页面"""
-    publish_file = Path(__file__).parent.parent / "gui" / "resources" / "publish.html"
-    return FileResponse(publish_file, media_type="text/html")
-
-
 @app.get("/")
 async def root():
     """根路由 - 返回前端页面或 API 信息"""

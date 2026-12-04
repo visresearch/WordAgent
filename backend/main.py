@@ -13,13 +13,12 @@ from pathlib import Path
 
 def configure_gui_environment() -> None:
     """在导入 Qt 前配置渲染，兼容 Linux 驱动和打包环境。"""
-    # QWidget RHI 与 Chromium 使用独立的渲染路径。
+    # QWidget 与 Qt Quick 使用独立的渲染路径。
     os.environ.setdefault("QT_WIDGETS_RHI", "0")
-    os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
     if sys.platform != "linux":
         return
 
-    # 仅关闭 Chromium GPU 仍会让 Qt Quick 初始化 OpenGL。
+    # 使用软件渲染，兼容缺少 GLX 的环境。
     os.environ.setdefault("QT_XCB_GL_INTEGRATION", "none")
     os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
@@ -30,7 +29,7 @@ def configure_gui_environment() -> None:
         os.environ.setdefault("GIO_EXTRA_MODULES", "")
 
 
-# console_interface 的包初始化也会导入 QtWebEngine，必须提前配置渲染。
+# GUI 包初始化会导入 Qt，必须提前配置渲染。
 configure_gui_environment()
 
 

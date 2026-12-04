@@ -26,7 +26,7 @@ configure_logging(level=sys.argv[1], log_file=sys.argv[2], force=True)
 uvicorn.Config(lambda scope, receive, send: None, log_config=None, log_level=None, access_log=True)
 
 access = logging.getLogger('uvicorn.access')
-for path, status in [('/publish', 200), ('/jsplugindir/ribbon.xml', 304), ('/missing', 404), ('/failed', 500)]:
+for path, status in [('/api/version', 200), ('/jsplugindir/ribbon.xml', 304), ('/missing', 404), ('/failed', 500)]:
     access.info('%s - "%s %s HTTP/%s" %d', '127.0.0.1:12345', 'GET', path, '1.1', status)
 access.warning('access warning')
 
@@ -64,7 +64,7 @@ get_logger('test').error('business failure')
     assert "[ERROR][wence.test] business failure" in console
 
     debug_messages = [
-        '[DEBUG][uvicorn.access] 127.0.0.1:12345 - "GET /publish HTTP/1.1" 200',
+        '[DEBUG][uvicorn.access] 127.0.0.1:12345 - "GET /api/version HTTP/1.1" 200',
         '[DEBUG][uvicorn.access] 127.0.0.1:12345 - "GET /jsplugindir/ribbon.xml HTTP/1.1" 304',
         '[DEBUG][uvicorn.error] 127.0.0.1:12345 - "WebSocket /ws" [accepted]',
         "[DEBUG][uvicorn.error] connection open",

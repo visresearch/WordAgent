@@ -1,6 +1,8 @@
 # Changelog
 
-## [v0.7.0]
+## [v0.7.0-beta.1]
+
+(注意：此版本为beta测试版本)
 
 ### Added
 - 支持理解和生成word公式

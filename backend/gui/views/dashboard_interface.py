@@ -22,6 +22,33 @@ SERIES = (
 METRIC_CARDS = SERIES + (("cacheHitRate", "dashboard.metrics.cacheHitRate", QColor("#f59e0b")),)
 
 
+def _smooth_curve_points(values: list[float]) -> list[QPointF]:
+    """Interpolate the original buckets with shape-preserving cubic curves."""
+    if len(values) < 3:
+        return [QPointF(index, value) for index, value in enumerate(values)]
+
+    slopes = [right - left for left, right in zip(values, values[1:])]
+    tangents = [slopes[0]]
+    for left, right in zip(slopes, slopes[1:]):
+        # Flatten turning points and zero-usage plateaus to avoid invented peaks
+        # or negative token counts. The harmonic mean preserves monotonic runs.
+        tangents.append(2 * left * right / (left + right) if left * right > 0 else 0.0)
+    tangents.append(slopes[-1])
+
+    samples_per_interval = 32
+    points = [QPointF(0, values[0])]
+    for index, (left, right) in enumerate(zip(values, values[1:])):
+        control_left = left + tangents[index] / 3
+        control_right = right - tangents[index + 1] / 3
+        for step in range(1, samples_per_interval):
+            t = step / samples_per_interval
+            u = 1 - t
+            value = u**3 * left + 3 * u**2 * t * control_left + 3 * u * t**2 * control_right + t**3 * right
+            points.append(QPointF(index + t, max(min(left, right), min(max(left, right), value))))
+        points.append(QPointF(index + 1, right))
+    return points
+
+
 class _UsageLoadSignals(QObject):
     succeeded = Signal(int, str, object)
     failed = Signal(int, str, str)
@@ -408,11 +435,14 @@ class DashboardInterface(QWidget):
 
         for key, title_key, color in SERIES:
             series = QLineSeries()
-            for index, point in enumerate(self._points):
-                series.append(index, max(0.0, int(point.get(key, 0) or 0) / 1000))
+            values = [max(0.0, int(point.get(key, 0) or 0) / 1000) for point in self._points]
+            series.replace(_smooth_curve_points(values))
             series.setPointsVisible(len(self._points) == 1)
             series.setName(t(title_key))
-            series.setPen(QPen(color, 2.4))
+            pen = QPen(color, 2.4)
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            series.setPen(pen)
             self._chart.addSeries(series)
             series.attachAxis(axis_x)
             series.attachAxis(axis_y)

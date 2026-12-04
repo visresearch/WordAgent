@@ -11,7 +11,6 @@ from pathlib import Path
 
 # 独立启动 GUI 时也必须在导入 Qt 前配置渲染。
 os.environ.setdefault("QT_WIDGETS_RHI", "0")
-os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")
 if sys.platform == "linux":
     os.environ.setdefault("QT_XCB_GL_INTEGRATION", "none")
     os.environ.setdefault("QT_QUICK_BACKEND", "software")

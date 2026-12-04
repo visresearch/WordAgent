@@ -137,8 +137,6 @@ hiddenimports = [
     "PySide6.QtGui",
     "PySide6.QtPdf",
     "PySide6.QtWidgets",
-    "PySide6.QtWebEngineCore",
-    "PySide6.QtWebEngineWidgets",
     "app",
     "app.main",
     "app.core",
@@ -179,6 +177,9 @@ a = Analysis(
     hooksconfig={},
     runtime_hooks=[],
     excludes=[
+        "PySide6.QtWebEngineCore",
+        "PySide6.QtWebEngineWidgets",
+        "PySide6.QtWebEngineQuick",
         "resources.plugins",
         "wordagent_plugin_ocr",
         "wordagent_plugin_pdf",
