@@ -1,0 +1,106 @@
+/*
+ * Keep the native desktop navbar layout from 768px upward instead of collapsing
+ * Appearance, Language Switcher, and GitHub into the three-dot VPNavBarExtra menu,
+ * and place the language switcher immediately to the right of the appearance toggle:
+ *   Search -> Menu | Appearance | Translations | Social Links
+ */
+.VPNavBar .content-body .search {
+  order: 1;
+}
+
+.VPNavBar .content-body .menu {
+  order: 2;
+}
+
+.VPNavBar .content-body .appearance {
+  order: 3;
+}
+
+.VPNavBar .content-body .translations {
+  order: 4;
+}
+
+.VPNavBar .content-body .social-links {
+  order: 5;
+}
+
+.VPNavBar .content-body .extra {
+  order: 6;
+}
+
+.VPNavBar .content-body .hamburger {
+  order: 7;
+}
+
+@media (min-width: 768px) {
+  /* Never collapse into the three-dot (...) overflow switcher */
+  .VPNavBar .content-body .VPNavBarExtra {
+    display: none;
+  }
+
+  /* Show appearance toggle, language switcher, and social links inline */
+  .VPNavBar .content-body .VPNavBarAppearance,
+  .VPNavBar .content-body .VPNavBarTranslations,
+  .VPNavBar .content-body .VPNavBarSocialLinks {
+    display: flex;
+    align-items: center;
+  }
+
+  /* Divider between Appearance (order 3) and Translations (order 4) */
+  .VPNavBar .content-body .menu + .translations::before {
+    margin-left: 16px;
+    margin-right: 8px;
+  }
+
+  /* Divider between Translations (order 4) and Social Links (order 5) */
+  .VPNavBar .content-body .appearance + .social-links::before {
+    margin-left: 8px;
+    margin-right: 8px;
+  }
+}
+
+/* Keep mid-width viewports (768px-1119px, e.g. split screen / side pane) spacious */
+@media (min-width: 768px) and (max-width: 1119px) {
+  .VPNavBar .VPNavBarSearch {
+    padding-left: 12px;
+  }
+
+  .VPNavBar .VPNavBarSearchButton {
+    padding: 8px 10px;
+  }
+
+  .VPNavBar .VPNavBarSearchButton .text,
+  .VPNavBar .VPNavBarSearchButton .keys {
+    display: none;
+  }
+
+  .VPNavBar .VPNavBarMenuLink {
+    padding: 0 8px;
+  }
+
+  .VPNavBar .content-body .translations + .appearance::before {
+    margin-left: 6px;
+    margin-right: 10px;
+  }
+
+  .VPNavBar .content-body .menu + .translations::before {
+    margin-left: 10px;
+    margin-right: 4px;
+  }
+
+  .VPNavBar .content-body .appearance + .social-links::before {
+    margin-left: 4px;
+    margin-right: 4px;
+  }
+
+  .VPNavBar .VPNavBarTranslations .button {
+    padding: 0 8px;
+  }
+}
+
+/* Prevent the wide logo + bilingual site title from clipping into the sidebar scrollbar */
+@media (min-width: 960px) {
+  .VPNavBarTitle.has-sidebar .title {
+    font-size: 14.5px;
+  }
+}
