@@ -446,7 +446,7 @@ def extract_and_save_memory(
         dict[str, bool]: {"added": True/False}
     """
     if not is_long_term_memory_enabled():
-        logger.info("[Memory] 长期记忆开关关闭，跳过自动记忆提取")
+        logger.debug("[Memory] 长期记忆开关关闭，跳过自动记忆提取")
         return {"added": False}
 
     if not conversation or not llm:
@@ -457,7 +457,7 @@ def extract_and_save_memory(
         return {"added": False}
 
     if latest_turn_conversation.strip() != conversation.strip():
-        logger.info("[Memory] 记忆提取仅使用最近一轮 user/assistant 对话")
+        logger.debug("[Memory] 记忆提取仅使用最近一轮 user/assistant 对话")
 
     prompt = _build_extract_prompt(latest_turn_conversation)
 
@@ -471,27 +471,28 @@ def extract_and_save_memory(
             content = response.text.strip()
 
         if not content:
-            logger.info("[Memory] LLM 未返回任何内容")
+            logger.debug("[Memory] LLM 未返回任何内容")
             return {"added": False}
 
         items = _parse_extracted_items(content)
         if not items:
-            logger.info("[Memory] 未提取到有效记忆条目")
+            logger.debug("[Memory] 未提取到有效记忆条目")
             return {"added": False}
 
-        logger.info(f"[Memory] 提取到 {len(items)} 条候选记忆")
+        logger.debug(f"[Memory] 提取到 {len(items)} 条候选记忆")
 
         added_count = 0
         for item in items:
             success, reason = _add_item(item)
             if success:
                 added_count += 1
-                logger.info(f"[Memory] 添加: {item[:40]}... ({reason})")
+                logger.debug(f"[Memory] 添加: {item[:40]}... ({reason})")
             else:
-                logger.info(f"[Memory] 跳过: {item[:40]}... ({reason})")
+                logger.debug(f"[Memory] 跳过: {item[:40]}... ({reason})")
 
         current_count = _get_item_count()
-        logger.info(f"[Memory] 记忆提取完成: 新增 {added_count} 条, 当前共 {current_count} 条")
+        log_summary = logger.info if added_count else logger.debug
+        log_summary("[Memory] 记忆提取完成: 新增 %s 条, 当前共 %s 条", added_count, current_count)
 
         return {"added": added_count > 0}
 

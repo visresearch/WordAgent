@@ -356,7 +356,7 @@ def _wrap_mcp_tool_for_sync(tool, loop: asyncio.AbstractEventLoop, call_timeout_
     def sync_fn(**kwargs):
         import time as _time
 
-        logger.info(f"[MCP] ▶ 调用 {tool.name}，参数: {list(kwargs.keys())}")
+        logger.debug(f"[MCP] ▶ 调用 {tool.name}，参数: {list(kwargs.keys())}")
         _emit_stream_event(
             {
                 "type": "mcp_tool_call",
@@ -382,7 +382,7 @@ def _wrap_mcp_tool_for_sync(tool, loop: asyncio.AbstractEventLoop, call_timeout_
                     "content": f"MCP 工具 {tool.name} 已返回结果",
                 }
             )
-            logger.info(f"[MCP] ✅ {tool.name} 完成，耗时 {_time.time() - t0:.1f}s")
+            logger.debug(f"[MCP] ✅ {tool.name} 完成，耗时 {_time.time() - t0:.1f}s")
             return model_output
         except concurrent.futures.TimeoutError:
             future.cancel()
@@ -439,7 +439,7 @@ async def load_mcp_tools() -> tuple[list, list, list[dict[str, str]]]:
 
     config = _load_mcp_server_configs()
     if not config:
-        logger.info("[MCP] ℹ️ 未配置 MCP 服务器，跳过加载")
+        logger.debug("[MCP] ℹ️ 未配置 MCP 服务器，跳过加载")
         return [], [], []
 
     try:
@@ -460,7 +460,7 @@ async def load_mcp_tools() -> tuple[list, list, list[dict[str, str]]]:
             wrapped = [_wrap_mcp_tool_for_sync(t, loop) for t in raw_tools]
             all_tools.extend(wrapped)
             live_clients.append(client)
-            logger.info(f"[MCP] ✅ {name}: 已加载 {len(wrapped)} 个工具")
+            logger.debug(f"[MCP] ✅ {name}: 已加载 {len(wrapped)} 个工具")
             logger.debug(f"[MCP] {name} 工具列表: {[t.name for t in wrapped]}")
         except Exception as e1:
             # SSE 连接失败时，尝试以 streamable_http 重试
@@ -472,7 +472,7 @@ async def load_mcp_tools() -> tuple[list, list, list[dict[str, str]]]:
                     wrapped = [_wrap_mcp_tool_for_sync(t, loop) for t in raw_tools]
                     all_tools.extend(wrapped)
                     live_clients.append(client)
-                    logger.info(f"[MCP] ✅ {name}: 已加载 {len(wrapped)} 个工具 (streamable_http 回退)")
+                    logger.debug(f"[MCP] ✅ {name}: 已加载 {len(wrapped)} 个工具 (streamable_http 回退)")
                     continue
                 except Exception as e2:
                     logger.error(f"[MCP] ❌ {name}: 加载失败 (含 streamable_http 回退): {e2}")
@@ -485,7 +485,7 @@ async def load_mcp_tools() -> tuple[list, list, list[dict[str, str]]]:
                 failed_servers.append({"name": name, "error": str(e1)})
 
     if all_tools:
-        logger.info(f"[MCP] 📊 共加载 {len(all_tools)} 个工具 (来自 {len(live_clients)} 个服务器)")
+        logger.debug(f"[MCP] 📊 共加载 {len(all_tools)} 个工具 (来自 {len(live_clients)} 个服务器)")
     else:
         logger.error("[MCP] ⚠️ 所有 MCP 服务器均加载失败，无可用工具")
 

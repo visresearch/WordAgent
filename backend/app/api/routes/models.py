@@ -280,7 +280,7 @@ async def get_provider_models(request: ProviderModelsRequest):
             else:
                 url = f"{base}/v1/models"
 
-            logger.info(f"📡 获取 Anthropic 模型列表: {url}")
+            logger.debug(f"📡 获取 Anthropic 模型列表: {url}")
             headers = {
                 "x-api-key": request.api_key,
                 "anthropic-version": "2023-06-01",
@@ -305,7 +305,7 @@ async def get_provider_models(request: ProviderModelsRequest):
         else:
             # 标准化 base_url（自动补全 /v1）
             base_url = normalize_base_url(request.base_url)
-            logger.info(f"📡 获取 OpenAI 兼容模型列表: {base_url}")
+            logger.debug(f"📡 获取 OpenAI 兼容模型列表: {base_url}")
 
             # 创建 OpenAI 客户端
             client = AsyncOpenAI(

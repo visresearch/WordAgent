@@ -118,7 +118,7 @@ async def submit_tool_response(chat_id: str, data: dict):
     """前端通过 WebSocket 回传工具结果时调用。"""
     if chat_id not in _pending_tool_requests or is_stop_requested(chat_id):
         # 停止后忽略迟到的工具回包，避免再次唤醒 agent 流程
-        logger.info(f"[ToolCallback] ⛔ 忽略回传（已停止）session={chat_id}")
+        logger.debug(f"[ToolCallback] ⛔ 忽略回传（已停止）session={chat_id}")
         return
     try:
         data = await asyncio.to_thread(persist_inline_images, data)

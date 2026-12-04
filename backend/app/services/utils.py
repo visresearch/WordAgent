@@ -81,7 +81,7 @@ def try_init_langsmith() -> bool:
                 continue
             seen.add(resolved)
             if resolved.exists():
-                logger.info(f"[LangSmith] 加载 .env: {resolved}")
+                logger.debug(f"[LangSmith] 加载 .env: {resolved}")
                 load_dotenv(resolved, override=False)
 
         if os.environ.get("LANGSMITH_TRACING", "").lower() == "false":

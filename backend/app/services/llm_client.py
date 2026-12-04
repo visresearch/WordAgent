@@ -279,7 +279,7 @@ def _apply_reasoning_content_patches():
         import langchain_core.output_parsers.openai_tools as _oa_tools
 
         _oa_tools.parse_tool_call = _patched_parse_tool_call
-        logger.info("[LLM] ✅ parse_tool_call JSON 智能修复 patch 已应用")
+        logger.debug("[LLM] ✅ parse_tool_call JSON 智能修复 patch 已应用")
     except Exception as e:
         logger.error(f"[LLM] ⚠️ patch parse_tool_call 失败: {e}")
 
@@ -342,11 +342,11 @@ def _apply_reasoning_content_patches():
 
         _ai_mod.parse_partial_json = _patched_parse_partial_json
 
-        logger.info("[LLM] ✅ parse_partial_json trailing-comma patch 已应用（utils + ai）")
+        logger.debug("[LLM] ✅ parse_partial_json trailing-comma patch 已应用（utils + ai）")
     except Exception as e:
         logger.error(f"[LLM] ⚠️ patch parse_partial_json 失败: {e}")
 
-    logger.info("[LLM] ✅ DeepSeek reasoning_content patch 已应用")
+    logger.debug("[LLM] ✅ DeepSeek reasoning_content patch 已应用")
 
 
 _apply_reasoning_content_patches()
@@ -767,7 +767,7 @@ def _resolve_llm_params(model_name: str, provider: str = "") -> tuple[dict, str]
             disable_extra = get_disable_thinking_extra_body(actual_model_name)
             if disable_extra:
                 kwargs["extra_body"] = disable_extra
-                logger.info("[LLM] Reasoning Effort=none，已发送禁用 thinking 参数")
+                logger.debug("[LLM] Reasoning Effort=none，已发送禁用 thinking 参数")
 
     return kwargs, effort
 

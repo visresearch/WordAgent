@@ -56,7 +56,7 @@ def _extract_long_term_memory_sync(memory_conversation: dict | None, model: str,
     )
 
     if not is_long_term_memory_enabled():
-        logger.info("[WebSocket] 长期记忆开关关闭，跳过自动提取")
+        logger.debug("[WebSocket] 长期记忆开关关闭，跳过自动提取")
         return
 
     if not (
@@ -64,7 +64,7 @@ def _extract_long_term_memory_sync(memory_conversation: dict | None, model: str,
         and str(memory_conversation.get("user", "")).strip()
         and str(memory_conversation.get("assistant", "")).strip()
     ):
-        logger.info("[WebSocket] 跳过长期记忆提取：未收到本轮完整 user/assistant 对话")
+        logger.debug("[WebSocket] 跳过长期记忆提取：未收到本轮完整 user/assistant 对话")
         return
 
     conversation = (
@@ -416,7 +416,7 @@ async def _persist_chat_turn(
 
     assistant_text = (assistant_content or "").strip()
     if not assistant_text and not (tool_json or {}).get("calls"):
-        logger.info("[WebSocket] 跳过会话保存：assistant 内容和 tool_json 都为空")
+        logger.debug("[WebSocket] 跳过会话保存：assistant 内容和 tool_json 都为空")
         return
 
     try:
@@ -453,7 +453,7 @@ async def _persist_chat_turn(
                 logger.error(f"[WebSocket] assistant 保存失败：session 不存在 id={session_id}")
                 return
             await db.commit()
-            logger.info(
+            logger.debug(
                 f"[WebSocket] 已保存会话消息 session={session_id}, tools={len((tool_json or {}).get('calls', []))}"
             )
     except Exception as e:

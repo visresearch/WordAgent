@@ -84,7 +84,7 @@ async def lifespan(app: FastAPI):
             app.state.checkpointer = checkpointer
             memory_tasks: set[asyncio.Task] = set()
             app.state.memory_tasks = memory_tasks
-            logger.info("LangGraph Checkpointer 已初始化")
+            logger.debug("LangGraph Checkpointer 已初始化")
             mcp_runtime.set_ready(True)
             try:
                 yield
@@ -162,7 +162,7 @@ if FRONTEND_DIST_DIR.exists():
         return response
 
     app.mount("/jsplugindir", StaticFiles(directory=str(FRONTEND_DIST_DIR), html=True), name="jsplugindir")
-    logger.info("前端插件已挂载: /jsplugindir/ -> %s", FRONTEND_DIST_DIR)
+    logger.debug("前端插件已挂载: /jsplugindir/ -> %s", FRONTEND_DIST_DIR)
 else:
     logger.warning("前端 dist 目录不存在: %s", FRONTEND_DIST_DIR)
 

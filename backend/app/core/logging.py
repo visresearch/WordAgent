@@ -67,6 +67,46 @@ class ColorFormatter(logging.Formatter):
         return f"{color}{message}{ANSI_RESET}"
 
 
+class RoutineLogFilter(logging.Filter):
+    """Demote routine third-party INFO records before handlers check their levels."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.levelno != logging.INFO:
+            return True
+
+        args = record.args
+        status = None
+        routine = False
+        if record.name == "uvicorn.access":
+            if record.msg == '%s - "%s %s HTTP/%s" %d' and isinstance(args, tuple) and len(args) == 5:
+                status = args[4]
+        elif record.name == "uvicorn.error":
+            routine = record.msg in (
+                '%s - "WebSocket %s" [accepted]',
+                "connection open",
+                "connection closed",
+            )
+        elif record.name in ("httpx", "httpx2"):
+            if record.msg == 'HTTP Request: %s %s "%s %d %s"' and isinstance(args, tuple) and len(args) == 5:
+                status = args[3]
+        elif record.name == "mcp.server.lowlevel.server":
+            routine = record.msg == "Processing request of type %s"
+        elif record.name == "mcp.server.streamable_http_manager":
+            routine = record.msg in (
+                "StreamableHTTP session manager started",
+                "StreamableHTTP session manager shutting down",
+            )
+
+        # Keep failed HTTP requests and unknown record formats visible at INFO.
+        if routine or (isinstance(status, int) and 200 <= status < 400):
+            record.levelno = logging.DEBUG
+            record.levelname = logging.getLevelName(logging.DEBUG)
+        return True
+
+
+_routine_log_filter = RoutineLogFilter()
+
+
 def strip_ansi(text: str) -> str:
     """Remove ANSI escape sequences from text."""
 
@@ -150,20 +190,30 @@ def configure_logging(
     root.setLevel(log_level)
     logging.captureWarnings(True)
 
-    # Let uvicorn use the same handlers and formatting. Passing log_config=None
-    # to uvicorn.run keeps these settings intact.
-    for logger_name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+    # Keep the shared configuration intact with log_config=None and
+    # log_level=None in uvicorn.run. Demote routine records rather than
+    # disabling access logging, so DEBUG can still show successful requests.
+    for logger_name in (
+        "uvicorn",
+        "uvicorn.error",
+        "uvicorn.access",
+        "httpx",
+        "httpx2",
+        "mcp.server.lowlevel.server",
+        "mcp.server.streamable_http_manager",
+    ):
         logger = logging.getLogger(logger_name)
         logger.handlers.clear()
         logger.propagate = True
-        logger.setLevel(logging.WARNING if logger_name == "uvicorn.access" else log_level)
+        logger.setLevel(log_level)
+        logger.addFilter(_routine_log_filter)
 
     for logger_name in (
         "sqlalchemy",
         "sqlalchemy.engine",
         "sqlalchemy.pool",
-        "httpx",
         "httpcore",
+        "httpcore2",
         "mcp.client.streamable_http",
     ):
         logger = logging.getLogger(logger_name)

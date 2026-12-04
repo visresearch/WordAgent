@@ -276,7 +276,7 @@ async def test_mcp_server(payload: MCPServerTestRequest):
 
             try:
                 await _check_mcp_connection(url, transport, headers, timeout)
-                logger.info("[MCP 测试] %s (%s): MCP 握手成功", server_name, transport)
+                logger.debug("[MCP 测试] %s (%s): MCP 握手成功", server_name, transport)
                 return {
                     "success": True,
                     "message": f"{server_name} 连接成功（MCP 握手成功）",

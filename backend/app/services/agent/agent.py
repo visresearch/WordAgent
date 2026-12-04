@@ -389,7 +389,7 @@ async def process_writing_request_stream(
         mode = "agent"
 
     logger.info("[Agent] 开始处理请求")
-    logger.info(f"[Agent] 模式: {mode}")
+    logger.debug(f"[Agent] 模式: {mode}")
 
     model_name = resolve_model(model or "auto", provider or "")
     llm = init_chat_model_with_reasoning(model_name, provider=provider or "")
@@ -412,7 +412,7 @@ async def process_writing_request_stream(
         mcp_failed_servers = []
     mcp_tool_names = {t.name for t in mcp_tools}
     tools = get_base_tools_for_mode(mode) + mcp_tools
-    logger.info(f"[Agent] 已注册 {len(tools)} 个业务工具，中间件将追加 write_todos")
+    logger.debug(f"[Agent] 已注册 {len(tools)} 个业务工具，中间件将追加 write_todos")
     logger.debug(f"[Agent] 工具列表: {[t.name for t in tools]}")
 
     # 系统提示只保留模式规则及工具/技能说明，不混入逐轮变化的用户上下文。
@@ -464,7 +464,7 @@ async def process_writing_request_stream(
         if is_long_term_memory_enabled():
             long_term_prompt = build_long_term_memory_prompt()
             if long_term_prompt:
-                logger.info("[Agent] 已将长期记忆注入用户消息")
+                logger.debug("[Agent] 已将长期记忆注入用户消息")
         user_prompt_options = {
             "custom_prompt": get_custom_prompt(),
             "request_time": datetime.now().astimezone(),
@@ -491,7 +491,7 @@ async def process_writing_request_stream(
                     + "\n".join(f"  - {line}" for line in range_lines)
                 )
             context_sections.append(selection_context)
-            logger.info(f"[Agent] 文档范围: {document_range}")
+            logger.debug(f"[Agent] 文档范围: {document_range}")
 
         # 注入文档全局元信息（支持多文档）
         if meta_list:
@@ -718,7 +718,7 @@ async def process_writing_request_stream(
                     if normalized_usage["input_tokens"] > 0:
                         _last_input_tokens = normalized_usage["input_tokens"]
                         tokens_k = _last_input_tokens / 1000
-                        logger.info(f"[Agent] 当前上下文: {tokens_k:.1f}k tokens")
+                        logger.debug(f"[Agent] 当前上下文: {tokens_k:.1f}k tokens")
                         yield f"data: {json.dumps({'type': 'token_stats', 'current_tokens': _last_input_tokens, 'max_tokens': MAX_CONTEXT_TOKENS}, ensure_ascii=False)}\n\n"
 
                     if getattr(msg, "tool_calls", None):
@@ -752,7 +752,7 @@ async def process_writing_request_stream(
                     has_tool_result = True
 
                     if tool_name == "run_sub_agent":
-                        logger.info("[Agent] ⏭️ 跳过 run_sub_agent 工具返回值")
+                        logger.debug("[Agent] ⏭️ 跳过 run_sub_agent 工具返回值")
                         if isinstance(content, str) and content.startswith("Sub-agent execution failed"):
                             yield f"data: {json.dumps({'type': 'status', 'content': content}, ensure_ascii=False)}\n\n"
                         elif isinstance(content, str) and content:
@@ -761,7 +761,7 @@ async def process_writing_request_stream(
 
                     # MCP 工具日志
                     if tool_name in mcp_tool_names:
-                        logger.info(
+                        logger.debug(
                             f"[Agent] MCP 工具 {tool_name} 返回类型: {type(content).__name__}, 预览: {str(content)[:200]}"
                         )
                     continue
@@ -809,7 +809,7 @@ async def process_writing_request_stream(
 
             elif input_type == "custom":
                 # stream_writer 输出（工具状态消息）
-                logger.info(f"[Agent] 事件: {_summarize_custom_event(chunk)}")
+                logger.debug(f"[Agent] 事件: {_summarize_custom_event(chunk)}")
                 logger.debug(f"[Agent] 自定义输出: {chunk}")
                 if chunk:
                     if isinstance(chunk, dict):

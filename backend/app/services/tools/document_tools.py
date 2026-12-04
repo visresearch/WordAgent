@@ -528,7 +528,7 @@ def _compact_doc_json(doc_json: dict) -> str:
             compact[key] = ordered_doc[key]
 
     result = json.dumps(compact, ensure_ascii=False)
-    logger.info(f"[read_document] 📦 文档过大 ({len(full)} chars)，已精简为 {len(result)} chars（纯文本模式）")
+    logger.debug(f"[read_document] 📦 文档过大 ({len(full)} chars)，已精简为 {len(result)} chars（纯文本模式）")
     return result
 
 
@@ -579,7 +579,7 @@ def _read_document_impl(
                 "mode": read_mode,
             }
         )
-    logger.info(
+    logger.debug(
         "[read_document] 请求前端发送文档 "
         f"(startParaIndex={startParaIndex}, endParaIndex={endParaIndex}, "
         f"startParaID={startParaID}, endParaID={endParaID}, docId={resolved_doc_id}, mode={read_mode})"
@@ -587,7 +587,7 @@ def _read_document_impl(
 
     chat_id = _current_chat_id.get(None)
     if is_stop_requested(chat_id):
-        logger.info("[read_document] ⛔ 检测到停止请求，终止读取")
+        logger.debug("[read_document] ⛔ 检测到停止请求，终止读取")
         return ""
 
     if chat_id:
@@ -607,7 +607,7 @@ def _read_document_impl(
                     result_type = result.get("type", "?")
                     logger.debug(f"[read_document] 收到回传: type={result_type}, keys={list(result.keys())}")
                     if result_type == "stop" or result.get("error") == "stopped_by_user":
-                        logger.info("[read_document] ⛔ 用户已停止，终止读取")
+                        logger.debug("[read_document] ⛔ 用户已停止，终止读取")
                         return ""
                     if result.get("error"):
                         err_msg = result.get("error")
@@ -639,7 +639,7 @@ def _read_document_impl(
                             for block in content_blocks
                             if isinstance(block, dict) and isinstance(block.get("tables"), list)
                         )
-                        logger.info(
+                        logger.debug(
                             f"[read_document] ✅ 收到文档，段落数: {para_count}，表格数: {table_count}，图片数: {image_count}"
                         )
                         if writer:
@@ -785,11 +785,11 @@ def _search_document_impl(query: DocumentQuery, docId: RequiredDocIdInput) -> st
                 "docId": resolved_doc_id,
             }
         )
-    logger.info(f"[search_document] 请求前端搜索文档 (type={query_type}, filters={filters}, docId={resolved_doc_id})")
+    logger.debug(f"[search_document] 请求前端搜索文档 (type={query_type}, filters={filters}, docId={resolved_doc_id})")
 
     chat_id = _current_chat_id.get(None)
     if is_stop_requested(chat_id):
-        logger.info("[search_document] ⛔ 检测到停止请求，终止搜索")
+        logger.debug("[search_document] ⛔ 检测到停止请求，终止搜索")
         return '{"matches": [], "matchCount": 0, "error": "stopped_by_user"}'
 
     if chat_id:
@@ -805,7 +805,7 @@ def _search_document_impl(query: DocumentQuery, docId: RequiredDocIdInput) -> st
                 try:
                     result = future.result(timeout=35)
                     if result.get("type") == "stop" or result.get("error") == "stopped_by_user":
-                        logger.info("[search_document] ⛔ 用户已停止，终止搜索")
+                        logger.debug("[search_document] ⛔ 用户已停止，终止搜索")
                         return '{"matches": [], "matchCount": 0, "error": "stopped_by_user"}'
                     matches = result.get("matches", [])
                     match_count = result.get("matchCount", 0)
@@ -847,7 +847,7 @@ def _search_document_impl(query: DocumentQuery, docId: RequiredDocIdInput) -> st
                             break
 
                     if match_count > 0:
-                        logger.info(
+                        logger.debug(
                             f"[search_document] ✅ 查询完成，匹配 {match_count} 项，"
                             f"涉及段落索引 {matched_para_indices}，段落ID {matched_para_ids}"
                         )
@@ -934,7 +934,7 @@ def _delete_document_impl(startParaID: ParaIdInput, endParaID: ParaIdInput = Non
         )
         frontend_result = _wait_for_frontend_mutation(request_id)
 
-    logger.info(f"[delete_document] 请求前端删除范围 (startParaID={start_id}, endParaID={end_id}, docId={resolved_doc_id})")
+    logger.debug(f"[delete_document] 请求前端删除范围 (startParaID={start_id}, endParaID={end_id}, docId={resolved_doc_id})")
     stopped = bool(frontend_result) and (
         frontend_result.get("type") == "stop" or frontend_result.get("error") == "stopped_by_user"
     )
@@ -1207,7 +1207,7 @@ def _insert_break_impl(paraID: RequiredParaIdInput, breakType: BreakType | str) 
             }
         )
         frontend_result = _wait_for_frontend_mutation(request_id)
-    logger.info(
+    logger.debug(
         "[insert_break] 请求前端插入断行 (paraID=%s, breakType=%s)",
         normalized_para_id,
         normalized_break_type,
@@ -1259,7 +1259,7 @@ def _create_document_impl() -> str:
                 "content": "📄 正在创建新的空白 DOCX 文档",
             }
         )
-    logger.info("[create_document] 请求前端创建并打开新的空白 DOCX 文档")
+    logger.debug("[create_document] 请求前端创建并打开新的空白 DOCX 文档")
 
     # 创建文档是异步的：如果后续紧接着调用 generate_document，必须等新文档
     # 真正打开后再继续，否则内容可能误写入原活动文档。

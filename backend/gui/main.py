@@ -113,7 +113,7 @@ def ensure_wps_cloud_service():
     warnings or suffer a 10-second startup delay.
     """
     if is_port_listening(58890):
-        logger.info("wpscloudsvr 已在运行 (58890 端口已监听)")
+        logger.debug("wpscloudsvr 已在运行 (58890 端口已监听)")
         return True
 
     svr_path = _find_wpscloudsvr()
@@ -123,7 +123,7 @@ def ensure_wps_cloud_service():
         return False
 
     logger.info("58890 端口未监听，正在启动 wpscloudsvr")
-    logger.info("找到 wpscloudsvr: %s", svr_path)
+    logger.debug("找到 wpscloudsvr: %s", svr_path)
     try:
         if IS_WINDOWS:
             CREATE_NO_WINDOW = 0x08000000

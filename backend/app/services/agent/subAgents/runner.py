@@ -132,7 +132,7 @@ def run_sub_agent_task(
     # 状态消息
     emojis = {"reviewer": "🔍", "explore": "🗺️", "plan": "📋", "general-purpose": "🤖"}
     writer({"type": "status", "content": f"{emojis.get(agent_type, '🤖')} 启动 {agent_type}: {description}"})
-    logger.info(f"[SubAgent] 启动 {agent_type}: {description}")
+    logger.debug(f"[SubAgent] 启动 {agent_type}: {description}")
 
     # 解析工具
     tools, _ = resolve_sub_agent_tools(agent_type)
@@ -169,7 +169,7 @@ def run_sub_agent_task(
         for stream_item in app.stream(input={"messages": messages}, stream_mode=["values", "custom"], config=config):
             chat_id = _current_chat_id.get(None)
             if is_stop_requested(chat_id):
-                logger.info(f"[SubAgent] ⛔ 停止信号")
+                logger.debug(f"[SubAgent] ⛔ 停止信号")
                 break
 
             if not isinstance(stream_item, tuple):
@@ -198,7 +198,7 @@ def run_sub_agent_task(
         writer(
             {"type": "status", "content": f"✅ {agent_type} 完成，耗时 {duration:.1f}s，工具调用 {tool_call_count} 次"}
         )
-        logger.info(f"[SubAgent] ✅ {agent_type} 完成")
+        logger.debug(f"[SubAgent] ✅ {agent_type} 完成")
 
     except Exception as e:
         logger.error(f"[SubAgent] ❌ 失败: {e}")

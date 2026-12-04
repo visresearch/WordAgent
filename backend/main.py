@@ -104,7 +104,7 @@ def start_api_server():
             host=settings.HOST,
             port=settings.PORT,
             reload=False,
-            log_level="info",
+            log_level=None,
             log_config=None,
             access_log=True,
             ws_ping_interval=60,
@@ -148,9 +148,9 @@ if __name__ == "__main__":
     logger = get_logger("main")
     if loaded_env_paths:
         for env_path in loaded_env_paths:
-            logger.info("已加载配置: %s", env_path)
+            logger.debug("已加载配置: %s", env_path)
     else:
-        logger.info("未找到 .env，继续使用系统环境变量")
+        logger.debug("未找到 .env，继续使用系统环境变量")
 
     logger.info(r"""
 ██╗    ██╗███████╗███╗   ██╗ ██████╗███████╗     █████╗ ██╗

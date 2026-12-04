@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import uuid
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from app.core.logging import get_logger
 from app.services.plugins import manager
 
 router = APIRouter()
+logger = get_logger(__name__)
 _lock = threading.Lock()
 _operations: dict[str, dict] = {}
 _busy: set[str] = set()
@@ -50,8 +53,8 @@ def _start(plugin_id: str, action: str, source: str = "") -> dict:
         }
 
     def run():
-        def log(line):
-            print(f"[plugin:{plugin_id}] {line}", flush=True)
+        def log(line, *, level=logging.DEBUG):
+            logger.log(level, "[plugin:%s] %s", plugin_id, line)
             with _lock:
                 _operations[operation_id]["logs"].append(str(line))
                 _operations[operation_id]["logs"] = _operations[operation_id]["logs"][-400:]
@@ -64,7 +67,7 @@ def _start(plugin_id: str, action: str, source: str = "") -> dict:
                 manager.remove_plugin(plugin_id, log)
         except Exception as exc:
             error = str(exc) or type(exc).__name__
-            log(error)
+            log(error, level=logging.ERROR)
         finally:
             with _lock:
                 _busy.discard(plugin_id)
