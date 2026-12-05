@@ -1,6 +1,8 @@
 <template>
-  <div class="template-paper" aria-hidden="true">
-    <img v-if="thumbnail && !imageFailed" :src="thumbnail" alt="" @error="imageFailed = true" />
+  <div class="template-paper" :style="{ aspectRatio }" aria-hidden="true">
+    <img v-if="thumbnail && !imageFailed" :src="thumbnail" alt="" loading="lazy"
+      @load="setPageSize($event.target.naturalWidth, $event.target.naturalHeight)" @error="imageFailed = true" />
+    <TemplatePreview v-else-if="docxUrl" :url="docxUrl" format="docx" cover @page-size="setPageSize" />
     <div v-else class="template-paper-text">
       <p
         v-for="(line, index) in lines"
@@ -12,17 +14,26 @@
 </template>
 
 <script>
+import TemplatePreview from './TemplatePreview.vue';
+
 export default {
+  components: { TemplatePreview },
   props: {
     entry: { type: Object, required: true },
-    thumbnail: { type: String, default: '' }
+    thumbnail: { type: String, default: '' },
+    docxUrl: { type: String, default: '' }
   },
-  data: () => ({ imageFailed: false }),
+  data: () => ({ imageFailed: false, aspectRatio: '210 / 297' }),
   computed: {
     lines() {
       return this.entry.coverLines?.length
         ? this.entry.coverLines
         : [{ text: this.entry.name, heading: true, centered: true }];
+    }
+  },
+  methods: {
+    setPageSize(width, height) {
+      if (width > 0 && height > 0) this.aspectRatio = `${width} / ${height}`;
     }
   }
 };
@@ -31,12 +42,9 @@ export default {
 <style scoped>
 .template-paper {
   position: relative;
-  aspect-ratio: 210 / 297;
   overflow: hidden;
   background: #fff;
   color: #2a3040;
-  border: 1px solid #e5e8ef;
-  box-shadow: 0 4px 13px #28325417;
   container-type: inline-size;
 }
 .template-paper img {

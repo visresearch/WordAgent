@@ -4,7 +4,7 @@
       <!-- 项目图标和名称 -->
       <div class="project-info">
         <div class="project-icon">
-          <img class="icon-logo" src="/assets/robot.svg" alt="WenCe AI" />
+          <img class="icon-logo" src="../../../../shared/assets/icons/robot.svg" alt="WenCe AI" />
         </div>
         <h1 class="project-name">
           {{ $t('about.product') }}

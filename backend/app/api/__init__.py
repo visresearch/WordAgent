@@ -4,11 +4,12 @@ WenCe AI Writing Assistant - API 模块
 
 from fastapi import APIRouter
 
-from app.api.routes import chat, files, models, plugins, sessions, settings, skills, templates, usage
+from app.api.routes import chat, desktop, files, models, plugins, sessions, settings, skills, templates, usage
 
 api_router = APIRouter()
 
 api_router.include_router(usage.router, tags=["Token usage"])
+api_router.include_router(desktop.router, tags=["Desktop"])
 
 # 注册路由
 api_router.include_router(chat.router, prefix="/chat", tags=["聊天处理"])

@@ -54,6 +54,29 @@ def _white_canvas(width: int, height: int) -> QImage:
     return image
 
 
+def pdf_preview(path: Path, page: int | None = None) -> bytes | int:
+    """Count pages in an archived PDF or render a one-based page as a gallery PNG."""
+    pdf = QPdfDocument(None)
+    try:
+        if pdf.load(str(path)) != QPdfDocument.Error.None_ or not pdf.pageCount():
+            raise ValueError("Cannot open the template preview")
+        if page is None:
+            return pdf.pageCount()
+        if not 1 <= page <= pdf.pageCount():
+            raise FileNotFoundError("Template page not found")
+        size = pdf.pagePointSize(page - 1).toSize().scaled(QSize(1250, 1600), Qt.KeepAspectRatio)
+        image = _white_canvas(size.width(), size.height())
+        with QPainter(image) as painter:
+            painter.drawImage(0, 0, _render_page(pdf, page - 1, size))
+        buf = QBuffer()
+        buf.open(QIODevice.WriteOnly)
+        if not image.save(buf, "PNG"):
+            raise ValueError("Cannot render the template preview")
+        return bytes(buf.data())
+    finally:
+        pdf.close()
+
+
 def render_document_view(
     pdf: bytes, request_id: UUID, page_start: int, page_end: int, mode: ViewMode
 ) -> None:
@@ -120,11 +143,6 @@ def document_view_image_block(path: Path) -> dict:
     resolved = path.resolve(strict=True)
     if resolved.parent.parent != root or resolved != path or resolved.suffix != ".png":
         raise ValueError("Invalid rendered document image path.")
-    return vision_image_block(resolved)
-
-
-def vision_image_block(resolved: Path) -> dict:
-    """Encode a caller-validated image as a model input."""
     image = QImage(str(resolved))
     if image.isNull():
         raise ValueError("Unable to open the rendered document image.")

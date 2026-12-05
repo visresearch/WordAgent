@@ -46,7 +46,7 @@ class GenerateDocumentSummaryTests(unittest.TestCase):
         document = DocumentOutput(paragraphs=[], styles={})
         with (
             patch("app.services.tools.document_tools.get_stream_writer", return_value=events.append),
-            patch("app.services.tools.document_tools._wait_for_frontend_mutation", return_value=frontend_response),
+            patch("app.services.tools.document_tools._wait_for_frontend_response", return_value=frontend_response),
         ):
             result = _generate_document_impl(document, 9, 0)
 
@@ -72,7 +72,7 @@ class GenerateDocumentSummaryTests(unittest.TestCase):
         document = DocumentOutput(paragraphs=[], styles={})
         with (
             patch("app.services.tools.document_tools.get_stream_writer", return_value=lambda _: None),
-            patch("app.services.tools.document_tools._wait_for_frontend_mutation", return_value=frontend_response),
+            patch("app.services.tools.document_tools._wait_for_frontend_response", return_value=frontend_response),
         ):
             result = _generate_document_impl(document, 9, 0)
 
@@ -87,7 +87,7 @@ class GenerateDocumentSummaryTests(unittest.TestCase):
         })
         with (
             patch("app.services.tools.document_tools.get_stream_writer", return_value=events.append),
-            patch("app.services.tools.document_tools._wait_for_frontend_mutation", return_value={"success": True}),
+            patch("app.services.tools.document_tools._wait_for_frontend_response", return_value={"success": True}),
         ):
             _generate_document_impl(document, 9, 0)
 

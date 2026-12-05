@@ -12,16 +12,10 @@ class CreateDocumentToolTests(unittest.TestCase):
             result = _create_document_impl()
 
         self.assertIn("new blank DOCX", result)
-        self.assertEqual(
-            events,
-            [
-                {
-                    "type": "create_document",
-                    "format": "docx",
-                    "content": "📄 正在创建新的空白 DOCX 文档",
-                }
-            ],
-        )
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["type"], "create_document")
+        self.assertEqual(events[0]["format"], "docx")
+        self.assertTrue(events[0]["requestId"])
 
     def test_tool_takes_no_parameters(self):
         tool = build_create_document("Create a document")
@@ -51,7 +45,7 @@ def test_copy_document_passes_explicit_source_range_and_target_anchor(monkeypatc
             "revisionCount": 1,
         }
 
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_mutation", finish_copy)
+    monkeypatch.setattr(document_tools, "_wait_for_frontend_response", finish_copy)
     token = document_tools._current_chat_id.set("copy-range-test")
     try:
         result = document_tools.copy_document.invoke({
@@ -71,7 +65,7 @@ def test_copy_document_passes_explicit_source_range_and_target_anchor(monkeypatc
 
 def test_copy_document_rejects_unconfirmed_target(monkeypatch):
     monkeypatch.setattr(document_tools, "get_stream_writer", lambda: lambda event: None)
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_mutation",
+    monkeypatch.setattr(document_tools, "_wait_for_frontend_response",
                         lambda *args, **kwargs: {"success": True, "documentId": 10})
     token = document_tools._current_chat_id.set("verify-copy-target")
     try:

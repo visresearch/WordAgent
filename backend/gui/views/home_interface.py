@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QHBoxLayout,
 )
-from PySide6.QtSvgWidgets import QSvgWidget
 from qfluentwidgets import (
     TitleLabel,
     CaptionLabel,
@@ -27,9 +26,8 @@ from qfluentwidgets import (
     PushButton,
     InfoBar,
     InfoBarPosition,
-    ComboBox,
 )
-from gui.i18n import get_locale, set_locale, subscribe_locale_changed, t
+from gui.i18n import subscribe_locale_changed, t
 
 
 def check_latest_release(api_urls: tuple[str, ...], *, release_url: str) -> dict:
@@ -139,37 +137,28 @@ class HomeInterface(QWidget):
         header = QHBoxLayout()
         header.setSpacing(20)
 
-        icon_path = os.path.join(os.path.dirname(__file__), "..", "resources", "icon", "robot.svg")
-        icon_path = os.path.normpath(icon_path)
-        if os.path.exists(icon_path):
-            svg = QSvgWidget(icon_path, self)
-            svg.setFixedSize(64, 64)
-            header.addWidget(svg, alignment=Qt.AlignVCenter)
+        logo = IconWidget(QIcon("guiIcons:robot.svg"), self)
+        logo.setFixedSize(64, 64)
+        header.addWidget(logo, alignment=Qt.AlignVCenter)
 
         title_col = QVBoxLayout()
         title_col.setSpacing(4)
-        title = TitleLabel(t("app.name"), self)
+        self._title = TitleLabel(t("app.name"), self)
         self._subtitle_label = subtitle = CaptionLabel(t("home.subtitle"), self)
         subtitle.setTextColor(QColor("#888888"), QColor("#aaaaaa"))
-        title_col.addWidget(title)
+        title_col.addWidget(self._title)
         title_col.addWidget(subtitle)
 
         button_row = QHBoxLayout()
         button_row.setSpacing(10)
 
         github_button = PushButton(t("home.button.github"), self)
-        github_icon_path = os.path.join(os.path.dirname(__file__), "..", "resources", "icon", "github.svg")
-        github_icon_path = os.path.normpath(github_icon_path)
-        if os.path.exists(github_icon_path):
-            github_button.setIcon(QIcon(github_icon_path))
+        github_button.setIcon(QIcon("guiIcons:github.svg"))
         github_button.clicked.connect(lambda: self._open_url(self.GITHUB_URL))
         button_row.addWidget(github_button)
 
         self._website_button = website_button = PushButton(t("home.button.website"), self)
-        website_icon_path = os.path.join(os.path.dirname(__file__), "..", "resources", "icon", "Web.svg")
-        website_icon_path = os.path.normpath(website_icon_path)
-        if os.path.exists(website_icon_path):
-            website_button.setIcon(QIcon(website_icon_path))
+        website_button.setIcon(QIcon("guiIcons:Web.svg"))
         website_button.clicked.connect(lambda: self._open_url(self.WEBSITE_URL))
         button_row.addWidget(website_button)
         button_row.addStretch(1)
@@ -211,33 +200,6 @@ class HomeInterface(QWidget):
 
         layout.addWidget(status)
         layout.addSpacing(20)
-        # --- language picker ---
-        lang_card = CardWidget(self)
-        lang_layout = QHBoxLayout(lang_card)
-        lang_layout.setContentsMargins(16, 12, 16, 12)
-        self._lang_label = StrongBodyLabel(t("language.label"), self)
-        lang_layout.addWidget(self._lang_label, alignment=Qt.AlignVCenter)
-        lang_layout.addSpacing(16)
-        self._lang_picker = ComboBox(self)
-        # (locale, display name) — names stay in their own language on purpose.
-        self._lang_items = [
-            ("en-US", "English"),
-            ("zh-CN", "简体中文"),
-            ("id-ID", "Bahasa Indonesia"),
-            ("ja-JP", "日本語"),
-            ("ko-KR", "한국어"),
-            ("vi-VN", "Tiếng Việt"),
-        ]
-        self._lang_picker.addItems([name for _, name in self._lang_items])
-        self._lang_picker.setCurrentIndex(
-            max(0, next((i for i, (loc, _) in enumerate(self._lang_items) if loc == get_locale()), 0))
-        )
-        self._lang_picker.currentIndexChanged.connect(self._on_language_changed)
-        lang_layout.addWidget(self._lang_picker, alignment=Qt.AlignVCenter)
-        lang_layout.addStretch(1)
-        layout.addWidget(lang_card)
-        layout.addSpacing(20)
-
         # --- 功能卡片 ---
         row1 = QHBoxLayout()
         row1.setSpacing(16)
@@ -277,21 +239,12 @@ class HomeInterface(QWidget):
         layout.addLayout(row2)
 
         layout.addStretch(1)
+        subscribe_locale_changed(self._retranslate)
         QTimer.singleShot(0, self._check_latest_release_async)
 
-    def _on_language_changed(self, index: int):
-        """Apply the selected interface language and refresh static texts."""
-        if index < 0 or index >= len(self._lang_items):
-            return
-        locale, _ = self._lang_items[index]
-        if locale == get_locale():
-            return
-        set_locale(locale)
-        self._retranslate()
-
-    def _retranslate(self):
+    def _retranslate(self, _locale=""):
         """Update all translatable labels on this page."""
-        self._lang_label.setText(t("language.label"))
+        self._title.setText(t("app.name"))
         self._subtitle_label.setText(t("home.subtitle"))
         self._website_button.setText(t("home.button.website"))
         self._version_label.setText(

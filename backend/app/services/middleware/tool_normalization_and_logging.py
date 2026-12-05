@@ -30,6 +30,7 @@ _BUILTIN_TOOL_NAMES = {
     "read_file",
     "run_sub_agent",
     "search_document",
+    "summary_document",
     "view_document",
     "write_todos",
 }

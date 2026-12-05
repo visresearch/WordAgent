@@ -43,9 +43,9 @@ function modelForm(t, connectionTest, providers = [{
   name: 'Local', baseUrl: ' http://localhost:8000/v1 ', apiKey: ' local-key ',
   apiType: 'openai', models: [{ id: 'qwen3-4b', name: 'Qwen', enabled: true }]
 }]) {
-  const component = new Function('ref', 'watch', 'computed', 'nextTick', 'api', 't', 'iconConnect', 'iconSetting', 'iconDelete', 'ModelParameterDialog',
+  const component = new Function('ref', 'watch', 'computed', 'nextTick', 'api', 't', 'iconConnect', 'iconSetting', 'iconDelete', 'ModelParameterDialog', 'UiIcon',
     modelScript.replace('export default', 'return'))(ref, watch, computed, nextTick, { testModelConnection: connectionTest },
-      (key, params = {}) => `${key} ${JSON.stringify(params)}`, '', '', '', {});
+      (key, params = {}) => `${key} ${JSON.stringify(params)}`, '', '', '', {}, {});
   const scope = effectScope();
   t.after(() => scope.stop());
   return scope.run(() => component.setup({ providers }, { emit() {} }));
@@ -128,6 +128,7 @@ test('connection feedback renders after the tested provider card, even when coll
   const renderForm = async () => {
     const app = createSSRApp({
       template: parse(modelSource).descriptor.template.content,
+      components: { UiIcon: { render: () => null } },
       setup: () => vm
     });
     app.config.globalProperties.$t = key => key;

@@ -38,3 +38,15 @@ for (const [start, end, expectedIndices] of [
     if (expectedIndices.includes(1)) assert.deepEqual(result.paragraphs.find(p => p.paraIndex === 1).runs, []);
   });
 }
+
+test('read pins the actual WPS document and rejects a closed named source', async t => {
+  const previous = globalThis.window;
+  const doc = {
+    DocID: -31,
+    Paragraphs: { Count: 1, Item() { return { ParaID: 5, Range: { Text: '原文' } }; } },
+  };
+  globalThis.window = { Application: { ActiveDocument: doc, Documents: { Count: 1, Item: () => doc } } };
+  t.after(() => { globalThis.window = previous; });
+  assert.equal((await parseDocumentRange(0, 0, 0, null, null, 'lightweight')).meta.documentId, -31);
+  assert.ok((await parseDocumentRange(0, 0, 98, null, null, 'lightweight')).error);
+});

@@ -114,7 +114,7 @@ class ChatMessage(Base):
 
 
 class TokenDaily(Base):
-    """Hourly token buckets for the current local day."""
+    """Hourly token buckets for the latest seven local calendar days."""
 
     __tablename__ = "token_daily"
 

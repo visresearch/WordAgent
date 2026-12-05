@@ -69,12 +69,12 @@
 </template>
 
 <script>
-import robotIcon from '../assets/robot.svg';
-import sessionIcon from '../assets/session.svg';
+import robotIcon from '../../shared/assets/icons/robot.svg';
+import sessionIcon from '../../shared/assets/icons/session.svg';
 import templatesIcon from '../../shared/assets/icons/template.svg';
-import settingIcon from '../assets/setting.svg';
-import aboutIcon from '../assets/about.svg';
-import debugIcon from '../assets/debug.svg';
+import settingIcon from '../../shared/assets/icons/setting.svg';
+import aboutIcon from '../../shared/assets/icons/about.svg';
+import debugIcon from '../../shared/assets/icons/debug.svg';
 import { sessionState } from './sessionState.js';
 import { chatState } from './chatState.js';
 import { openOfficeDialog } from './officeDialog.mjs';

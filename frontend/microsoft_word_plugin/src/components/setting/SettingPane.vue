@@ -157,7 +157,7 @@ import PersonalizationPane from './PersonalizationSetting.vue';
 import DataManagementPane from './DataManagementSetting.vue';
 import SkillSetting from './SkillSetting.vue';
 import PluginSetting from './PluginSetting.vue';
-import iconSetting from '../../../../shared/assets/icons/setting-nav.svg';
+import iconSetting from '../../../../shared/assets/icons/setting.svg';
 import iconModel from '../../../../shared/assets/icons/model.svg';
 import iconUser from '../../../../shared/assets/icons/user.svg';
 import iconMcp from '../../../../shared/assets/icons/mcp.svg';

@@ -70,7 +70,7 @@ test('接受和拒绝使用同一文档结算流程，生成中和重复点击�
 });
 
 test('只有文档中的AI修订也显示接受和拒绝；生成过程中按钮可见且禁用', async () => {
-  const { source, options } = component('ChatInput', {});
+  const { source, options } = component('ChatInput', { UiIcon: { render: () => null } });
   const descriptor = parse(source).descriptor;
   const compiled = compileTemplate({ source: descriptor.template.content, filename: 'ChatInput.vue', id: 'test' });
   const context = { ...await import('vue') };

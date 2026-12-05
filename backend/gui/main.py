@@ -21,10 +21,9 @@ if sys.platform == "linux":
 
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
-from qfluentwidgets import setTheme, Theme
 
 from app.core.logging import get_logger
-from gui.i18n import get_locale, set_locale, subscribe_locale_changed, t
+from gui.i18n import subscribe_locale_changed, t
 
 IS_WINDOWS = platform.system() == "Windows"
 logger = get_logger(__name__)
@@ -160,14 +159,12 @@ def start_gui(base_path=None):
     qt_app = QApplication(sys.argv)
     app_icon = QIcon(_icon_path("robot.png"))
     qt_app.setWindowIcon(app_icon)
-    setTheme(Theme.LIGHT, save=True, lazy=False)
 
     from gui.views import MainWindow
 
     window = MainWindow()
     tray_icon = None
     if QSystemTrayIcon.isSystemTrayAvailable():
-        qt_app.setQuitOnLastWindowClosed(False)
         window.set_tray_available(True)
 
         tray_menu = QMenu(window)
@@ -192,6 +189,12 @@ def start_gui(base_path=None):
                 else None
             )
         )
+        def retranslate_tray(_locale):
+            show_action.setText(t("tray.show"))
+            quit_action.setText(t("tray.quit"))
+            tray_icon.setToolTip(t("tray.tooltip"))
+
+        subscribe_locale_changed(retranslate_tray)
         tray_icon.show()
     else:
         logger.warning("系统托盘不可用，关闭主窗口将直接退出程序")

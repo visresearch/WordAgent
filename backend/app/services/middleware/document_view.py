@@ -2,13 +2,11 @@
 
 import asyncio
 from pathlib import Path
-from uuid import UUID
 
 from langchain.agents.middleware import AgentMiddleware, ModelRequest
 from langchain_core.messages import HumanMessage, ToolMessage
 
-from app.services.document_view import document_view_image_block, vision_image_block
-from app.services.templates import get_template_image
+from app.services.document_view import document_view_image_block
 
 
 def _with_document_views(request: ModelRequest) -> ModelRequest:
@@ -16,7 +14,7 @@ def _with_document_views(request: ModelRequest) -> ModelRequest:
     for message in reversed(request.messages):
         if not isinstance(message, ToolMessage):
             break
-        if message.name in {"view_template_image", "view_document"} and isinstance(message.artifact, dict):
+        if message.name == "view_document" and isinstance(message.artifact, dict):
             results.append(message.artifact)
     if not results:
         return request
@@ -30,15 +28,6 @@ def _with_document_views(request: ModelRequest) -> ModelRequest:
     # role after the complete tool-result group, with paths beside each image.
     content = [{"type": "text", "text": "Inspect the attached document images."}]
     for artifact in reversed(results):
-        if "templateId" in artifact:
-            name = artifact["name"]
-            try:
-                path = get_template_image(UUID(artifact["templateId"]), name)
-                image = vision_image_block(path)
-                content.extend([{"type": "text", "text": name}, image])
-            except (ValueError, OSError):
-                content.append({"type": "text", "text": f"Image {name} cannot be displayed."})
-            continue
         for label, saved_path in artifact.get("images", []):
             try:
                 image = document_view_image_block(Path(saved_path))

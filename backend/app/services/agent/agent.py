@@ -502,7 +502,7 @@ async def process_writing_request_stream(
                 "\nThe following fields come from frontend document state and are not body content."
                 f"\n{meta_json}"
                 "\nUse these metadata fields in task analysis. The first document in the array is the active document the user is currently viewing."
-                "\nIf the active document has isEmpty=true, treat it as a blank/new document: for the first generate_document call, use the active documentId as docId and set insertParaID=0. Do not call read_document just to obtain the empty placeholder paragraph ID."
+                "\nHonor the user's named destination even when another document is active or empty. When the chosen target has isEmpty=true, use its documentId and set insertParaID=0 for the first generate_document call. Do not call read_document just to obtain the empty placeholder paragraph ID."
             )
         # 处理附件
         image_project_paths = []

@@ -9,7 +9,7 @@ class InsertBreakToolTests(unittest.TestCase):
         for break_type in ("wdLineBreak", "wdPageBreak", "wdSectionBreakNextPage"):
             events = []
             with patch("app.services.tools.document_tools.get_stream_writer", return_value=events.append):
-                result = _insert_break_impl("+42", break_type)
+                result = _insert_break_impl("+42", break_type, docId="-29")
 
             self.assertEqual(result["breakType"], break_type)
             self.assertIsNone(result["success"])
@@ -19,6 +19,7 @@ class InsertBreakToolTests(unittest.TestCase):
                 {"type": "insert_break", "paraID": 42, "breakType": break_type},
             )
             self.assertTrue(events[0]["requestId"])
+            self.assertEqual(events[0]["docId"], -29)
 
     def test_rejects_invalid_arguments(self):
         with self.assertRaises(ValueError):
@@ -39,7 +40,7 @@ class InsertBreakToolTests(unittest.TestCase):
         }
         with (
             patch("app.services.tools.document_tools.get_stream_writer", return_value=lambda _: None),
-            patch("app.services.tools.document_tools._wait_for_frontend_mutation", return_value=frontend_response),
+            patch("app.services.tools.document_tools._wait_for_frontend_response", return_value=frontend_response),
         ):
             result = _insert_break_impl(42, "wdPageBreak")
 
@@ -60,18 +61,19 @@ class InsertBreakToolTests(unittest.TestCase):
         }
         with (
             patch("app.services.tools.document_tools.get_stream_writer", return_value=lambda _: None),
-            patch("app.services.tools.document_tools._wait_for_frontend_mutation", return_value=frontend_response),
+            patch("app.services.tools.document_tools._wait_for_frontend_response", return_value=frontend_response),
         ):
             result = _insert_break_impl(42, "wdPageBreak")
 
         self.assertEqual(result["paragraphAfterBreak"], {"paraID": 99, "paraIndex": 4})
         self.assertNotIn("newPage", result)
 
-    def test_tool_schema_exposes_only_two_parameters(self):
+    def test_tool_schema_accepts_an_optional_target_document(self):
         tool = build_insert_break("Insert a break")
         schema = tool.args_schema.model_json_schema()
 
-        self.assertEqual(set(schema["properties"]), {"paraID", "breakType"})
+        self.assertEqual(set(schema["required"]), {"paraID", "breakType"})
+        self.assertEqual(schema["properties"]["docId"]["default"], 0)
         self.assertEqual(
             schema["properties"]["breakType"]["enum"],
             ["wdLineBreak", "wdPageBreak", "wdSectionBreakNextPage"],

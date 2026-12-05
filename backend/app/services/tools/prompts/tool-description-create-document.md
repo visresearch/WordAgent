@@ -1,1 +1,1 @@
-Create and open a new blank `.docx` in the active Word/WPS application. Takes no parameters; leaves the previous document unchanged. The new document becomes the active target.
+Create and open a new blank DOCX in the editor. Takes no parameters. Wait for the editor to confirm the new target. A separate Word task pane may be required.

@@ -20,9 +20,9 @@ export async function saveDocumentTemplate(request, isCurrent) {
   return archiveDocumentTemplate(api.getConfig().baseURL, request, { file, name, document: parsed, preview });
 }
 
-export async function createDocumentFromTemplate(id, output = false) {
+export async function createDocumentFromTemplate(id) {
   const base = api.getConfig().baseURL;
-  const url = output ? templateEndpoint(base, 'output', encodeURIComponent(id) + '/file') : templateEndpoint(base, id, 'file');
+  const url = templateEndpoint(base, id, 'file');
   const response = await templateRequest(url);
   const result = await api.createDocument(await encodeOfficeDocument(await response.blob()));
   if (!result.success) throw new Error(result.error);

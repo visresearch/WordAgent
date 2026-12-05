@@ -1,16 +1,7 @@
 <template>
   <div class="setting-section">
     <div class="section-header">
-      <svg
-        class="section-icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-      >
-        <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z" />
-        <path d="M12 6v6l4 2" />
-      </svg>
+      <UiIcon name="clock" class="section-icon" />
       <div class="section-title-group">
         <h2 class="section-title">
           {{ $t('data.memory') }}
@@ -66,24 +57,7 @@
         :disabled="!memoryHasChanged || memorySaving"
         @click="saveMemory"
       >
-        <svg
-          v-if="memorySaving"
-          class="loading-spinner"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-        >
-          <circle
-            cx="12"
-            cy="12"
-            r="10"
-            stroke="currentColor"
-            stroke-width="4"
-            fill="none"
-            stroke-dasharray="31.4"
-            stroke-dashoffset="10"
-          />
-        </svg>
+        <UiIcon name="spinner" v-if="memorySaving" class="loading-spinner" width="16" height="16" />
         {{ memorySaving ? $t('common.saving') : $t('data.saveMemory') }}
       </button>
     </div>
@@ -94,10 +68,12 @@
 </template>
 
 <script>
+import UiIcon from '../UiIcon.vue';
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { useI18n } from '../../js/i18n.mjs';
 
 export default {
+  components: { UiIcon },
   name: 'LongTermMemorySetting',
   props: {
     enabled: { type: Boolean, default: undefined },

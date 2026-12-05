@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import api from '../components/js/api.js';
-import { createDocumentFromTemplate } from '../components/js/templateDocuments.js';
+import { createDocumentFromTemplate, downloadTemplateCopy } from '../components/js/templateDocuments.js';
 
 const router = createRouter({
   history: createWebHashHistory(''),
@@ -19,7 +19,12 @@ const router = createRouter({
       path: '/templates',
       name: '文档模板',
       component: () => import('../../../shared/components/TemplatesPane.vue'),
-      props: () => ({ baseUrl: api.getConfig().baseURL, createDocument: createDocumentFromTemplate, nativeOpen: !!window.Application?.Documents?.Open })
+      props: () => ({
+        baseUrl: api.getConfig().baseURL,
+        createDocument: createDocumentFromTemplate,
+        downloadDocument: (window.Application || window.wps) ? downloadTemplateCopy : undefined,
+        nativeOpen: !!window.Application?.Documents?.Open
+      })
     },
     {
       path: '/setting',

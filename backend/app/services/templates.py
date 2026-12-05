@@ -14,8 +14,10 @@ from zipfile import BadZipFile, ZipFile
 from docx import Document
 from lxml.etree import XMLSyntaxError
 
-from app.services.word_sections import describe_sections
 from app.core.config import get_wence_project_dir
+from app.core.logging import get_logger
+from app.services.document_view import pdf_preview
+from app.services.word_sections import describe_sections
 
 MAX_TEMPLATE_BYTES = 50 * 1024 * 1024
 MAX_INSTRUCTIONS_LENGTH = 50_000
@@ -131,33 +133,27 @@ def _extract_original_images(source: Path, folder: Path) -> None:
                 shutil.copyfileobj(data, out)
 
 
-def template_images(template_id: UUID) -> list[str]:
-    folder = _get_folder(template_id)
-    assets = folder / "assets"
-    if assets.is_symlink():
-        raise ValueError("Invalid template asset directory")
-    assets.mkdir(exist_ok=True)
-    originals = assets / "original"
-    source = get_template_original(template_id)
-    if source.suffix == ".docx" and not originals.exists():
-        # Upgrade previous captures on first use, keeping their JSON URLs valid.
-        with TemporaryDirectory(dir=folder) as staging:
-            prepared = Path(staging) / "original"
-            prepared.mkdir()
-            _extract_original_images(source, prepared)
-            try:
+def prepare_template_archives() -> None:
+    """Expose embedded media from older captures to the ordinary project file tools."""
+    for folder in get_template_root().iterdir():
+        if folder.is_symlink() or not folder.is_dir() or not (folder / "metadata.json").is_file():
+            continue
+        try:
+            template_id = UUID(folder.name)
+            source = get_template_original(template_id)
+            assets = source.parent / "assets"
+            originals = assets / "original"
+            if source.suffix != ".docx" or assets.is_symlink() or originals.exists():
+                continue
+            assets.mkdir(exist_ok=True)
+            with TemporaryDirectory(dir=assets) as staging:
+                prepared = Path(staging) / "original"
+                prepared.mkdir()
+                _extract_original_images(source, prepared)
+                read_snapshot(template_id)
                 prepared.rename(originals)
-            except OSError:
-                if not originals.is_dir():
-                    raise
-    return sorted(p.relative_to(assets).as_posix() for p in assets.rglob("*")
-                  if p.suffix.lower() in _IMAGE_SUFFIXES and p.is_file() and p.resolve() == p)
-
-
-def get_template_image(template_id: UUID, name: str) -> Path:
-    if name not in template_images(template_id):
-        raise FileNotFoundError("Template image not found")
-    return _get_folder(template_id) / "assets" / name
+        except (KeyError, OSError, ValueError, BadZipFile) as exc:
+            get_logger(__name__).warning("Could not prepare template %s: %s", folder.name, exc)
 
 
 def get_template_original(template_id: UUID) -> Path:
@@ -170,8 +166,7 @@ def get_template_original(template_id: UUID) -> Path:
 
 
 def get_preview_page(template_id: UUID, page: int) -> bytes:
-    from app.services.template_preview import preview_page
-    return preview_page(_get_file(_get_folder(template_id), "preview.pdf"), page)
+    return pdf_preview(_get_file(_get_folder(template_id), "preview.pdf"), page)
 
 
 def get_template_cover(template_id: UUID) -> Path:
@@ -296,8 +291,7 @@ def _archive_images(document: dict, folder: Path, destination: Path) -> None:
 def save_template(template_id: UUID, name: str, instructions: str, original_name: str, original: bytes, raw_json: bytes,
                   preview: bytes | None = None) -> dict:
     name = name.strip()
-    instructions = instructions.strip()
-    if not name or len(name) > 120 or not instructions or len(instructions) > MAX_INSTRUCTIONS_LENGTH:
+    if not name or len(name) > 120 or not instructions.strip() or len(instructions) > MAX_INSTRUCTIONS_LENGTH:
         raise ValueError("A template requires a name and Markdown instructions")
     original_name = re.split(r"[/\\]", original_name)[-1]
     suffix = Path(original_name).suffix.lower()
@@ -316,7 +310,7 @@ def save_template(template_id: UUID, name: str, instructions: str, original_name
     if destination.exists():
         return _read_metadata(_get_folder(template_id))
 
-    # Readers only see a template after all three artifacts have been written.
+    # Publish the complete folder together so file tools and the gallery see the same archive.
     with TemporaryDirectory(prefix=".archiving-", dir=root) as temporary:
         folder = Path(temporary) / "template"
         folder.mkdir()
@@ -333,12 +327,11 @@ def save_template(template_id: UUID, name: str, instructions: str, original_name
         _archive_images(document, folder, destination)
         preview_pages = 0
         if preview:
-            from app.services.template_preview import preview_page
             if len(preview) > MAX_TEMPLATE_BYTES:
                 raise ValueError("Template preview exceeds 50 MB")
             pdf = folder / "preview.pdf"
             pdf.write_bytes(preview)
-            preview_pages = preview_page(pdf)
+            preview_pages = pdf_preview(pdf)
         metadata = {
             "previewPages": preview_pages,
             "id": str(template_id),
@@ -349,9 +342,9 @@ def save_template(template_id: UUID, name: str, instructions: str, original_name
             "hasThumbnail": has_thumbnail,
             "coverLines": _cover_lines(document),
         }
-        (folder / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
+        (folder / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
         (folder / "document.json").write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
-        (folder / "instructions.md").write_text(instructions + "\n", encoding="utf-8")
+        (folder / "instructions.md").write_text(instructions if instructions.endswith("\n") else instructions + "\n", encoding="utf-8")
         try:
             folder.rename(destination)
         except OSError:

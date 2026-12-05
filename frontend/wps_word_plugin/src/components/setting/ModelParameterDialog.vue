@@ -25,17 +25,7 @@
             :aria-label="$t('common.close')"
             @click="$emit('close')"
           >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              aria-hidden="true"
-            >
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
+            <UiIcon name="close-outline" width="18" height="18" />
           </button>
         </header>
 
@@ -128,17 +118,7 @@
                 @keydown="onReasoningKeydown"
               >
                 <span>{{ draft.reasoningEffort }}</span>
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  aria-hidden="true"
-                >
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
+                <UiIcon name="down-outline" width="16" height="16" />
               </button>
               <Teleport to="body">
                 <div
@@ -189,10 +169,12 @@
 </template>
 
 <script>
+import UiIcon from '../../../../shared/components/UiIcon.vue';
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { getUiRect, getUiViewport, UI_ZOOM_EVENT } from '../../uiZoom.js';
 
 export default {
+  components: { UiIcon },
   name: 'ModelParameterDialog',
   props: {
     model: { type: Object, required: true },

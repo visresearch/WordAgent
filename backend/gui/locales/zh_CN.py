@@ -2,12 +2,24 @@ STRINGS = {
     "app": {"name": "文策AI"},
     "tray": {"show": "显示", "quit": "退出文策AI", "tooltip": "文策AI"},
     "nav": {
+        "settings": "设置",
         "home": "主页",
         "dashboard": "仪表盘",
         "wps": "WPS 加载项",
         "office": "Office 加载项",
         "mcp": "MCP 服务器",
         "console": "终端",
+    },
+    "settings": {
+        "appearance": "外观",
+        "theme": "明暗",
+        "system": "跟随系统",
+        "light": "浅色",
+        "dark": "深色",
+        "window": "窗口",
+        "startup": "开机自启",
+        "closeToTray": "关闭时最小化到托盘",
+        "startupError": "无法更改开机自启设置",
     },
     "home": {
         "subtitle": "让写作有策略，让表达更智能",
@@ -51,12 +63,12 @@ STRINGS = {
         "subtitle": "统计最近 文策AI token使用情况",
         "period": {"today": "当天", "7d": "7 天"},
         "metrics": {
-            "inputTokens": "输入 Token",
+            "inputTokens": "输入缓存未命中",
             "outputTokens": "输出 Token",
-            "cachedTokens": "缓存命中 Token",
+            "cachedTokens": "输入缓存命中",
             "cacheHitRate": "缓存命中率",
         },
-        "chart": {"trend": "使用趋势", "empty": "暂无 Token 使用数据"},
+        "chart": {"dailyTotal": "每日合计", "daily": "Tokens · 按天", "hourly": "Tokens · 按小时", "empty": "暂无 Token 使用数据"},
         "status": {
             "loading": "正在加载…",
             "hover": "悬停图表可查看明细",
@@ -64,7 +76,6 @@ STRINGS = {
             "failed": "数据读取失败，请稍后重试",
             "invalid": "Token 使用数据格式无效",
         },
-        "tooltip": {"input": "输入：", "output": "输出：", "cached": "缓存命中："},
     },
     "console": {
         "title": "终端",

@@ -179,16 +179,14 @@ async function getCurrentDocumentMeta() {
           .replace(/\.docx?$/i, "");
       }
 
-      // 判断文档是否为空
-      let isEmpty = paragraphs.items.length === 0;
-      if (!isEmpty && paragraphs.items.length > 0) {
-        try {
-          const firstParaText = paragraphs.items[0].getText();
-          await context.sync();
-          isEmpty = firstParaText.trim().length === 0 && paragraphs.items.length <= 2;
-        } catch (e) {
-          isEmpty = false;
-        }
+      let isEmpty = false;
+      if (paragraphs.items.length <= 2) {
+        const body = doc.body;
+        body.load("text");
+        body.tables.load("items");
+        body.inlinePictures.load("items");
+        await context.sync();
+        isEmpty = !body.text.trim() && !body.tables.items.length && !body.inlinePictures.items.length;
       }
 
       // Office.js binds this task pane to its own document; docId=0 refers to that document.
@@ -206,9 +204,8 @@ async function getCurrentDocumentMeta() {
     return {
       documentId: 0,
       documentName: "current_document",
-      totalParas: 0,
       isReadOnly: false,
-      isEmpty: true,
+      isEmpty: false,
       parsedAt: new Date().toISOString(),
     };
   }
@@ -230,7 +227,7 @@ const DOCUMENT_TOOL_RESPONSES = {
   read_section_layout: 'read_section_layout_response',
   set_section_layout: 'set_section_layout_response',
   create_document: 'create_document_response',
-  save_document_template: 'save_document_template_response',
+  summary_document: 'summary_document_response',
   view_document: 'view_document_response',
   copy_document: 'copy_document_response',
   json: 'generate_document_response'
@@ -576,7 +573,7 @@ const wsManager = {
         type: "document_response",
         requestId: request.requestId || null,
         docId,
-        documentJson: docData,
+        documentJson: { ...docData, meta: { ...docData.meta, documentId: 0 } },
       });
       progress("response_sent");
 

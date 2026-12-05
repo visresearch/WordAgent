@@ -48,11 +48,11 @@ def test_language_switch_preserves_update_status(
     widget, app, start_check, notification = home
     if result is not None:
         widget.updateCheckFinished.emit(result)
-    for index in [1, 2, 3, 4, 5, 0]:
-        widget._lang_picker.setCurrentIndex(index)
+    for locale in i18n.SUPPORTED[1:] + ("en-US",):
+        i18n.set_locale(locale)
         app.processEvents()
         tag = (result or {}).get("latest_tag", "")
-        assert i18n.get_locale() == widget._lang_items[index][0]
+        assert i18n.get_locale() == locale
         assert widget._status_label.text() == i18n.t(f"home.status.{status_key}", tag=tag)
         assert widget._update_label.text() == i18n.t(f"home.update.{update_key}", tag=tag)
         assert (not widget._download_button.isHidden()) == download_visible
@@ -62,7 +62,7 @@ def test_language_switch_preserves_update_status(
 
 def test_pending_check_finishes_in_selected_language(home):
     widget, app, start_check, notification = home
-    widget._lang_picker.setCurrentIndex(1)
+    i18n.set_locale("zh-CN")
     app.processEvents()
     assert widget._update_label.text() == i18n.t("home.update.checking")
 

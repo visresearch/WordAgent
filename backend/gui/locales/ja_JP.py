@@ -2,12 +2,24 @@ STRINGS = {
     "app": {"name": "WenCe AI"},
     "tray": {"show": "表示", "quit": "終了", "tooltip": "WenCe AI"},
     "nav": {
+        "settings": "設定",
         "home": "ホーム",
         "dashboard": "ダッシュボード",
         "wps": "WPSアドイン",
         "office": "Officeアドイン",
         "mcp": "MCPサーバー",
         "console": "コンソール",
+    },
+    "settings": {
+        "appearance": "外観",
+        "theme": "テーマ",
+        "system": "システムに従う",
+        "light": "ライト",
+        "dark": "ダーク",
+        "window": "ウィンドウとターミナル",
+        "startup": "ログイン時に起動",
+        "closeToTray": "閉じるときにトレイに最小化",
+        "startupError": "自動起動の設定を変更できませんでした",
     },
     "home": {
         "subtitle": "戦略的な執筆、よりスマートな表現",
@@ -60,12 +72,12 @@ STRINGS = {
         "subtitle": "最近のWenCe AIトークン使用量統計",
         "period": {"today": "今日", "7d": "7日間"},
         "metrics": {
-            "inputTokens": "入力トークン",
+            "inputTokens": "未キャッシュの入力",
             "outputTokens": "出力トークン",
-            "cachedTokens": "キャッシュトークン",
+            "cachedTokens": "キャッシュ済みの入力",
             "cacheHitRate": "キャッシュヒット率",
         },
-        "chart": {"trend": "使用量トレンド", "empty": "トークン使用量データがありません"},
+        "chart": {"dailyTotal": "日別合計", "daily": "トークン · 日別", "hourly": "トークン · 時間別", "empty": "トークン使用量データがありません"},
         "status": {
             "loading": "読み込み中...",
             "hover": "詳細はチャートにホバーしてください",
@@ -73,7 +85,6 @@ STRINGS = {
             "failed": "データの読み込みに失敗しました。再試行してください",
             "invalid": "無効なトークン使用量データ形式",
         },
-        "tooltip": {"input": "入力:", "output": "出力:", "cached": "キャッシュ:"},
     },
     "console": {
         "title": "コンソール",

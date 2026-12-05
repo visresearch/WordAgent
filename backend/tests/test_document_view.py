@@ -87,7 +87,7 @@ def test_view_document_sends_image_and_saved_path_only_to_next_model_request(pdf
         )
         return {"success": True, "documentId": 83, "documentName": "Copy.docx"}
 
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_mutation", finish_render)
+    monkeypatch.setattr(document_tools, "_wait_for_frontend_response", finish_render)
 
     class VisionRecorder(FakeMessagesListChatModel):
         def bind_tools(self, tools, **kwargs):
@@ -139,7 +139,7 @@ def test_view_document_sends_image_and_saved_path_only_to_next_model_request(pdf
 
 def test_view_document_rejects_render_from_a_different_document(monkeypatch):
     monkeypatch.setattr(document_tools, "get_stream_writer", lambda: lambda event: None)
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_mutation",
+    monkeypatch.setattr(document_tools, "_wait_for_frontend_response",
                          lambda *args, **kwargs: {"success": True, "documentId": 14})
     token = document_tools._current_chat_id.set("verify-render-target")
     try:

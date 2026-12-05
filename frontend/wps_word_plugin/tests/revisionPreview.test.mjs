@@ -995,8 +995,8 @@ const inputSource = readFileSync(new URL('../src/components/chat/ChatInput.vue',
 const inputScript = inputSource.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g, '');
 const translate = (key, params = {}) => String(key.split('.').reduce((value, part) => value?.[part], zhCN) ?? key)
   .replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? `{${name}}`));
-const inputComponent = new Function('addIcon', 'agentIcon', 'askIcon', 'fileIcon', 'sendIcon', 't', inputScript.replace('export default', 'return'))(
-  '', '', '', '', '', translate
+const inputComponent = new Function('UiIcon', 'addIcon', 'agentIcon', 'askIcon', 'fileIcon', 'sendIcon', 't', inputScript.replace('export default', 'return'))(
+  { render: () => null }, '', '', '', '', '', translate
 );
 async function renderInput(props) {
   const app = createSSRApp({ ...inputComponent, template: inputSource.match(/<template>([\s\S]*?)<\/template>/)[1] }, props);

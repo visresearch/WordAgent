@@ -21,8 +21,6 @@ function targetDocument(docId = 0) {
   if (!doc) {
     throw new Error('没有打开的 WPS 文档');
   }
-  // getDocumentById falls back to ActiveDocument. Reject that fallback for a
-  // specified ID so an agent never edits a different document by accident.
   if (Number(docId) !== 0 && Number(doc.DocID) !== Number(docId)) {
     throw new Error(`找不到文档 docId=${docId}`);
   }

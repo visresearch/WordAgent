@@ -1,3 +1,3 @@
 ## create_document Usage Policy
 
-Use when a separate blank document is appropriate. After it opens, use the returned target ID for writing or copying a source range into it.
+Use the document the user named. For a new draft with no named destination, reuse an available writable blank document or create one if needed. Use the confirmed document ID for subsequent writing. If the editor requires a new task pane, continue there.

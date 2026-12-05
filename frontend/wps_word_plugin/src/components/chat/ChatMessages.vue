@@ -2,28 +2,21 @@
   <div ref="messagesContainer" class="chat-messages">
     <!-- 显示历史记录按钮 -->
     <div v-if="hasHistory && !historyLoaded" class="history-hint" @click="$emit('load-history')">
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-      >
-        <circle cx="12" cy="12" r="10" />
-        <polyline points="12 6 12 12 16 14" />
-      </svg>
+      <UiIcon name="clock" width="14" height="14" />
       <span>{{ $t('chat.showHistory') }}</span>
     </div>
     <!-- 空状态显示 -->
     <div v-if="messages.length === 0 && !isLoading" class="empty-state">
-      <img class="empty-icon" src="/images/robot.svg" alt="WenCe AI" />
+      <img class="empty-icon" src="../../../../shared/assets/icons/robot.svg" alt="WenCe AI" />
       <div class="empty-text-container">
         <span class="empty-text">{{ $t('chat.whatCanIDo') }}</span>
         <a
           class="help-icon"
           :aria-label="$t('chat.documentation')"
-          @click.prevent="openExternalLink('https://visresearch.github.io/WordAgent/guide/how-to-ask.html')"
+          href="https://visresearch.github.io/WordAgent/guide/how-to-ask.html"
+          target="_blank"
+          rel="noopener noreferrer"
+          @click="openProjectLink($event, $t('about.openLinkFailed'))"
         >
           <span class="help-question-icon" :style="questionIconMaskStyle"></span>
         </a>
@@ -39,17 +32,7 @@
         <!-- 显示选中内容上下文（支持多个选区） -->
         <div v-if="msg.selectionContext && msg.selectionContext.length" class="selection-context">
           <div class="context-header">
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 16 16"
-              fill="currentColor"
-            >
-              <path
-                d="M14 1H2a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2H2z"
-              />
-              <path d="M3 4h10v1H3V4zm0 3h10v1H3V7zm0 3h6v1H3v-1z" />
-            </svg>
+            <UiIcon name="document-text" width="12" height="12" />
             <span>{{ $t('chat.selectionRef', { count: msg.selectionContext.length }) }}</span>
           </div>
           <div v-for="(ctx, ctxIdx) in msg.selectionContext" :key="ctxIdx" class="context-item">
@@ -60,17 +43,7 @@
         <!-- 显示附件文件 -->
         <div v-if="msg.attachedFiles && msg.attachedFiles.length" class="selection-context attached-files-context">
           <div class="context-header">
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 16 16"
-              fill="currentColor"
-            >
-              <path
-                d="M14 1H2a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2H2z"
-              />
-              <path d="M3 4h10v1H3V4zm0 3h10v1H3V7zm0 3h6v1H3v-1z" />
-            </svg>
+            <UiIcon name="document-text" width="12" height="12" />
             <span>{{ $t('chat.fileRef', { count: msg.attachedFiles.length }) }}</span>
           </div>
           <div v-for="(file, fileIdx) in msg.attachedFiles" :key="fileIdx" class="context-item">
@@ -91,29 +64,15 @@
           <!-- Thinking 内容（深度思考过程） -->
           <div v-if="msg.thinking" class="thinking-block" :class="{ expanded: msg.thinkingExpanded }">
             <div class="thinking-header" @click="toggleThinking(index)">
-              <svg
-                class="thinking-icon"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <path d="M12 6v6l4 2" />
-              </svg>
+              <UiIcon name="clock" class="thinking-icon" width="16" height="16" />
               <span class="thinking-label">{{ msg.thinkingDone ? $t('chat.thinkingDone') : $t('chat.thinking') }}</span>
-              <svg
+              <UiIcon
+                name="chevron-down"
                 class="thinking-arrow"
                 :class="{ rotated: msg.thinkingExpanded }"
                 width="12"
                 height="12"
-                viewBox="0 0 16 16"
-                fill="currentColor"
-              >
-                <path d="M8 10.293L3.854 6.146a.5.5 0 1 1 .708-.707L8 8.879l3.438-3.44a.5.5 0 0 1 .708.708L8 10.293z" />
-              </svg>
+              />
             </div>
             <!-- eslint-disable-next-line vue/no-v-html -->
             <div
@@ -141,16 +100,13 @@
                       :aria-label="isMcpExpanded(index, partIndex) ? $t('chat.collapseMcp') : $t('chat.expandMcp')"
                       @click="toggleMcpExpand(index, partIndex)"
                     >
-                      <svg
+                      <UiIcon
+                        name="triangle-right"
                         class="mcp-toggle-icon"
                         :class="{ expanded: isMcpExpanded(index, partIndex) }"
                         width="12"
                         height="12"
-                        viewBox="0 0 16 16"
-                        fill="currentColor"
-                      >
-                        <path d="M6 3l5 5-5 5V3z" />
-                      </svg>
+                      />
                     </button>
                     <span
                       class="typing mcp-inline-text-toggle"
@@ -203,74 +159,25 @@
       >
         <div v-if="msg.documentJson" class="icon-btn-wrapper">
           <button class="icon-btn" @click="$emit('insert-to-word', msg, true)">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="currentColor"
-            >
-              <path
-                fill-rule="evenodd"
-                d="M6 12.5a.5.5 0 0 0 .5.5h8a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-8a.5.5 0 0 0-.5.5v2a.5.5 0 0 1-1 0v-2A1.5 1.5 0 0 1 6.5 2h8A1.5 1.5 0 0 1 16 3.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 5 12.5v-2a.5.5 0 0 1 1 0v2z"
-              />
-              <path
-                fill-rule="evenodd"
-                d="M.146 8.354a.5.5 0 0 1 0-.708l3-3a.5.5 0 1 1 .708.708L1.707 7.5H10.5a.5.5 0 0 1 0 1H1.707l2.147 2.146a.5.5 0 0 1-.708.708l-3-3z"
-              />
-            </svg>
+            <UiIcon name="insert-document" width="14" height="14" />
           </button>
           <span class="icon-tooltip">{{ $t('chat.outputDocument') }}</span>
         </div>
         <div class="icon-btn-wrapper">
           <button class="icon-btn" @click="$emit('copy', msg.content)">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="currentColor"
-            >
-              <path
-                d="M14 4.5V14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h5.5L14 4.5zM10 4a1 1 0 0 0 1 1h2.5L10 1.5V4z"
-              />
-            </svg>
+            <UiIcon name="copy" width="14" height="14" />
           </button>
           <span class="icon-tooltip">{{ $t('common.copy') }}</span>
         </div>
         <div class="icon-btn-wrapper">
           <button class="icon-btn" @click="$emit('retry', index)">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="currentColor"
-            >
-              <path
-                d="M11.534 7h3.932a.25.25 0 0 1 .192.41l-1.966 2.36a.25.25 0 0 1-.384 0l-1.966-2.36a.25.25 0 0 1 .192-.41zm-11 2h3.932a.25.25 0 0 0 .192-.41L2.692 6.23a.25.25 0 0 0-.384 0L.342 8.59A.25.25 0 0 0 .534 9z"
-              />
-              <path
-                fill-rule="evenodd"
-                d="M8 3c-1.552 0-2.94.707-3.857 1.818a.5.5 0 1 1-.771-.636A6.002 6.002 0 0 1 13.917 7H12.9A5.002 5.002 0 0 0 8 3zM3.1 9a5.002 5.002 0 0 0 8.757 2.182.5.5 0 1 1 .771.636A6.002 6.002 0 0 1 2.083 9H3.1z"
-              />
-            </svg>
+            <UiIcon name="retry" width="14" height="14" />
           </button>
           <span class="icon-tooltip">{{ $t('common.retry') }}</span>
         </div>
         <!-- <div v-if="index > 0" class="icon-btn-wrapper">
           <button class="icon-btn" @click="$emit('revert', index)">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="currentColor"
-            >
-              <path
-                fill-rule="evenodd"
-                d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2v1z"
-              />
-              <path
-                d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466z"
-              />
-            </svg>
+            <UiIcon name="undo" width="14" height="14" />
           </button>
           <span class="icon-tooltip">撤消</span>
         </div> -->
@@ -289,6 +196,7 @@
 </template>
 
 <script>
+import UiIcon from '../../../../shared/components/UiIcon.vue';
 import MarkdownIt from 'markdown-it';
 import { katex } from '@mdit/plugin-katex';
 import 'katex/dist/katex.min.css';
@@ -298,12 +206,13 @@ import UserQuestion from './UserQuestion.vue';
 import questionIcon from '../../../../shared/assets/icons/question.svg';
 import { t } from '../../i18n/index.js';
 import { getUiZoom, UI_ZOOM_EVENT } from '../../uiZoom.js';
+import { openProjectLink } from '../js/util.js';
 
 const renderMarkdown = createChatMarkdownRenderer(MarkdownIt, katex);
 
 export default {
   name: 'ChatMessages',
-  components: { UserQuestion },
+  components: { UiIcon, UserQuestion },
   props: {
     questionBusy: { type: Boolean, default: false },
     messages: {
@@ -373,16 +282,7 @@ export default {
     window.removeEventListener(UI_ZOOM_EVENT, this.hideImgMenu);
   },
   methods: {
-    openExternalLink(url) {
-      try {
-        const opened = window.open(url, '_blank', 'noopener,noreferrer');
-        if (!opened) {
-          window.location.href = url;
-        }
-      } catch (e) {
-        console.error('打开外部链接失败:', e);
-      }
-    },
+    openProjectLink,
     formatSelectionContextText(ctx) {
       if (!ctx) {
         return t('chat.selection');

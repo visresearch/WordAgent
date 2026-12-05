@@ -4,7 +4,7 @@
       <!-- 项目图标和名称 -->
       <div class="project-info">
         <div class="project-icon">
-          <img class="icon-logo" src="/images/robot.svg" alt="WenCe AI" />
+          <img class="icon-logo" src="../../../../shared/assets/icons/robot.svg" alt="WenCe AI" />
         </div>
         <h1 class="project-name">
           {{ $t('about.product') }}
@@ -35,54 +35,16 @@
         <h3>{{ $t('about.links') }}</h3>
         <div class="link-list">
           <a
-            href="https://github.com/visresearch/WordAgent"
+            v-for="link in links"
+            :key="link.href"
+            :href="link.href"
+            class="link-item"
             target="_blank"
             rel="noopener noreferrer"
-            class="link-item"
-            @click.prevent="openExternalLink('https://github.com/visresearch/WordAgent')"
+            @click="openProjectLink($event, $t('about.openLinkFailed'))"
           >
-            <img class="link-icon" :src="githubIcon" alt="GitHub" />
-            <span>{{ $t('about.github') }}</span>
-          </a>
-          <a
-            href="https://visresearch.github.io/WordAgent/"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="link-item"
-            @click.prevent="openExternalLink('https://visresearch.github.io/WordAgent/')"
-          >
-            <img class="link-icon" :src="webIcon" alt="" />
-            <span>{{ $t('about.docs') }}</span>
-          </a>
-          <a
-            href="https://visresearch.github.io/WordAgent/guide/about.html#qq-交流群"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="link-item"
-            @click.prevent="openExternalLink($event.currentTarget.href)"
-          >
-            <img class="link-icon" :src="helpIcon" alt="" />
-            <span>{{ $t('about.qqGroup') }}</span>
-          </a>
-          <a
-            href="https://github.com/visresearch/WordAgent/issues"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="link-item"
-            @click.prevent="openExternalLink('https://github.com/visresearch/WordAgent/issues')"
-          >
-            <img class="link-icon" :src="issueIcon" alt="" />
-            <span>{{ $t('about.issues') }}</span>
-          </a>
-          <a
-            href="https://visresearch.github.io/WordAgent/guide/sponsor.html"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="link-item"
-            @click.prevent="openExternalLink('https://visresearch.github.io/WordAgent/guide/sponsor.html')"
-          >
-            <img class="link-icon" :src="sponsorIcon" alt="" />
-            <span>{{ $t('about.sponsor') }}</span>
+            <img class="link-icon" :src="link.icon" :alt="link.alt || ''" />
+            <span>{{ $t(link.label) }}</span>
           </a>
         </div>
       </div>
@@ -105,23 +67,27 @@ import helpIcon from '../../../../shared/assets/icons/help.svg';
 import issueIcon from '../../../../shared/assets/icons/issue.svg';
 import sponsorIcon from '../../../../shared/assets/icons/sponsor.svg';
 import api from '../js/api.js';
+import { openProjectLink } from '../js/util.js';
 
 export default {
   name: 'AboutPane',
   data() {
     return {
       version: '',
-      githubIcon,
-      webIcon,
-      helpIcon,
-      issueIcon,
-      sponsorIcon
+      links: [
+        { label: 'about.github', icon: githubIcon, alt: 'GitHub', href: 'https://github.com/visresearch/WordAgent' },
+        { label: 'about.docs', icon: webIcon, href: 'https://visresearch.github.io/WordAgent/' },
+        { label: 'about.qqGroup', icon: helpIcon, href: 'https://visresearch.github.io/WordAgent/guide/about.html#qq-交流群' },
+        { label: 'about.issues', icon: issueIcon, href: 'https://github.com/visresearch/WordAgent/issues' },
+        { label: 'about.sponsor', icon: sponsorIcon, href: 'https://visresearch.github.io/WordAgent/guide/sponsor.html' }
+      ]
     };
   },
   mounted() {
     this.loadVersion();
   },
   methods: {
+    openProjectLink,
     async loadVersion() {
       const result = await api.getAppVersion();
       const version = result.success ? result.data?.version : '';
@@ -135,17 +101,6 @@ export default {
         window.close();
       } catch (e) {
         console.error('关闭对话框失败:', e);
-      }
-    },
-    openExternalLink(url) {
-      try {
-        const opened = window.open(url, '_blank', 'noopener,noreferrer');
-        // 某些宿主环境中 window.open 可能返回 null，兜底到当前窗口跳转
-        if (!opened) {
-          window.location.href = url;
-        }
-      } catch (e) {
-        console.error('打开外部链接失败:', e);
       }
     }
   }

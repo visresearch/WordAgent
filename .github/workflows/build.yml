@@ -61,7 +61,7 @@ jobs:
         working-directory: backend
         run: |
           uv sync --locked
-          uv pip install pyinstaller pyside6
+          uv pip install pyinstaller
 
       - name: Build app directory with PyInstaller
         working-directory: backend
@@ -234,7 +234,7 @@ jobs:
         working-directory: backend
         run: |
           uv sync --locked
-          uv pip install pyinstaller pyside6
+          uv pip install pyinstaller
 
       - name: Build app directory with PyInstaller
         working-directory: backend
@@ -347,7 +347,7 @@ jobs:
         working-directory: backend
         run: |
           uv sync --locked
-          uv pip install pyinstaller pyside6
+          uv pip install pyinstaller
 
       - name: Build app directory with PyInstaller
         working-directory: backend

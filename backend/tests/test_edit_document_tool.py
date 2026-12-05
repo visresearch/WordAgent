@@ -15,7 +15,7 @@ from app.services.tools.schemas import Run
 
 
 class EditDocumentToolTests(unittest.TestCase):
-    @patch("app.services.tools.document_tools._wait_for_frontend_mutation")
+    @patch("app.services.tools.document_tools._wait_for_frontend_response")
     @patch("app.services.tools.document_tools.get_stream_writer")
     def test_sends_runs_and_waits_for_correlated_frontend_result(self, get_writer, wait_for_result):
         writer = Mock()
@@ -51,7 +51,7 @@ class EditDocumentToolTests(unittest.TestCase):
         self.assertFalse(result["success"])
         get_writer.assert_not_called()
 
-    @patch("app.services.tools.document_tools._wait_for_frontend_mutation", return_value={"success": True})
+    @patch("app.services.tools.document_tools._wait_for_frontend_response", return_value={"success": True})
     @patch("app.services.tools.document_tools.get_stream_writer")
     def test_sends_formula_runs_without_converting_them_to_text(self, get_writer, _wait):
         events = []
@@ -63,7 +63,7 @@ class EditDocumentToolTests(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertEqual(events[0]["runs"], [{"text": "值："}, {"formula": latex}])
 
-    @patch("app.services.tools.document_tools._wait_for_frontend_mutation", return_value=None)
+    @patch("app.services.tools.document_tools._wait_for_frontend_response", return_value=None)
     @patch("app.services.tools.document_tools.get_stream_writer")
     def test_timeout_is_an_unconfirmed_result_instead_of_a_confirmed_edit_failure(self, get_writer, wait_for_result):
         writer = Mock()
@@ -150,7 +150,7 @@ def test_tool_runtime_resolves_styles_without_exposing_runtime_to_model(asynchro
     writer = Mock()
     with (
         patch("app.services.tools.document_tools.get_stream_writer", return_value=writer),
-        patch("app.services.tools.document_tools._wait_for_frontend_mutation", return_value={"success": True}),
+        patch("app.services.tools.document_tools._wait_for_frontend_response", return_value={"success": True}),
     ):
         builder = StateGraph(MessagesState)
         builder.add_node("tools", ToolNode([tool]))

@@ -1,3 +1,5 @@
+import { request } from './api.js';
+
 //在后续的wps版本中，wps的所有枚举值都会通过wps.Enum对象来自动支持，现阶段先人工定义
 var WPS_Enum = {
   msoCTPDockPositionLeft: 0,
@@ -26,6 +28,14 @@ function GetRouterHash() {
   }
 
   return '/#';
+}
+
+export async function openProjectLink(event, failureMessage) {
+  if (!window.Application && !window.wps) return;
+  event.preventDefault();
+  const url = event.currentTarget.getAttribute('href');
+  const result = await request('/api/desktop/open-project-link', { method: 'POST', body: { url } });
+  if (!result.success) window.alert(`${failureMessage}\n\n${url}`);
 }
 
 export function showNativeMessage(message, title) {

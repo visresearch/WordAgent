@@ -1479,14 +1479,14 @@ export default {
         return execute();
       }
 
-      if (['copy_document', 'save_document_template', 'view_document', 'read_section_layout', 'set_section_layout'].includes(data.type)) {
+      if (['copy_document', 'summary_document', 'view_document', 'read_section_layout', 'set_section_layout'].includes(data.type)) {
         const isCurrent = () => api.wsManager._activeChat?.chatId === data.chatId
           && !api.wsManager._stopping && !api.wsManager._completeCalled;
         const capture = {
           read_section_layout: handleSectionLayout,
           set_section_layout: handleSectionLayout,
           copy_document: copyDocument,
-          save_document_template: saveDocumentTemplate,
+          summary_document: saveDocumentTemplate,
           view_document: renderDocumentView
         }[data.type];
         const execute = async () => {
@@ -1630,6 +1630,7 @@ export default {
         });
         this.scrollToBottom();
         api.wsManager._handleDocumentRequest({
+          requestId: data.requestId,
           chatId: data.chatId, sessionId: data.sessionId,
           startParaIndex: this._toIntOrNull(data.startParaIndex),
           endParaIndex: this._toIntOrNull(data.endParaIndex),
@@ -1808,7 +1809,9 @@ export default {
         const breakType = data.breakType;
         const requestId = data.requestId || null;
         console.log('[AIChatPane] 后端请求插入断行:', { paraID, breakType });
-        const result = insertBreakAfterParagraph(paraID, breakType);
+        const target = this._resolveTargetDoc(data.docId);
+        const result = target ? insertBreakAfterParagraph(paraID, breakType, target)
+          : { success: false, error: '找不到指定的 WPS 文档。' };
         if (result.success) {
           // 后续 search/read 必须重新读取，不能命中插入前的文档缓存。
           api.wsManager.clearDocumentCache();
@@ -1868,7 +1871,7 @@ export default {
           msg._docId = this._toIntOrDefault(result.documentId, 0);
           api.wsManager.send({
             chatId: data.chatId, sessionId: data.sessionId,
-            type: 'create_document_response',
+            type: 'create_document_response', requestId: data.requestId,
             success: true,
             documentId: msg._docId
           }).catch((error) => console.warn('[AIChatPane] 回传新文档创建结果失败:', error));
@@ -1878,7 +1881,7 @@ export default {
           console.error('[AIChatPane] 创建 WPS 空白 DOCX 失败:', error);
           api.wsManager.send({
             chatId: data.chatId, sessionId: data.sessionId,
-            type: 'create_document_response',
+            type: 'create_document_response', requestId: data.requestId,
             success: false,
             error: error?.message || String(error)
           }).catch((sendError) => console.warn('[AIChatPane] 回传新文档创建错误失败:', sendError));
@@ -2045,7 +2048,6 @@ export default {
       const id = this._toIntOrDefault(docId, 0);
       try {
         const doc = getDocumentById(id);
-        // getDocumentById 未找到时会回退到活动文档，修订操作不能使用这个回退。
         return id === 0 || this._revisionDocumentId(doc) === id ? doc : null;
       } catch (error) {
         return null;

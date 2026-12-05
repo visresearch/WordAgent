@@ -7,6 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication, QWidget
+from qfluentwidgets import ComboBox
 
 from gui import i18n
 from gui.views import home_interface, main_window
@@ -38,22 +39,28 @@ def test_language_picker_updates_navigation(monkeypatch, compacted):
         "installInterface": "wps",
         "officeInstallInterface": "office",
         "mcpServerInterface": "mcp",
+        "settingsInterface": "settings",
         "consoleInterface": "console",
     }
     try:
         items = {key: window._nav.widget(key) for key in labels}
+        assert window._homeInterface.findChild(ComboBox) is None
+        bottom = window._nav.panel.bottomLayout
+        order = [bottom.indexOf(items[key]) for key in ("dashboardInterface", "settingsInterface", "consoleInterface")]
+        assert 0 <= order[0] < order[1] < order[2]
         for item in items.values():
             item.setCompacted(compacted)
+        items["settingsInterface"].clicked.emit(True)
         for index in [0, 1, 2, 3, 4, 5, 0]:
-            window._homeInterface._lang_picker.setCurrentIndex(index)
+            window._settingsInterface._lang_picker.setCurrentIndex(index)
             app.processEvents()
-            assert i18n.get_locale() == window._homeInterface._lang_items[index][0]
+            assert i18n.get_locale() == i18n.SUPPORTED[index]
             for key, label in labels.items():
                 item = window._nav.widget(key)
                 assert item is items[key]
                 assert item.text() == i18n.t(f"nav.{label}")
                 assert item.toolTip() == i18n.t(f"nav.{label}")
-            assert window._stack.currentWidget() is window._homeInterface
+            assert window._stack.currentWidget() is window._settingsInterface
 
         # Translation preserves the navigation item's existing click handler.
         items["consoleInterface"].clicked.emit(True)

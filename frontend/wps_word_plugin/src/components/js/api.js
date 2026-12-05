@@ -14,6 +14,7 @@
  */
 
 import { createBackendApi } from '../../../../shared/js/backendApi.mjs';
+import { findWpsDocument } from './documentFiles.js';
 import { adjustPageMargins, readPageMargins } from './pageMargins.js';
 import {
   cleanText,
@@ -122,16 +123,12 @@ function getDocumentMeta(doc, docIndex) {
 
   try {
     const totalParas = doc.Paragraphs?.Count || 0;
-    // 判断文档是否为空：没有段落或者所有段落都是空白
-    let isEmpty = totalParas === 0;
-    if (!isEmpty && totalParas > 0) {
-      // 检查前 100 个字符是否全是空白
+    let isEmpty = false;
+    if (totalParas <= 2) {
       try {
-        const firstPara = doc.Paragraphs.Item(1);
-        const text = firstPara?.Range?.Text || '';
-        isEmpty = text.trim().length === 0 && totalParas <= 2;
-      } catch (e) {
-        isEmpty = true;
+        isEmpty = !doc.Content.Text.trim() && !doc.Tables.Count && !doc.InlineShapes.Count && !doc.Shapes.Count;
+      } catch {
+        // A document whose contents cannot be inspected is not a reusable blank.
       }
     }
 
@@ -235,7 +232,7 @@ const DOCUMENT_TOOL_RESPONSES = {
   read_section_layout: 'read_section_layout_response',
   set_section_layout: 'set_section_layout_response',
   create_document: 'create_document_response',
-  save_document_template: 'save_document_template_response',
+  summary_document: 'summary_document_response',
   view_document: 'view_document_response',
   copy_document: 'copy_document_response',
   json: 'generate_document_response'
@@ -586,7 +583,7 @@ const wsManager = {
 
       // 通过 WebSocket 回传文档给后端
       await this.send({
-        type: 'document_response', chatId: params.chatId, sessionId: params.sessionId,
+        type: 'document_response', requestId: params.requestId, chatId: params.chatId, sessionId: params.sessionId,
         documentJson: docData
       });
       progress('response_sent');
@@ -606,7 +603,7 @@ const wsManager = {
       console.error('[WebSocket] 解析/回传文档失败:', err);
       // 回传错误，避免后端一直等待 q.get()
       await this.send({
-        type: 'document_response', chatId: params.chatId, sessionId: params.sessionId,
+        type: 'document_response', requestId: params.requestId, chatId: params.chatId, sessionId: params.sessionId,
         documentJson: {},
         error: err?.message || String(err)
       });
@@ -876,42 +873,8 @@ function chatStream(message, options = {}) {
  * @param {number|null} docId - 文档 ID，如果为 null/0 则返回活动文档
  * @returns {Object|null} - WPS Document 对象
  */
-function getDocumentById(docId, allowActiveFallback = true) {
-  const app = window.Application;
-  if (!app) {
-    return null;
-  }
-
-  if (docId === null || docId === undefined || Number(docId) === 0) {
-    // 返回活动文档
-    return app.ActiveDocument;
-  }
-
-  // 遍历所有文档，找到匹配 DocID 的文档
-  try {
-    const docs = app.Documents;
-    console.log(`[getDocumentById] 查找 docId="${docId}" (typeof: ${typeof docId}), 共有 ${docs.Count} 个文档`);
-    if (docs && docs.Count > 0) {
-      for (let i = 1; i <= docs.Count; i++) {
-        const doc = docs.Item(i);
-        const docIdValue = doc.DocID;
-        console.log(`[getDocumentById] 检查文档 ${i}: Name="${doc.Name}", DocID="${docIdValue}" (typeof: ${typeof docIdValue}), 匹配: ${Number(docIdValue) === Number(docId)}`);
-        if (Number(docIdValue) === Number(docId)) {
-          console.log(`[getDocumentById] ✅ 找到匹配文档: ${doc.Name}`);
-          return doc;
-        }
-      }
-    }
-    console.log(`[getDocumentById] ⚠️ 未找到 docId="${docId}" 的文档`);
-  } catch (e) {
-    console.warn('[getDocumentById] 遍历文档失败:', e);
-  }
-
-  if (!allowActiveFallback) return null;
-
-  // 没找到，返回活动文档作为后备
-  console.log('[getDocumentById] 使用活动文档作为后备');
-  return app.ActiveDocument;
+function getDocumentById(docId) {
+  return findWpsDocument(window.Application, docId);
 }
 
 function canUseLightweightTextQuery(query) {
@@ -1099,7 +1062,10 @@ async function parseDocumentRange(startParaIndex = 0, endParaIndex = -1, docId =
         }
 
         const pageMarginsCm = includeMeta && result && !result.error ? readPageMargins(doc) : null;
-        if (pageMarginsCm) result.meta = { ...result.meta, pageMarginsCm };
+        if (includeMeta && result && !result.error) {
+          result.meta = { ...result.meta, documentId: doc.DocID };
+          if (pageMarginsCm) result.meta.pageMarginsCm = pageMarginsCm;
+        }
         resolve(result);
       } catch (error) {
         resolve({ error: '解析文档失败: ' + error.message });
@@ -1114,7 +1080,7 @@ async function adjustDocument(docId, pageMarginsCm) {
         || String(docId).trim() === '' || !Number.isInteger(Number(docId))) {
       throw new Error('docId 必须是有效整数。');
     }
-    const doc = getDocumentById(docId, false);
+    const doc = getDocumentById(docId);
     if (!doc) throw new Error('找不到指定的 WPS 文档。');
     return adjustPageMargins(doc, pageMarginsCm);
   } catch (error) {

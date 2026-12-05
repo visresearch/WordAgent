@@ -21,6 +21,7 @@ from app.core.logging import get_logger
 from app.services.agent.skills import sync_builtin_skills
 from app.services.mcp_runtime import runtime as mcp_runtime
 from app.services.memory import open_checkpointer
+from app.services.templates import prepare_template_archives
 
 # The service file is named mcp-server.py, so load it through importlib.
 mcp_server = import_module("app.services.mcp-server")
@@ -75,6 +76,8 @@ async def lifespan(app: FastAPI):
             builtin_result["skipped"],
             builtin_result["invalid"],
         )
+
+        await asyncio.to_thread(prepare_template_archives)
 
         # 启动时初始化数据库
         await init_db()

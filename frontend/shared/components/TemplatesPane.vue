@@ -1,8 +1,8 @@
 <template>
   <main class="templates-pane">
-    <header class="templates-header">
+    <header class="templates-header section-header">
       <div>
-        <button v-if="selected" type="button" class="template-back" :disabled="saving || writing" @click="closeDetails">
+        <button v-if="selected" type="button" class="template-back" :disabled="saving" @click="closeDetails">
           <span aria-hidden="true">←</span> {{ $t('templates.back') }}
         </button>
         <h1 ref="heading" tabindex="-1">{{ selected?.name || $t('templates.title') }}</h1>
@@ -20,8 +20,11 @@
         <section class="template-panel">
           <header>
             <h2>{{ $t('templates.preview') }}</h2>
-            <a class="template-button" :href="url(selected.id, 'file')">{{ $t('templates.download') }}</a>
+            <button type="button" class="template-button" :disabled="downloading" @click="downloadCopy">
+              {{ $t('templates.download') }}
+            </button>
           </header>
+          <p v-if="downloadPath" class="template-success" role="status">{{ $t('templates.downloaded', { path: downloadPath }) }}</p>
           <div v-if="selected.previewPages" class="native-preview">
             <img :src="url(selected.id, 'pages/' + page)" :alt="$t('templates.preview') + ' ' + page" />
             <nav>
@@ -39,37 +42,21 @@
           </footer>
           <p v-if="created" class="template-success" role="status">{{ $t('templates.created') }}</p>
         </section>
-        <div class="template-controls">
-          <section class="template-panel template-instructions">
-            <header>
-              <h2>{{ $t('templates.instructions') }}</h2>
-              <div v-if="!editing" class="template-actions">
-                <button type="button" class="template-button" @click="copyInstructions">{{ $t(copied ? 'templates.copied' : 'templates.copy') }}</button>
-                <button type="button" class="template-button" :disabled="writing" @click="edit">{{ $t('templates.edit') }}</button>
-              </div>
-            </header>
-            <form v-if="editing" @submit.prevent="save">
-              <textarea ref="editor" v-model="draft" maxlength="50000" rows="13" :aria-label="$t('templates.instructions')" />
-              <div class="template-actions">
-                <button type="button" class="template-button" :disabled="saving" @click="editing = false">{{ $t('templates.cancel') }}</button>
-                <button class="template-button template-primary" :disabled="saving || !draft.trim()">{{ $t('templates.save') }}</button>
-              </div>
-            </form>
-            <div v-else class="template-markdown" v-html="instructionsHtml"></div>
-            <p v-if="saved" class="template-success" role="status">{{ $t('templates.saved') }}</p>
-          </section>
-          <section v-if="selected.format === 'docx'" class="template-panel">
-            <header><h2><label for="template-brief">{{ $t('templates.write') }}</label></h2></header>
-            <form @submit.prevent="write">
-              <textarea id="template-brief" v-model="brief" rows="3" maxlength="50000" :disabled="writing" :placeholder="$t('templates.brief')" />
-              <button class="template-button template-primary" :disabled="writing || editing || !brief.trim()">
-                {{ $t(writing ? 'templates.writing' : 'templates.generate') }}
-              </button>
-              <button v-if="output && nativeOpen" type="button" class="template-button" :disabled="creating" @click="openOutput">{{ $t('templates.openResult') }}</button>
-              <a v-if="output" class="template-result" :href="url('output', output.id + '/file')">{{ output.name }} ↓</a>
-            </form>
-          </section>
-        </div>
+        <section class="template-panel template-instructions">
+          <header>
+            <h2>{{ $t('templates.instructions') }}</h2>
+            <button v-if="!editing" type="button" class="template-button template-edit" @click="edit">{{ $t('templates.edit') }}</button>
+          </header>
+          <form v-if="editing" @submit.prevent="save">
+            <textarea ref="editor" v-model="draft" maxlength="50000" rows="13" :aria-label="$t('templates.instructions')" />
+            <div class="template-actions">
+              <button type="button" class="template-button" :disabled="saving" @click="editing = false">{{ $t('templates.cancel') }}</button>
+              <button class="template-button template-primary" :disabled="saving || !draft.trim()">{{ $t('templates.save') }}</button>
+            </div>
+          </form>
+          <div v-else class="template-markdown" v-html="instructionsHtml"></div>
+          <p v-if="saved" class="template-success" role="status">{{ $t('templates.saved') }}</p>
+        </section>
       </div>
 
       <div v-else-if="entries.length" class="template-grid">
@@ -77,12 +64,11 @@
           v-for="entry in entries"
           :key="entry.id"
           type="button"
-          class="template-card"
+          class="template-card setting-section"
           @click="openDetails(entry.id)"
         >
-          <div class="template-card-cover">
-            <TemplateCover :entry="entry" :thumbnail="coverUrl(entry)" />
-          </div>
+          <TemplateCover :entry="entry" :thumbnail="coverUrl(entry)"
+            :docx-url="entry.format === 'docx' ? url(entry.id, 'file') : ''" />
           <span class="template-card-name">{{ entry.name }}</span>
         </button>
       </div>
@@ -98,7 +84,7 @@
 
 <script>
 import MarkdownIt from 'markdown-it';
-import { templateEndpoint, templateRequest } from '../js/documentTemplates.mjs';
+import { downloadTemplateFile, templateEndpoint, templateRequest } from '../js/documentTemplates.mjs';
 import TemplatePreview from './TemplatePreview.vue';
 import TemplateCover from './TemplateCover.vue';
 
@@ -109,10 +95,11 @@ export default {
   props: {
     baseUrl: { type: String, required: true },
     createDocument: { type: Function, required: true },
+    downloadDocument: { type: Function, default: downloadTemplateFile },
     nativeOpen: { type: Boolean, default: true },
     docxOnly: { type: Boolean, default: false }
   },
-  data: () => ({ entries: [], page: 1, selected: null, error: '', loading: true, creating: false, copied: false, created: false, editing: false, saving: false, saved: false, draft: '', brief: '', writing: false, output: null }),
+  data: () => ({ entries: [], page: 1, selected: null, error: '', loading: true, creating: false, created: false, downloading: false, downloadPath: '', editing: false, saving: false, saved: false, draft: '' }),
   computed: {
     instructionsHtml() {
       return this.selected ? markdown.render(this.selected.instructions) : '';
@@ -127,7 +114,7 @@ export default {
     },
     coverUrl(entry) {
       if (entry.previewPages) return this.url(entry.id, 'pages/1');
-      return entry.hasThumbnail ? this.url(entry.id, 'cover') : '';
+      return entry.format !== 'docx' && entry.hasThumbnail ? this.url(entry.id, 'cover') : '';
     },
     async fetchJson(id) {
       this.loading = true;
@@ -147,11 +134,9 @@ export default {
       if (entries) this.entries = entries;
     },
     async openDetails(id) {
-      this.copied = false;
       this.created = false;
+      this.downloadPath = '';
       this.editing = this.saved = false;
-      this.output = null;
-      this.brief = '';
       this.page = 1;
       this.selected = await this.fetchJson(id);
       if (!this.selected) return;
@@ -182,52 +167,22 @@ export default {
         this.selected = await res.json();
         this.editing = false;
         this.saved = true;
-        this.copied = false;
       } catch (err) { this.error = err.message; }
       finally { this.saving = false; }
     },
-    async write() {
-      this.writing = true;
-      this.error = '';
-      this.output = null;
+    async downloadCopy() {
+      if (this.downloading) return;
+      const { id, originalName, name, format } = this.selected;
+      this.downloading = true;
+      this.downloadPath = this.error = '';
       try {
-        const res = await templateRequest(this.url(this.selected.id, 'write'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ brief: this.brief })
-        });
-        this.output = await res.json();
-      } catch (err) { this.error = err.message; }
-      finally { this.writing = false; }
-    },
-    async copyInstructions() {
-      this.error = '';
-      const instructions = this.selected.instructions;
-      try {
-        await navigator.clipboard.writeText(instructions);
-        this.copied = true;
+        const path = await this.downloadDocument(this.url(id, 'file'), originalName || `${name}.${format}`, this.$t('templates.download'));
+        if (this.selected?.id === id) this.downloadPath = path || '';
       } catch (error) {
-        const node = document.createElement('textarea');
-        node.value = instructions;
-        node.style.position = 'fixed';
-        node.style.opacity = '0';
-        this.$el.appendChild(node);
-        node.select();
-        try {
-          this.copied = document.execCommand('copy');
-        } catch (error) {
-          this.copied = false;
-        } finally {
-          node.remove();
-        }
-        if (!this.copied) this.error = this.$t('templates.copyFailed');
+        if (this.selected?.id === id) this.error = this.$t('templates.downloadFailed', { error: error.message });
+      } finally {
+        this.downloading = false;
       }
-    },
-    async openOutput() {
-      this.creating = true;
-      this.error = '';
-      try { await this.createDocument(this.output.id, true); }
-      catch (err) { this.error = err.message; }
-      finally { this.creating = false; }
     },
     async createCopy() {
       this.error = '';
@@ -247,37 +202,37 @@ export default {
 };
 </script>
 
+<style scoped src="../assets/setting.css"></style>
 <style scoped>
 .templates-pane {
+  --template-gutter: clamp(16px, 4vw, 32px);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   height: var(--wps-viewport-height, 100vh);
   overflow: hidden;
-  background: #f6f7fb;
+  background: #fff;
   color: #25273b;
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 .templates-header {
-  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 19px clamp(16px, 4vw, 34px);
-  background: #fff;
-  border-bottom: 1px solid #e5e8f0;
+  margin: 0 var(--template-gutter);
+  padding-top: 24px;
 }
 .templates-header h1 {
   overflow-wrap: anywhere;
   margin: 0;
-  font-size: 24px;
+  color: #333;
+  font-size: 20px;
   line-height: 1.25;
-  font-weight: 650;
+  font-weight: 600;
 }
 .templates-body {
   flex: 1;
   overflow: auto;
-  padding: 25px clamp(16px, 4vw, 34px);
+  padding: 24px var(--template-gutter);
 }
 .template-button,
 .template-back,
@@ -313,6 +268,15 @@ export default {
 .template-primary:hover {
   background: #4d43b1;
 }
+.template-edit {
+  color: #fff;
+  background: #2563eb;
+  border-color: #2563eb;
+}
+.template-edit:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
 .template-back {
   display: block;
   margin: 0 0 7px -5px;
@@ -328,35 +292,30 @@ export default {
   gap: 18px;
 }
 .template-card {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  align-items: stretch;
   min-width: 0;
+  margin: 0;
   padding: 0;
   overflow: hidden;
   text-align: left;
-  color: inherit;
-  border: 1px solid #e0e3ed;
-  border-radius: 10px;
-  background: #fff;
+  color: #333;
+  border: 0;
 }
 .template-card:hover {
-  border-color: #8c82db;
-  box-shadow: 0 5px 18px #5147ac1a;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 }
-.template-card-cover {
-  display: grid;
-  place-items: center;
-  height: clamp(155px, 25vw, 208px);
-  padding: 13px;
-  box-sizing: border-box;
-  background: #ebedf6;
-}
-.template-card-cover .template-paper {
-  width: min(78%, 121px);
+.template-card:focus-visible {
+  outline: 2px solid #667eea;
+  outline-offset: 2px;
 }
 .template-card-name {
   display: block;
   padding: 11px 12px;
   overflow-wrap: anywhere;
-  border-top: 1px solid #e5e7f1;
+  border-top: 1px solid #f0f0f0;
   font-weight: 600;
 }
 .template-detail {
@@ -364,10 +323,6 @@ export default {
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   align-items: start;
   gap: 22px;
-}
-.template-controls {
-  display: grid;
-  gap: 9px;
 }
 .template-original {
   margin: 4px 0;
@@ -395,6 +350,7 @@ export default {
   font-size: 17px;
 }
 .template-markdown {
+  overflow: auto;
   padding: 15px 16px;
   overflow-wrap: anywhere;
   font-size: 14px;
@@ -459,17 +415,34 @@ export default {
 }
 @media (max-width: 690px) {
   .template-detail { grid-template-columns: 1fr; }
-  .templates-body { padding: 12px; }
+  .template-markdown { max-height: 60vh; }
 }
 .template-panel { overflow:hidden; }
 .template-panel form { display:grid; gap:10px; padding:14px 16px; justify-items:start; }
 .template-panel textarea { box-sizing:border-box; width:100%; resize:vertical; padding:10px; border:1px solid #cbd0df; border-radius:6px; font:inherit; color:inherit; }
 .template-instructions textarea { font:13px/1.65 ui-monospace, monospace; }
 .template-actions { display:flex; gap:6px; }
-.template-markdown { max-height:39vh; overflow:auto; }
+@media (min-width: 691px) {
+  .template-detail {
+    min-height: 100%;
+    align-items: stretch;
+  }
+  .template-instructions {
+    /* The preview sets the row height, even when the prompt is very long. */
+    contain: size;
+    display: flex;
+    flex-direction: column;
+  }
+  .template-markdown,
+  .template-instructions form {
+    flex: 1;
+    min-height: 0;
+  }
+  .template-instructions form { grid-template-rows: minmax(0, 1fr) auto; }
+  .template-instructions textarea { min-height: 0; resize: none; }
+}
 .template-panel footer { border-top:1px solid #e5e8f0; border-bottom:0; }
 .template-original { font-size:12px; }
-.template-result { color:#463ca4; overflow-wrap:anywhere; }
 .native-preview { background:#edf0f5; padding:12px; text-align:center; }
 .native-preview img { display:block; max-width:100%; height:clamp(340px,56vh,820px); object-fit:contain; margin:auto; }
 .native-preview nav { display:flex; gap:14px; align-items:center; justify-content:center; margin-top:10px; }

@@ -1,4 +1,4 @@
-"""Section layout shared by the template archive, writer and live Word add-in."""
+"""Section layout shared by the template archive and live Word add-in."""
 
 import re
 from copy import deepcopy
@@ -134,23 +134,6 @@ def new_story(doc, kind, previous=None):
             target = rel.target_ref if rel.is_external else rel.target_part
             part.rels.add_relationship(rel.reltype, target, rel.rId, rel.is_external)
     return part, rid
-
-
-def mapped_section(doc, original, source_index, previous_source, effective):
-    sect = deepcopy(original)
-    explicit = references(sect)
-    for kind in KINDS:
-        for variant in VARIANTS:
-            key = (kind, variant)
-            if key in explicit:
-                continue
-            desired = effective[source_index].get(key)
-            prior = effective[previous_source].get(key) if previous_source is not None else None
-            if desired != prior:
-                if desired is None:
-                    _, desired = new_story(doc, kind)
-                set_reference(sect, kind, variant, desired)
-    return sect
 
 
 def story_description(part):

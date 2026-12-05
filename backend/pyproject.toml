@@ -23,7 +23,7 @@ dependencies = [
     "langgraph-checkpoint-sqlite",
     "langchain-experimental>=0.0.10",
     "httpx[socks]>=0.28.1",
-    "pyside6>=6.10.0",
+    "pyside6>=6.12.0",
     "pyside6-fluent-widgets>=1.11.1",
     "python-dotenv>=1.0.0",
     "langsmith>=0.1.0",
@@ -53,6 +53,10 @@ wence = "app.main:start"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.uv]
+# PySide6 6.12 将 WebEngine 拆成独立的包。桌面界面使用 Qt Widgets、Charts 和 Pdf。
+exclude-dependencies = ["pyside6-webengine"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["app"]
 exclude = ["resources/plugins/**"]
@@ -60,8 +64,6 @@ exclude = ["resources/plugins/**"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-# ROS 环境会通过 PYTHONPATH 暴露插件；本项目不运行 ROS launch 测试。
-addopts = "-p no:launch_testing -p no:launch_ros"
 
 [tool.black]
 line-length = 120

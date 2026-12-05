@@ -18,14 +18,7 @@
 
     <div class="toolbar">
       <button class="btn-add-server" :disabled="uploading" @click="openUploadDialog">
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 16 16"
-          fill="currentColor"
-        >
-          <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z" />
-        </svg>
+        <UiIcon name="plus-small" width="14" height="14" />
         {{ uploading ? $t('skill.uploading') : $t('skill.upload') }}
       </button>
       <input
@@ -97,6 +90,7 @@
 </template>
 
 <script>
+import UiIcon from '../../../../shared/components/UiIcon.vue';
 import { onMounted, ref } from 'vue';
 import api from '../js/api.js';
 import iconDelete from '../../../../shared/assets/icons/delete.svg';
@@ -105,6 +99,7 @@ import iconSkill from '../../../../shared/assets/icons/skill.svg';
 import { t } from '../../i18n/index.js';
 
 export default {
+  components: { UiIcon },
   name: 'SkillSetting',
   setup() {
     const loading = ref(false);

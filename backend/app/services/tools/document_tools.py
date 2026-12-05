@@ -22,6 +22,8 @@ from pydantic import Field
 from app.core.config import get_temp_dir, get_wence_data_dir, get_wence_project_dir
 from app.core.logging import get_logger
 from app.services.document_view import RENDER_DPI, ViewMode, view_images
+from app.services.templates import MAX_INSTRUCTIONS_LENGTH
+from app.services.word_sections import SectionEdit
 
 from .callback import (
     _current_chat_id,
@@ -104,8 +106,8 @@ def _format_generated_document_message(
     return message
 
 
-def _wait_for_frontend_mutation(request_id: str, timeout: float = 60) -> dict | None:
-    """Wait synchronously for a requestId-correlated frontend mutation result."""
+def _wait_for_frontend_response(request_id: str, timeout: float = 60) -> dict | None:
+    """Wait synchronously for a requestId-correlated frontend tool result."""
     chat_id = _current_chat_id.get(None)
     if not chat_id or is_stop_requested(chat_id):
         return None
@@ -565,114 +567,30 @@ def _read_document_impl(
     else:
         range_desc = f"段落索引 {startParaIndex} - {endParaIndex}"
 
+    request_id = str(uuid.uuid4())
     writer = get_stream_writer()
-    if writer:
-        writer(
-            {
-                "type": "read_document",
-                "content": f"📑 正在读取文档（{range_desc}）",
-                "startParaIndex": startParaIndex,
-                "endParaIndex": endParaIndex,
-                "startParaID": startParaID,
-                "endParaID": endParaID,
-                "docId": resolved_doc_id,
-                "mode": read_mode,
-            }
-        )
-    logger.debug(
-        "[read_document] 请求前端发送文档 "
-        f"(startParaIndex={startParaIndex}, endParaIndex={endParaIndex}, "
-        f"startParaID={startParaID}, endParaID={endParaID}, docId={resolved_doc_id}, mode={read_mode})"
-    )
-
-    chat_id = _current_chat_id.get(None)
-    if is_stop_requested(chat_id):
-        logger.debug("[read_document] ⛔ 检测到停止请求，终止读取")
+    writer({
+        "type": "read_document",
+        "requestId": request_id,
+        "content": f"📑 正在读取文档（{range_desc}）",
+        "startParaIndex": startParaIndex,
+        "endParaIndex": endParaIndex,
+        "startParaID": startParaID,
+        "endParaID": endParaID,
+        "docId": resolved_doc_id,
+        "mode": read_mode,
+    })
+    result = _wait_for_frontend_response(request_id)
+    if not result or result.get("error"):
+        error = (result or {}).get("error") or "编辑器未确认读取结果"
+        writer({"type": "status", "content": f"⚠️ 读取文档失败: {error}"})
         return ""
-
-    if chat_id:
-        q = _pending_tool_requests.get(chat_id)
-        if q:
-            logger.debug(
-                f"[read_document] WebSocket 模式，等待前端回传文档 (session={chat_id}, 队列现有 {q.qsize()} 条)"
-            )
-            loop = _pending_loops.get(chat_id)
-            if loop:
-                future = asyncio.run_coroutine_threadsafe(
-                    asyncio.wait_for(q.get(), timeout=60),
-                    loop,
-                )
-                try:
-                    result = future.result(timeout=65)
-                    result_type = result.get("type", "?")
-                    logger.debug(f"[read_document] 收到回传: type={result_type}, keys={list(result.keys())}")
-                    if result_type == "stop" or result.get("error") == "stopped_by_user":
-                        logger.debug("[read_document] ⛔ 用户已停止，终止读取")
-                        return ""
-                    if result.get("error"):
-                        err_msg = result.get("error")
-                        logger.error(f"[read_document] ⚠️ 前端读取失败: {err_msg}")
-                        if writer:
-                            writer({"type": "status", "content": f"⚠️ 读取文档失败: {err_msg}"})
-                        return ""
-                    doc_json = result.get("documentJson", {})
-
-                    def count_inline_images(doc):
-                        count = 0
-                        for p in doc.get("paragraphs", []):
-                            for r in p.get("runs", []):
-                                if isinstance(r, dict) and r.get("url"):
-                                    count += 1
-                        return count
-
-                    image_count = count_inline_images(doc_json)
-                    has_content = doc_json and (doc_json.get("paragraphs") or doc_json.get("tables"))
-                    if has_content or doc_json.get("meta"):
-                        content_blocks = doc_json.get("paragraphs", [])
-                        para_count = sum(
-                            1
-                            for block in content_blocks
-                            if isinstance(block, dict) and not isinstance(block.get("tables"), list)
-                        )
-                        table_count = len(doc_json.get("tables", [])) + sum(
-                            len(block.get("tables", []))
-                            for block in content_blocks
-                            if isinstance(block, dict) and isinstance(block.get("tables"), list)
-                        )
-                        logger.debug(
-                            f"[read_document] ✅ 收到文档，段落数: {para_count}，表格数: {table_count}，图片数: {image_count}"
-                        )
-                        if writer:
-                            writer(
-                                {
-                                    "type": "read_complete",
-                                    "content": f"📑 文档读取完成（{range_desc}）",
-                                    "docId": resolved_doc_id,
-                                }
-                            )
-                        return _compact_doc_json(doc_json)
-                    logger.warning(
-                        "[read_document] ⚠️ 收到空文档 "
-                        f"(documentJson keys={list(doc_json.keys()) if isinstance(doc_json, dict) else type(doc_json).__name__})"
-                    )
-                    if writer:
-                        writer({"type": "status", "content": "⚠️ 文档为空"})
-                    return ""
-                except (TimeoutError, concurrent.futures.TimeoutError):
-                    logger.warning("[read_document] ⏰ 等待文档超时")
-                    if writer:
-                        writer({"type": "status", "content": "⏰ 等待文档超时"})
-                    return ""
-                except Exception as e:
-                    logger.error(f"[read_document] ❌ 等待文档出错: {repr(e)}")
-                    return ""
-            else:
-                logger.warning(f"[read_document] ⚠️ 找不到事件循环 (session={chat_id})")
-        else:
-            logger.warning(f"[read_document] ⚠️ 找不到等待队列 (session={chat_id})")
-
-    logger.warning(f"[read_document] ⚠️ 非 WebSocket 模式，无法请求文档 (chat_id={chat_id})")
-    return ""
+    document = result.get("documentJson")
+    if not isinstance(document, dict) or not (document.get("paragraphs") or document.get("tables") or document.get("meta")):
+        writer({"type": "status", "content": "⚠️ 文档为空"})
+        return ""
+    writer({"type": "read_complete", "content": f"📑 文档读取完成（{range_desc}）", "docId": resolved_doc_id})
+    return _compact_doc_json(document)
 
 
 def _generate_document_impl(document: DocumentOutput, docId: DocIdInput, insertParaID: RequiredParaIdInput) -> dict:
@@ -714,7 +632,7 @@ def _generate_document_impl(document: DocumentOutput, docId: DocIdInput, insertP
                 "requestId": request_id,
             }
         )
-        frontend_result = _wait_for_frontend_mutation(request_id)
+        frontend_result = _wait_for_frontend_response(request_id)
 
     stopped = bool(frontend_result) and (
         frontend_result.get("type") == "stop" or frontend_result.get("error") == "stopped_by_user"
@@ -932,7 +850,7 @@ def _delete_document_impl(startParaID: ParaIdInput, endParaID: ParaIdInput = Non
                 "requestId": request_id,
             }
         )
-        frontend_result = _wait_for_frontend_mutation(request_id)
+        frontend_result = _wait_for_frontend_response(request_id)
 
     logger.debug(f"[delete_document] 请求前端删除范围 (startParaID={start_id}, endParaID={end_id}, docId={resolved_doc_id})")
     stopped = bool(frontend_result) and (
@@ -1124,7 +1042,7 @@ def _edit_document_impl(
                 "requestId": request_id,
             }
         )
-        frontend_result = _wait_for_frontend_mutation(request_id)
+        frontend_result = _wait_for_frontend_response(request_id)
 
     stopped = bool(frontend_result) and (
         frontend_result.get("type") == "stop" or frontend_result.get("error") == "stopped_by_user"
@@ -1182,7 +1100,7 @@ _BREAK_TYPES = {
 }
 
 
-def _insert_break_impl(paraID: RequiredParaIdInput, breakType: BreakType | str) -> dict:
+def _insert_break_impl(paraID: RequiredParaIdInput, breakType: BreakType | str, docId: RequiredDocIdInput = 0) -> dict:
     """在指定段落后插入换行、分页或下一页分节符。"""
     normalized_para_id = _normalize_para_id(paraID)
     if normalized_para_id is None:
@@ -1200,13 +1118,14 @@ def _insert_break_impl(paraID: RequiredParaIdInput, breakType: BreakType | str) 
         writer(
             {
                 "type": "insert_break",
+                "docId": _normalize_required_doc_id(docId),
                 "paraID": normalized_para_id,
                 "breakType": normalized_break_type,
                 "content": f"↩️ 已在段落 {normalized_para_id} 后插入{_BREAK_TYPES[normalized_break_type]}",
                 "requestId": request_id,
             }
         )
-        frontend_result = _wait_for_frontend_mutation(request_id)
+        frontend_result = _wait_for_frontend_response(request_id)
     logger.debug(
         "[insert_break] 请求前端插入断行 (paraID=%s, breakType=%s)",
         normalized_para_id,
@@ -1250,46 +1169,23 @@ def _insert_break_impl(paraID: RequiredParaIdInput, breakType: BreakType | str) 
 
 def _create_document_impl() -> str:
     """请求前端创建并打开一个新的空白 DOCX 文档。"""
-    writer = get_stream_writer()
-    if writer:
-        writer(
-            {
-                "type": "create_document",
-                "format": "docx",
-                "content": "📄 正在创建新的空白 DOCX 文档",
-            }
-        )
-    logger.debug("[create_document] 请求前端创建并打开新的空白 DOCX 文档")
-
-    # 创建文档是异步的：如果后续紧接着调用 generate_document，必须等新文档
-    # 真正打开后再继续，否则内容可能误写入原活动文档。
-    chat_id = _current_chat_id.get(None)
-    if chat_id:
-        q = _pending_tool_requests.get(chat_id)
-        loop = _pending_loops.get(chat_id)
-        if q and loop:
-            future = asyncio.run_coroutine_threadsafe(
-                asyncio.wait_for(q.get(), timeout=60),
-                loop,
-            )
-            try:
-                result = future.result(timeout=65)
-                if result.get("type") == "stop" or result.get("error") == "stopped_by_user":
-                    return "Create document stopped by user"
-                if result.get("success") is False or result.get("error"):
-                    return (
-                        f"Failed to create a new blank DOCX document: {result.get('error') or 'unknown frontend error'}"
-                    )
-                document_id = result.get("documentId")
-                suffix = f" (documentId={document_id})" if document_id is not None else ""
-                return f"New blank DOCX document created and opened{suffix}"
-            except (TimeoutError, concurrent.futures.TimeoutError):
-                logger.warning("[create_document] ⏰ 等待前端创建新文档超时")
-                return "Frontend was notified to create a new blank DOCX document, but the frontend response timed out"
-            except Exception as e:
-                logger.error("[create_document] ❌ 等待前端创建结果失败: %s", e)
-
-    return "Frontend notified to create and open a new blank DOCX document"
+    request_id = str(uuid.uuid4())
+    get_stream_writer()({
+        "type": "create_document", "requestId": request_id, "format": "docx",
+        "content": "📄 正在创建新的空白 DOCX 文档",
+    })
+    result = _wait_for_frontend_response(request_id)
+    if not result:
+        return "The editor has not confirmed the new blank DOCX. Verify the destination before writing."
+    if result.get("success") is not True:
+        return f"Failed to create a new blank DOCX document: {result.get('error') or 'unconfirmed'}"
+    if result.get("requiresNewTaskPane"):
+        return ("New blank DOCX opened in a separate Word window. This chat is attached to the original "
+                "document. Continue from the new window's task pane before writing.")
+    document_id = _parse_int_like(result.get("documentId"))
+    if document_id is None or document_id == 0:
+        return "New blank DOCX opened without a stable target ID. Verify the destination before writing."
+    return f"New blank DOCX document created and opened (documentId={document_id})"
 
 
 # endregion
@@ -1410,9 +1306,9 @@ def build_insert_break(description: str):
     """根据传入的 description 构造 insert_break 工具实例。"""
 
     @tool(description=description)
-    def insert_break(paraID: RequiredParaIdInput, breakType: BreakType) -> str:
+    def insert_break(paraID: RequiredParaIdInput, breakType: BreakType, docId: RequiredDocIdInput = 0) -> dict:
         """Insert a line, page, or next-page section break after a paragraph."""
-        return _insert_break_impl(paraID, breakType)
+        return _insert_break_impl(paraID, breakType, docId)
 
     return insert_break
 
@@ -1438,12 +1334,99 @@ def adjust_document(docId: RequiredDocIdInput, pageMarginsCm: PageMarginsCm) -> 
         "pageMarginsCm": pageMarginsCm.model_dump(exclude_none=True),
         "requestId": request_id,
     })
-    result = _wait_for_frontend_mutation(request_id)
+    result = _wait_for_frontend_response(request_id)
     if result is None:
         return {"success": None, "requiresRead": True, "error": "Page margin update was not confirmed. Use read_document to check the actual margins."}
     if result.get("type") == "stop" or result.get("error") == "stopped_by_user":
         return {"success": False, "error": "stopped_by_user"}
     return {key: result[key] for key in ("success", "docId", "pageMarginsCm", "error", "requiresRead") if key in result}
+
+
+def _summary_source(messages: list) -> int | None:
+    """Use the editor identity from the latest batch of reads in this user turn."""
+    results = {}
+    for message in reversed(messages):
+        if isinstance(message, HumanMessage):
+            break
+        if isinstance(message, ToolMessage) and message.name == "read_document":
+            results[message.tool_call_id] = message
+        if not isinstance(message, AIMessage):
+            continue
+        reads = [call for call in message.tool_calls if call["name"] == "read_document"]
+        if not reads:
+            continue
+        sources = set()
+        for call in reads:
+            result = results.get(call["id"])
+            if result is None or result.status == "error" or not result.content:
+                return None
+            try:
+                doc_id = _parse_int_like(json.loads(result.content)["meta"]["documentId"])
+            except (KeyError, TypeError, ValueError):
+                return None
+            requested_id = _parse_int_like(call["args"].get("docId"))
+            if doc_id is None or requested_id not in (0, doc_id):
+                return None
+            sources.add(doc_id)
+        return sources.pop() if len(sources) == 1 else None
+    return None
+
+
+@tool
+def summary_document(
+    name: Annotated[str, Field(min_length=1, max_length=120)],
+    instructions: Annotated[str, Field(min_length=1, max_length=MAX_INSTRUCTIONS_LENGTH)],
+    runtime: ToolRuntime,
+) -> dict:
+    """Save a reusable template from the source inspected with read_document in this turn.
+    Follow word-template-summary. Supply the gallery name and complete Markdown writing
+    instructions. The editor archives the inspected original, its layout, and assets.
+    """
+    doc_id = _summary_source(runtime.state.get("messages", []))
+    if doc_id is None:
+        return {"success": False, "error": "Read the source with read_document in a separate call before archiving."}
+    chat_id = _current_chat_id.get()
+    if not chat_id or is_stop_requested(chat_id):
+        return {"success": False, "error": "An active Word or WPS chat is required"}
+    request_id = str(uuid.uuid4())
+    get_stream_writer()({
+        "type": "summary_document", "requestId": request_id, "docId": doc_id,
+        "name": name, "instructions": instructions,
+    })
+    response = _wait_for_frontend_response(request_id, timeout=120)
+    if not response or not response.get("success"):
+        return {"success": False, "error": (response or {}).get("error") or "The editor did not confirm the archive"}
+    return {"success": True, "id": request_id, "instructionsPath": f"template/{request_id}/instructions.md"}
+
+
+def _live_layout_request(kind, doc_id, **payload):
+    chat_id = _current_chat_id.get()
+    if not chat_id or is_stop_requested(chat_id):
+        return {"success": False, "error": "An active Word or WPS chat is required"}
+    request_id = str(uuid.uuid4())
+    get_stream_writer()({"type": kind, "requestId": request_id,
+                         "docId": _normalize_required_doc_id(doc_id), **payload})
+    response = _wait_for_frontend_response(request_id, timeout=90)
+    if not response or not response.get("success"):
+        return {"success": False, "requiresRead": kind == "set_section_layout",
+                "error": (response or {}).get("error") or "The editor did not confirm the operation"}
+    return response["layoutResult"]
+
+
+@tool
+def read_section_layout(docId: RequiredDocIdInput) -> dict:
+    """Read native section numbering, first/odd/even headers and footers, fields, links and text before editing."""
+    return _live_layout_request("read_section_layout", docId)
+
+
+@tool
+def set_section_layout(docId: RequiredDocIdInput, settings: list[SectionEdit]) -> dict:
+    """Set native headers, footers and numbering by section. Submit all desired changes in one call. Inspect read_section_layout first.
+    Story text replaces its entire contents; omit text for alignment or links alone. Following
+    linked sections inherit changes. WPS edits in place. Word opens a copy for advanced section
+    settings unavailable in Office.js; report the returned destination to the user.
+    """
+    return _live_layout_request("set_section_layout", docId, settings=[s.model_dump(exclude_none=True) for s in settings])
 
 
 def build_create_document(description: str):
@@ -1488,7 +1471,7 @@ def copy_document(
         "insertID": insert_id,
         "requestId": request_id,
     })
-    response = _wait_for_frontend_mutation(request_id, timeout=120)
+    response = _wait_for_frontend_response(request_id, timeout=120)
     if response is None:
         return {"success": None, "requiresRead": True, "error": "Insertion was not confirmed. Read the target before retrying."}
     if not response.get("success"):
@@ -1535,7 +1518,7 @@ def view_document(
         "page_end": page_end,
         "mode": mode,
     })
-    response = _wait_for_frontend_mutation(str(request_id), timeout=120)
+    response = _wait_for_frontend_response(str(request_id), timeout=120)
     if not response or not response.get("success"):
         detail = (response or {}).get("error") or "The add-in did not confirm the render."
         return f"Unable to view document: {detail}", None

@@ -1129,13 +1129,13 @@ export default {
         return operation;
       }
 
-      if (['copy_document', 'save_document_template', 'view_document', 'read_section_layout', 'set_section_layout'].includes(data.type)) {
+      if (['copy_document', 'summary_document', 'view_document', 'read_section_layout', 'set_section_layout'].includes(data.type)) {
         const isCurrent = () => !msg._streamStopped;
         const capture = {
           read_section_layout: handleSectionLayout,
           set_section_layout: handleSectionLayout,
           copy_document: copyDocument,
-          save_document_template: saveDocumentTemplate,
+          summary_document: saveDocumentTemplate,
           view_document: renderDocumentView
         }[data.type];
         const execute = async () => {
@@ -1503,9 +1503,9 @@ export default {
             pendingPart.loading = false;
             msg._docId = this._toIntOrDefault(result.documentId, 0);
             api.wsManager.send({
-              type: 'create_document_response',
+              type: 'create_document_response', requestId: data.requestId,
               success: true,
-              documentId: msg._docId
+              requiresNewTaskPane: true
             }).catch((sendError) => console.warn('[AIChatPane] 回传新文档创建结果失败:', sendError));
           })
           .catch((error) => {
@@ -1514,7 +1514,7 @@ export default {
             pendingPart.loading = false;
             console.error('[AIChatPane] 创建 Word 空白 DOCX 失败:', error);
             api.wsManager.send({
-              type: 'create_document_response',
+              type: 'create_document_response', requestId: data.requestId,
               success: false,
               error: error?.message || String(error)
             }).catch((sendError) => console.warn('[AIChatPane] 回传新文档创建错误失败:', sendError));

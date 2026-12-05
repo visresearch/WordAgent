@@ -3,27 +3,7 @@
     <!-- 清除缓存 -->
     <section class="setting-section">
       <div class="section-header">
-        <svg
-          class="section-icon"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" />
-          <line
-            x1="18"
-            y1="9"
-            x2="12"
-            y2="15"
-          />
-          <line
-            x1="12"
-            y1="9"
-            x2="18"
-            y2="15"
-          />
-        </svg>
+        <UiIcon name="erase" class="section-icon" />
         <div class="section-title-group">
           <h2 class="section-title">
             {{ $t('data.clearCache') }}
@@ -51,22 +31,7 @@
           :disabled="scanningCache || clearingCache"
           @click="scanCache"
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-          >
-            <circle cx="11" cy="11" r="8" />
-            <line
-              x1="21"
-              y1="21"
-              x2="16.65"
-              y2="16.65"
-            />
-          </svg>
+          <UiIcon name="search" width="16" height="16" />
           {{ scanningCache ? $t('data.scanning') : $t('data.scan') }}
         </button>
         <button
@@ -74,17 +39,7 @@
           :disabled="clearingCache || scanningCache || cacheFileCount === 0"
           @click="clearCache"
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-          >
-            <polyline points="3 6 5 6 21 6" />
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-          </svg>
+          <UiIcon name="trash-outline" width="16" height="16" />
           {{ clearingCache ? $t('data.clearing') : $t('data.clearCache') }}
         </button>
       </div>
@@ -93,28 +48,7 @@
     <!-- 数据清理 -->
     <section class="setting-section">
       <div class="section-header">
-        <svg
-          class="section-icon"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <polyline points="3 6 5 6 21 6" />
-          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-          <line
-            x1="10"
-            y1="11"
-            x2="10"
-            y2="17"
-          />
-          <line
-            x1="14"
-            y1="11"
-            x2="14"
-            y2="17"
-          />
-        </svg>
+        <UiIcon name="trash-outline" class="section-icon" />
         <div class="section-title-group">
           <h2 class="section-title">
             {{ $t('data.deleteAll') }}
@@ -152,15 +86,7 @@
           :disabled="deleting"
           @click="showDeleteConfirm = true"
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="currentColor"
-          >
-            <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z" />
-            <path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z" />
-          </svg>
+          <UiIcon name="trash" width="16" height="16" />
           {{ $t('data.deleteAll') }}
         </button>
       </div>
@@ -169,28 +95,7 @@
       <div v-if="showDeleteConfirm" class="modal-overlay" @click.self="showDeleteConfirm = false">
         <div class="modal-dialog">
           <div class="modal-header">
-            <svg
-              class="modal-icon"
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <line
-                x1="15"
-                y1="9"
-                x2="9"
-                y2="15"
-              />
-              <line
-                x1="9"
-                y1="9"
-                x2="15"
-                y2="15"
-              />
-            </svg>
+            <UiIcon name="error-outline" class="modal-icon" />
             <h3 class="modal-title">
               {{ $t('data.confirmTitle') }}
             </h3>
@@ -231,24 +136,8 @@
     <!-- 操作结果提示 -->
     <transition name="fade">
       <div v-if="resultMessage" class="result-message" :class="{ success: resultSuccess, error: !resultSuccess }">
-        <svg
-          v-if="resultSuccess"
-          width="20"
-          height="20"
-          viewBox="0 0 16 16"
-          fill="currentColor"
-        >
-          <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z" />
-        </svg>
-        <svg
-          v-else
-          width="20"
-          height="20"
-          viewBox="0 0 16 16"
-          fill="currentColor"
-        >
-          <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zM5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293 5.354 4.646z" />
-        </svg>
+        <UiIcon name="success" v-if="resultSuccess" width="20" height="20" />
+        <UiIcon name="error" v-else width="20" height="20" />
         <span>{{ resultMessage }}</span>
       </div>
     </transition>
@@ -256,12 +145,14 @@
 </template>
 
 <script>
+import UiIcon from '../../../../shared/components/UiIcon.vue';
 import { ref, computed, watch } from 'vue';
 import api from '../js/api.js';
 import { t } from '../../i18n/index.js';
 import warningIcon from '../../../../shared/assets/icons/warning.svg';
 
 export default {
+  components: { UiIcon },
   name: 'DataManagementPane',
   props: {
     cacheInfo: {

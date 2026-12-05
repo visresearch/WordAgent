@@ -2,51 +2,24 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from math import ceil, floor, log10
 
-from PySide6.QtCharts import QCategoryAxis, QChart, QChartView, QLineSeries, QValueAxis
-from PySide6.QtCore import QObject, QPointF, QRunnable, QThreadPool, QTimer, Signal, Slot, Qt
-from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QGraphicsLineItem, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
-from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, SegmentedWidget, StrongBodyLabel, TitleLabel
-from gui.i18n import t
+from PySide6.QtCharts import QBarSet, QCategoryAxis, QChart, QChartView, QStackedBarSeries
+from PySide6.QtCore import QMargins, QObject, QPointF, QRectF, QRunnable, QThreadPool, QTimer, Signal, Slot, Qt
+from PySide6.QtGui import QColor, QCursor, QFontMetricsF, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QGraphicsDropShadowEffect, QGraphicsRectItem, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
+from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, SegmentedWidget, StrongBodyLabel, TitleLabel, isDarkTheme, qconfig
+from gui.i18n import get_locale, t
 
 
 SERIES = (
-    ("inputTokens", "dashboard.metrics.inputTokens", QColor("#3b82f6")),
+    ("cachedTokens", "dashboard.metrics.cachedTokens", QColor("#3b82f6")),
+    ("inputTokens", "dashboard.metrics.inputTokens", QColor("#a855f7")),
     ("outputTokens", "dashboard.metrics.outputTokens", QColor("#22c55e")),
-    ("cachedTokens", "dashboard.metrics.cachedTokens", QColor("#a855f7")),
 )
 
 METRIC_CARDS = SERIES + (("cacheHitRate", "dashboard.metrics.cacheHitRate", QColor("#f59e0b")),)
-
-
-def _smooth_curve_points(values: list[float]) -> list[QPointF]:
-    """Interpolate the original buckets with shape-preserving cubic curves."""
-    if len(values) < 3:
-        return [QPointF(index, value) for index, value in enumerate(values)]
-
-    slopes = [right - left for left, right in zip(values, values[1:])]
-    tangents = [slopes[0]]
-    for left, right in zip(slopes, slopes[1:]):
-        # Flatten turning points and zero-usage plateaus to avoid invented peaks
-        # or negative token counts. The harmonic mean preserves monotonic runs.
-        tangents.append(2 * left * right / (left + right) if left * right > 0 else 0.0)
-    tangents.append(slopes[-1])
-
-    samples_per_interval = 32
-    points = [QPointF(0, values[0])]
-    for index, (left, right) in enumerate(zip(values, values[1:])):
-        control_left = left + tangents[index] / 3
-        control_right = right - tangents[index + 1] / 3
-        for step in range(1, samples_per_interval):
-            t = step / samples_per_interval
-            u = 1 - t
-            value = u**3 * left + 3 * u**2 * t * control_left + 3 * u * t**2 * control_right + t**3 * right
-            points.append(QPointF(index + t, max(min(left, right), min(max(left, right), value))))
-        points.append(QPointF(index + 1, right))
-    return points
 
 
 class _UsageLoadSignals(QObject):
@@ -68,7 +41,7 @@ class _UsageLoadWorker(QRunnable):
         try:
             from app.services.token_usage import query_token_usage_sync
 
-            payload = query_token_usage_sync(self.period)
+            payload = query_token_usage_sync(self.period, full_day=True)
         except Exception as exc:
             self.signals.failed.emit(self.request_id, self.period, str(exc))
             return
@@ -85,6 +58,42 @@ class _UsageChartView(QChartView):
         super().__init__(chart, parent)
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
+
+    def drawForeground(self, painter, exposed):
+        super().drawForeground(painter, exposed)
+        chart = self.chart()
+        series = chart.series()
+        axes = chart.axes(Qt.Vertical)
+        if not series or not axes:
+            return
+        stack = series[0]
+        sets = stack.barSets()
+        plot = chart.mapRectToScene(chart.plotArea())
+        if not sets or not sets[0].count() or plot.isEmpty():
+            return
+
+        slot = plot.width() / sets[0].count()
+        width = slot * stack.barWidth()
+        scale = plot.height() / axes[0].max()
+        for index in range(sets[0].count()):
+            heights = [bar.at(index) * scale for bar in sets]
+            height = sum(heights)
+            if height <= 0:
+                continue
+            left = plot.left() + (index + 0.5) * slot - width / 2
+            top = plot.bottom() - height
+            radius = min(6.0, width / 2, height)
+            outline = QPainterPath()
+            # Extend the rounded bottom below the baseline so only the top corners are clipped.
+            outline.addRoundedRect(QRectF(left, top, width, height + radius), radius, radius)
+            painter.save()
+            painter.setClipPath(outline, Qt.IntersectClip)
+            # Overpaint from top to bottom to keep adjacent colors flush at fractional pixels.
+            for bar, segment in zip(reversed(sets), reversed(heights)):
+                if segment > 0:
+                    painter.fillRect(QRectF(left, top, width, plot.bottom() - top), bar.color())
+                    top += segment
+            painter.restore()
 
     def mouseMoveEvent(self, event):
         position = event.position()
@@ -118,19 +127,18 @@ class _MetricCard(CardWidget):
 
 
 class DashboardInterface(QWidget):
-    """Usage dashboard with today, seven-day and thirty-day views."""
+    """Usage dashboard with hourly bars for today and daily bars for the past week."""
 
     usageRecorded = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("dashboardInterface")
-        self.setStyleSheet("QWidget#dashboardInterface { background: #ffffff; }")
         self._period = "today"
+        self._display_period = "today"
         self._points: list[dict] = []
-        self._data_series: list[QLineSeries] = []
-        self._guide_line: QGraphicsLineItem | None = None
-        self._y_upper = 1.0
+        self._time_axis: QCategoryAxis | None = None
+        self._label_stride = 0
         self._load_request_id = 0
         self._load_workers: dict[int, _UsageLoadWorker] = {}
         self._thread_pool = QThreadPool.globalInstance()
@@ -190,7 +198,7 @@ class DashboardInterface(QWidget):
         chart_layout.setContentsMargins(14, 14, 14, 10)
         chart_layout.setSpacing(8)
         chart_header = QHBoxLayout()
-        self._chart_title_label = StrongBodyLabel(t("dashboard.chart.trend"), chart_card)
+        self._chart_title_label = StrongBodyLabel(self._chart_title(), chart_card)
         chart_header.addWidget(self._chart_title_label)
         chart_header.addStretch(1)
         self._status = BodyLabel(t("dashboard.status.loading"), chart_card)
@@ -199,42 +207,70 @@ class DashboardInterface(QWidget):
         chart_layout.addLayout(chart_header)
 
         self._chart = QChart()
+        self._chart.setMargins(QMargins(0, 2, 0, 0))
         self._chart.setBackgroundVisible(False)
         self._chart.setPlotAreaBackgroundVisible(False)
         self._chart.legend().setAlignment(Qt.AlignBottom)
-        self._guide_line = QGraphicsLineItem(self._chart)
-        self._guide_line.setPen(QPen(QColor("#a3a3a3"), 1.1, Qt.DashLine))
-        self._guide_line.setZValue(10)
-        self._guide_line.setAcceptedMouseButtons(Qt.NoButton)
-        self._guide_line.hide()
+        self._hover_band = QGraphicsRectItem(self._chart)
+        self._hover_band.setPen(QPen(Qt.NoPen))
+        self._hover_band.setZValue(-1)
+        self._hover_band.setAcceptedMouseButtons(Qt.NoButton)
+        self._hover_band.hide()
         self._chart_view = _UsageChartView(self._chart, chart_card)
         self._chart_view.setRenderHint(QPainter.Antialiasing)
         self._chart_view.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self._chart_view.setMinimumHeight(280)
-        self._chart_view.setStyleSheet("background: #ffffff; border: none; border-radius: 8px;")
         self._chart_view.plotMouseMoved.connect(self._show_plot_hover)
-        self._chart_view.plotMouseLeft.connect(self._hide_hover)
         chart_layout.addWidget(self._chart_view, 1)
 
         self._detail_label = QLabel(self._chart_view)
         self._detail_label.setTextFormat(Qt.RichText)
         self._detail_label.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self._detail_label.setStyleSheet(
-            "QLabel { background: rgba(255, 255, 255, 245); color: #202020; "
-            "border: 1px solid #dedede; border-radius: 8px; padding: 9px 11px; }"
-        )
+        shadow = QGraphicsDropShadowEffect(self._detail_label)
+        shadow.setBlurRadius(14)
+        shadow.setOffset(0, 3)
+        shadow.setColor(QColor(32, 35, 49, 48))
+        self._detail_label.setGraphicsEffect(shadow)
         self._detail_label.hide()
+        self._chart_view.plotMouseLeft.connect(self._hide_hover)
+        self._chart.plotAreaChanged.connect(self._update_axis_labels)
         root.addWidget(chart_card, 1)
 
         from gui.i18n import subscribe_locale_changed
 
         subscribe_locale_changed(self._retranslate)
+        self._apply_chart_theme()
+        qconfig.themeChangedFinished.connect(self._apply_chart_theme)
+
+    def _apply_chart_theme(self):
+        dark = isDarkTheme()
+        surface = "#2c2c2c" if dark else "#ffffff"
+        text = "#eeeeee" if dark else "#242632"
+        border = "#474950" if dark else "#e1e3e9"
+        self._chart_view.setStyleSheet(f"background: {surface}; border: none; border-radius: 8px;")
+        self._hover_band.setBrush(QColor("#3b3d44" if dark else "#eeeff3"))
+        self._chart.legend().setLabelColor(QColor(text))
+        self._chart.setTitleBrush(QColor(text))
+        self._detail_label.setStyleSheet(
+            f"QLabel {{ background: {surface}; color: {text}; font-size: 12px; "
+            f"border: 1px solid {border}; border-radius: 8px; padding: 8px 11px; }}"
+        )
+        self._apply_axis_colors()
+
+    def _apply_axis_colors(self):
+        dark = isDarkTheme()
+        for axis in self._chart.axes():
+            axis.setLabelsColor(QColor("#c1c3cc" if dark else "#656875"))
+            axis.setGridLinePen(QPen(QColor("#464850" if dark else "#e6e8ee"), 1))
+
+    def _chart_title(self) -> str:
+        return t("dashboard.chart.hourly" if self._display_period == "today" else "dashboard.chart.daily")
 
     def _retranslate(self, _locale: str = ""):
         """Update all translatable labels on this page after a language change."""
         self._title_label.setText(t("dashboard.title"))
         self._subtitle_label.setText(t("dashboard.subtitle"))
-        self._chart_title_label.setText(t("dashboard.chart.trend"))
+        self._chart_title_label.setText(self._chart_title())
         for route_key, text in (("today", t("dashboard.period.today")), ("7d", t("dashboard.period.7d"))):
             item = self._period_selector.widget(route_key)
             if item is not None:
@@ -244,8 +280,6 @@ class DashboardInterface(QWidget):
             title_key = self._metric_title_keys.get(key)
             if title_key is not None:
                 card.setTitle(t(title_key))
-        for series, (_, title_key, _) in zip(self._data_series, SERIES):
-            series.setName(t(title_key))
         self.refresh()
 
     def _set_period(self, period: str):
@@ -285,7 +319,7 @@ class DashboardInterface(QWidget):
 
             db_path = get_data_dir() / "wence_ai.db"
             candidates = (db_path, db_path.with_name(f"{db_path.name}-wal"))
-            return tuple(
+            return (datetime.now().date(),) + tuple(
                 (path.exists(), path.stat().st_mtime_ns, path.stat().st_size) if path.exists() else (False, 0, 0)
                 for path in candidates
             )
@@ -300,25 +334,24 @@ class DashboardInterface(QWidget):
             self._unsubscribe_usage_updates = None
 
     @staticmethod
-    def _adaptive_y_axis(max_value: int) -> tuple[float, int]:
-        """Return a pleasant data-dependent upper bound and tick count."""
-        if max_value <= 0:
-            return 1.0, 2
-        target = max_value * 1.1
-        rough_step = target / 5
-        magnitude = 10 ** floor(log10(rough_step))
-        fraction = rough_step / magnitude
-        if fraction <= 1:
-            nice_fraction = 1
-        elif fraction <= 2:
-            nice_fraction = 2
-        elif fraction <= 5:
-            nice_fraction = 5
+    def _y_tick_step(maximum: int) -> int:
+        if maximum <= 2:
+            return 1
+        half = maximum * 1.04 / 2
+        magnitude = 10 ** floor(log10(half))
+        factor = next(f for f in (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10) if f * magnitude >= half)
+        return ceil(factor * magnitude)
+
+    @staticmethod
+    def _token_label(value: int) -> str:
+        if get_locale().startswith("zh"):
+            units = ((100_000_000, "亿"), (10_000_000, "千万"), (10_000, "万"))
         else:
-            nice_fraction = 10
-        step = nice_fraction * magnitude
-        upper = ceil(target / step) * step
-        return float(upper), int(round(upper / step)) + 1
+            units = ((1_000_000_000, "B"), (1_000_000, "M"), (1_000, "k"))
+        for divisor, suffix in units:
+            if value >= divisor:
+                return f"{value / divisor:g}{suffix}"
+        return str(value)
 
     def refresh(self):
         self._last_database_stamp = self._database_stamp()
@@ -326,7 +359,7 @@ class DashboardInterface(QWidget):
         self._load_request_id += 1
         request_id = self._load_request_id
         period = self._period
-        self._status.setText("正在加载…")
+        self._status.setText(t("dashboard.status.loading"))
         self._status.setStyleSheet("color: #888888;")
         self._status.setToolTip("")
 
@@ -353,30 +386,14 @@ class DashboardInterface(QWidget):
         self._load_workers.pop(request_id, None)
         if request_id != self._load_request_id or period != self._period:
             return
-        self._render(self._zero_payload())
+        self._render({})
         self._status.setText(t("dashboard.status.failed"))
         self._status.setStyleSheet("color: #dc2626;")
         self._status.setToolTip(error)
 
-    def _zero_payload(self) -> dict:
-        now = datetime.now()
-        if self._period == "today":
-            timestamps = [
-                now.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat() for hour in range(now.hour + 1)
-            ]
-        else:
-            first_day = now.date() - timedelta(days=6)
-            timestamps = [(first_day + timedelta(days=offset)).isoformat() for offset in range(7)]
-        points = [
-            {"timestamp": timestamp, "inputTokens": 0, "outputTokens": 0, "cachedTokens": 0} for timestamp in timestamps
-        ]
-        return {
-            "range": self._period,
-            "points": points,
-            "totals": {"inputTokens": 0, "outputTokens": 0, "cachedTokens": 0},
-        }
-
     def _render(self, payload: dict):
+        self._display_period = payload.get("range", self._period)
+        self._chart_title_label.setText(self._chart_title())
         totals = payload.get("totals") if isinstance(payload.get("totals"), dict) else {}
         for key, card in self._metric_cards.items():
             if key == "cacheHitRate":
@@ -390,112 +407,110 @@ class DashboardInterface(QWidget):
 
         raw_points = payload.get("points")
         self._points = raw_points if isinstance(raw_points, list) else []
-        self._detail_label.hide()
-        self._data_series.clear()
-        if self._guide_line is not None:
-            self._guide_line.hide()
+        self._hide_hover()
+        self._time_axis = None
+        self._label_stride = 0
         self._chart.removeAllSeries()
-        for axis in list(self._chart.axes()):
+        for axis in self._chart.axes():
             self._chart.removeAxis(axis)
+            axis.deleteLater()
         if not self._points:
             self._chart.setTitle(t("dashboard.chart.empty"))
             return
         self._chart.setTitle("")
 
-        max_y = max((int(point.get(key, 0) or 0) for point in self._points for key, _, _ in SERIES), default=0)
+        max_y = max(sum(point.get(key) or 0 for key, _, _ in SERIES) for point in self._points)
+        step = self._y_tick_step(max_y)
+        series = QStackedBarSeries()
+        series.setBarWidth(0.88)
+        # Qt stacks bottom-up; SERIES lists the visible layers from top to bottom.
+        for key, title_key, color in reversed(SERIES):
+            bar_set = QBarSet(t(title_key))
+            bar_set.setColor(color)
+            bar_set.setPen(QPen(Qt.NoPen))
+            bar_set.append([point.get(key) or 0 for point in self._points])
+            series.append(bar_set)
+        self._chart.addSeries(series)
+
         axis_x = QCategoryAxis()
         axis_x.setStartValue(-0.5)
-        for index, point in enumerate(self._points):
-            parsed = datetime.fromisoformat(str(point["timestamp"]))
-            label = parsed.strftime("%H:00" if self._period == "today" else "%m/%d")
-            axis_x.append(label, index + 0.5)
         axis_x.setRange(-0.5, len(self._points) - 0.5)
-        axis_x.setLabelsPosition(QCategoryAxis.AxisLabelsPositionCenter)
-        axis_x.setLabelsAngle(-45 if self._period == "today" and len(self._points) > 12 else 0)
-        axis_x.setGridLineVisible(False)
-        axis_x.setMinorGridLineVisible(False)
-        axis_y = QValueAxis()
-        y_upper, y_tick_count = self._adaptive_y_axis(max_y / 1000)
-        self._y_upper = y_upper
-        axis_y.setRange(0, self._y_upper)
-        if self._y_upper < 0.1:
-            axis_y.setLabelFormat("%.3fk")
-        elif self._y_upper < 1:
-            axis_y.setLabelFormat("%.2fk")
-        elif self._y_upper < 10:
-            axis_y.setLabelFormat("%.1fk")
-        else:
-            axis_y.setLabelFormat("%.0fk")
-        axis_y.setTickCount(y_tick_count)
-        axis_y.setTitleText("Token")
-        axis_y.setGridLineVisible(False)
-        axis_y.setMinorGridLineVisible(False)
-        self._chart.addAxis(axis_x, Qt.AlignBottom)
-        self._chart.addAxis(axis_y, Qt.AlignLeft)
+        axis_y = QCategoryAxis()
+        axis_y.setStartValue(-step)
+        for value in (0, step, 2 * step):
+            axis_y.append(self._token_label(value), value)
+        axis_y.setRange(0, 2 * step)
+        font = self._chart.font()
+        font.setPixelSize(12)
+        for axis, alignment in ((axis_x, Qt.AlignBottom), (axis_y, Qt.AlignLeft)):
+            axis.setLabelsPosition(QCategoryAxis.AxisLabelsPositionOnValue)
+            axis.setLabelsFont(font)
+            axis.setLineVisible(False)
+            axis.setMinorGridLineVisible(False)
+            axis.setGridLineVisible(axis is axis_y)
+            self._chart.addAxis(axis, alignment)
+            series.attachAxis(axis)
 
-        for key, title_key, color in SERIES:
-            series = QLineSeries()
-            values = [max(0.0, int(point.get(key, 0) or 0) / 1000) for point in self._points]
-            series.replace(_smooth_curve_points(values))
-            series.setPointsVisible(len(self._points) == 1)
-            series.setName(t(title_key))
-            pen = QPen(color, 2.4)
-            pen.setCapStyle(Qt.RoundCap)
-            pen.setJoinStyle(Qt.RoundJoin)
-            series.setPen(pen)
-            self._chart.addSeries(series)
-            series.attachAxis(axis_x)
-            series.attachAxis(axis_y)
-            self._data_series.append(series)
+        # Hide the native square bars after attachment. The view paints the same series with rounded tops.
+        self._apply_axis_colors()
+        series.setOpacity(0)
+        self._time_axis = axis_x
+        self._update_axis_labels()
+        if self._chart_view.viewport().underMouse():
+            pos = self._chart_view.viewport().mapFromGlobal(QCursor.pos())
+            self._show_plot_hover(QPointF(pos))
+
+    def _update_axis_labels(self):
+        self._hide_hover()
+        axis = self._time_axis
+        if axis is None:
+            return
+        width = self._chart.plotArea().width()
+        label_width = QFontMetricsF(axis.labelsFont()).horizontalAdvance("00:00") + 14
+        hourly = self._display_period == "today"
+        stride = 2 if hourly and width < label_width * len(self._points) else 1
+        if stride == self._label_stride:
+            return
+        self._label_stride = stride
+        for label in axis.categoriesLabels():
+            axis.remove(label)
+        for index in range(stride - 1, len(self._points), stride):
+            start = datetime.fromisoformat(self._points[index]["timestamp"])
+            axis.append(start.strftime("%H:%M" if hourly else "%m/%d"), index)
 
     def _hide_hover(self):
-        if self._guide_line is not None:
-            self._guide_line.hide()
+        self._hover_band.hide()
         self._detail_label.hide()
 
     def _show_plot_hover(self, position: QPointF):
-        if not self._points:
+        plot = self._chart.plotArea()
+        if not self._points or plot.width() <= 0 or not plot.contains(position):
             self._hide_hover()
             return
-        plot_area = self._chart.plotArea()
-        if plot_area.width() <= 0 or not plot_area.contains(position):
-            self._hide_hover()
-            return
-        relative_x = (position.x() - plot_area.left()) / plot_area.width()
-        chart_x = -0.5 + relative_x * len(self._points)
-        index = max(0, min(len(self._points) - 1, round(chart_x)))
-        self._show_node_detail(index)
-
-    def _show_node_detail(self, index: int):
-        item = self._points[index]
-        raw_time = str(item.get("timestamp", ""))
-        try:
-            parsed = datetime.fromisoformat(raw_time)
-            label = parsed.strftime("%Y/%m/%d %H:00" if self._period == "today" else "%Y/%m/%d")
-        except ValueError:
-            label = raw_time
-        text = (
-            f"<b>{label}</b><br>"
-            f"<span style='color:#3b82f6'>● {t('dashboard.tooltip.input')}</span>{int(item.get('inputTokens', 0)):,}<br>"
-            f"<span style='color:#22c55e'>● {t('dashboard.tooltip.output')}</span>{int(item.get('outputTokens', 0)):,}<br>"
-            f"<span style='color:#a855f7'>● {t('dashboard.tooltip.cached')}</span>{int(item.get('cachedTokens', 0)):,}"
-        )
-        self._detail_label.setText(text)
-        self._detail_label.adjustSize()
-        reference = self._data_series[0] if self._data_series else None
-        chart_pos = self._chart.mapToPosition(QPointF(index, 0), reference)
-        plot_area = self._chart.plotArea()
-        if self._guide_line is not None:
-            self._guide_line.setLine(chart_pos.x(), plot_area.top(), chart_pos.x(), plot_area.bottom())
-            self._guide_line.show()
-        gap = 12
-        if chart_pos.x() + gap + self._detail_label.width() <= plot_area.right():
-            label_x = chart_pos.x() + gap
+        slot = plot.width() / len(self._points)
+        index = min(len(self._points) - 1, int((position.x() - plot.left()) / slot))
+        point = self._points[index]
+        start = datetime.fromisoformat(point["timestamp"])
+        self._hover_band.setRect(plot.left() + index * slot, plot.top(), slot, plot.height())
+        self._hover_band.show()
+        if self._display_period == "7d":
+            heading = f"{start:%Y/%m/%d} · {t('dashboard.chart.dailyTotal')}"
         else:
-            label_x = chart_pos.x() - self._detail_label.width() - gap
-        label_x = max(plot_area.left(), min(label_x, plot_area.right() - self._detail_label.width()))
-        label_y = max(plot_area.top() + 10, 0)
-        self._detail_label.move(round(label_x), round(label_y))
+            heading = f"{start:%Y/%m/%d %H:%M}"
+
+        rows = "".join(
+            f"<tr><td><span style='color:{color.name()}'>■</span> {t(title_key)}</td>"
+            f"<td align='right'>&nbsp;&nbsp;{point[key]:,}</td></tr>"
+            for key, title_key, color in SERIES
+        )
+        self._detail_label.setText(f"<b>{heading}</b><table cellspacing='2'>{rows}</table>")
+        self._detail_label.adjustSize()
+        gap = 12
+        x = position.x() + gap
+        if x + self._detail_label.width() > plot.right():
+            x = position.x() - gap - self._detail_label.width()
+        y = min(position.y() + gap, plot.bottom() - self._detail_label.height())
+        self._detail_label.move(round(max(plot.left(), x)), round(max(plot.top(), y)))
         self._detail_label.show()
         self._detail_label.raise_()
 

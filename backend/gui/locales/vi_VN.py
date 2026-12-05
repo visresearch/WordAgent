@@ -2,12 +2,24 @@ STRINGS = {
     "app": {"name": "WenCe AI"},
     "tray": {"show": "Hiện", "quit": "Thoát", "tooltip": "WenCe AI"},
     "nav": {
+        "settings": "Cài đặt",
         "home": "Trang chủ",
         "dashboard": "Bảng điều khiển",
         "wps": "Tiện ích WPS",
         "office": "Tiện ích Office",
         "mcp": "Máy chủ MCP",
         "console": "Bảng điều khiển",
+    },
+    "settings": {
+        "appearance": "Giao diện",
+        "theme": "Chế độ màu",
+        "system": "Theo hệ thống",
+        "light": "Sáng",
+        "dark": "Tối",
+        "window": "Cửa sổ và thiết bị đầu cuối",
+        "startup": "Khởi động khi đăng nhập",
+        "closeToTray": "Thu nhỏ vào khay khi đóng",
+        "startupError": "Không thể thay đổi cài đặt tự khởi động",
     },
     "home": {
         "subtitle": "Viết chiến lược, diễn đạt thông minh hơn",
@@ -56,12 +68,12 @@ STRINGS = {
         "subtitle": "Thống kê sử dụng token WenCe AI gần đây",
         "period": {"today": "Hôm nay", "7d": "7 ngày"},
         "metrics": {
-            "inputTokens": "Token đầu vào",
+            "inputTokens": "Đầu vào chưa lưu đệm",
             "outputTokens": "Token đầu ra",
-            "cachedTokens": "Token bộ nhớ đệm",
+            "cachedTokens": "Đầu vào từ bộ nhớ đệm",
             "cacheHitRate": "Tỷ lệ bộ nhớ đệm",
         },
-        "chart": {"trend": "Xu hướng sử dụng", "empty": "Không có dữ liệu sử dụng token"},
+        "chart": {"dailyTotal": "Tổng theo ngày", "daily": "Token · Theo ngày", "hourly": "Token · Theo giờ", "empty": "Không có dữ liệu sử dụng token"},
         "status": {
             "loading": "Đang tải...",
             "hover": "Di chuột vào biểu đồ để xem chi tiết",
@@ -69,7 +81,6 @@ STRINGS = {
             "failed": "Không thể tải dữ liệu, vui lòng thử lại",
             "invalid": "Định dạng dữ liệu sử dụng token không hợp lệ",
         },
-        "tooltip": {"input": "Đầu vào:", "output": "Đầu ra:", "cached": "Bộ nhớ đệm:"},
     },
     "console": {
         "title": "Bảng điều khiển",

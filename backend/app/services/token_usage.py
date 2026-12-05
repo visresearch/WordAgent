@@ -1,4 +1,4 @@
-"""Token accounting for today's hours and the latest seven calendar days."""
+"""Hourly and daily token accounting for the latest seven local calendar days."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import sqlite3
 import threading
 import weakref
 from collections.abc import Callable
+from contextlib import closing
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -136,69 +137,78 @@ async def record_token_usage(*, input_tokens: int, output_tokens: int, cached_to
                     },
                 )
             )
-            midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
-            await db.execute(delete(TokenDaily).where(TokenDaily.bucket_time < midnight))
-            await db.execute(delete(TokenWeekly).where(TokenWeekly.usage_date < today - timedelta(days=6)))
+            first_day = today - timedelta(days=6)
+            await db.execute(delete(TokenDaily).where(TokenDaily.bucket_time < first_day))
+            await db.execute(delete(TokenWeekly).where(TokenWeekly.usage_date < first_day))
             await db.commit()
         _notify_token_usage_updated()
     except Exception:
         logger.exception("保存 token 使用统计失败")
 
 
-def query_token_usage_sync(period: str) -> dict:
-    """Read dashboard data without modifying the business SQLite database."""
+_TOKEN_KEYS = ("inputTokens", "cachedTokens", "outputTokens")
+
+
+def _usage_rows(connection, tables, *, hourly, cutoff):
+    table, column = ("token_daily", "bucket_time") if hourly else ("token_weekly", "usage_date")
+    if table not in tables:
+        return
+    rows = connection.execute(
+        f"SELECT {column}, input_tokens, cached_tokens, output_tokens FROM {table} WHERE {column} >= ?",
+        (cutoff,),
+    )
+    for timestamp, total_input, cached, output in rows:
+        cached = _safe_int(cached)
+        yield datetime.fromisoformat(timestamp), {
+            "inputTokens": max(0, _safe_int(total_input) - cached),
+            "cachedTokens": cached,
+            "outputTokens": _safe_int(output),
+        }
+
+
+def query_token_usage_sync(period: str, *, full_day: bool = False) -> dict:
+    """Read local hours for today or one total per day for the seven-day view."""
     if period not in {"today", "7d"}:
         raise ValueError("period must be today or 7d")
     now = datetime.now()
-    points: list[dict] = []
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    days = 1 if period == "today" else 7
+    start = today - timedelta(days=days - 1)
     if period == "today":
-        for hour in range(now.hour + 1):
-            bucket = now.replace(hour=hour, minute=0, second=0, microsecond=0)
-            points.append({"timestamp": bucket.isoformat(), "inputTokens": 0, "outputTokens": 0, "cachedTokens": 0})
-        key_column, table = "bucket_time", "token_daily"
-        cutoff = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(sep=" ")
-        key_length = 13
+        hours, count = 1, 24 if full_day else now.hour + 1
     else:
-        first_day = now.date() - timedelta(days=6)
-        for offset in range(7):
-            bucket = first_day + timedelta(days=offset)
-            points.append({"timestamp": bucket.isoformat(), "inputTokens": 0, "outputTokens": 0, "cachedTokens": 0})
-        key_column, table = "usage_date", "token_weekly"
-        cutoff = first_day.isoformat()
-        key_length = 10
+        hours, count = 24, days
+    step = timedelta(hours=hours)
+    points = []
+    for index in range(count):
+        time = start + index * step
+        stamp = time.date().isoformat() if hours == 24 else time.isoformat()
+        points.append({"timestamp": stamp, **dict.fromkeys(_TOKEN_KEYS, 0)})
 
-    point_map = {point["timestamp"][:key_length]: point for point in points}
     db_path = get_data_dir() / "wence_ai.db"
     if db_path.exists():
         try:
-            database_uri = f"{db_path.resolve().as_uri()}?mode=ro"
-            with sqlite3.connect(database_uri, uri=True, timeout=1) as connection:
-                table_names = {
-                    row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-                }
-                if table in table_names:
-                    rows = connection.execute(
-                        f"SELECT {key_column}, input_tokens, output_tokens, cached_tokens "
-                        f"FROM {table} WHERE {key_column} >= ? ORDER BY {key_column}",
-                        (cutoff,),
-                    ).fetchall()
-                    for raw_key, input_tokens, output_tokens, cached_tokens in rows:
-                        normalized_key = str(raw_key).replace(" ", "T")
-                        point = point_map.get(normalized_key[:key_length])
-                        if point is not None:
-                            # The dashboard's input metric represents tokens
-                            # that were not served from the prompt cache.
-                            total_input = _safe_int(input_tokens)
-                            cached_input = _safe_int(cached_tokens)
-                            point.update(
-                                inputTokens=max(0, total_input - cached_input),
-                                outputTokens=_safe_int(output_tokens),
-                                cachedTokens=cached_input,
-                            )
+            uri = f"{db_path.resolve().as_uri()}?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True, timeout=1)) as connection:
+                connection.execute("BEGIN")
+                tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                cutoff = start.date().isoformat()
+                for time, usage in _usage_rows(connection, tables, hourly=True, cutoff=cutoff):
+                    index = (time - start) // step
+                    if 0 <= index < len(points):
+                        for key in _TOKEN_KEYS:
+                            points[index][key] += usage[key]
+                if period == "7d":
+                    # The saved day is authoritative, including older days without hourly detail.
+                    # Days with only hourly records already contain their sum.
+                    for time, usage in _usage_rows(connection, tables, hourly=False, cutoff=cutoff):
+                        index = (time - start).days
+                        if 0 <= index < count:
+                            points[index].update(usage)
         except sqlite3.Error as exc:
             raise RuntimeError("Token 使用数据库读取失败") from exc
 
-    totals = {key: sum(point[key] for point in points) for key in ("inputTokens", "outputTokens", "cachedTokens")}
+    totals = {key: sum(point[key] for point in points) for key in _TOKEN_KEYS}
     return {"range": period, "points": points, "totals": totals}
 
 

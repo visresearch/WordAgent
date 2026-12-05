@@ -2,22 +2,7 @@
   <div class="model-setting-container">
     <!-- 标题区 -->
     <div class="section-header">
-      <svg
-        class="section-icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-      >
-        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-        <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-        <line
-          x1="12"
-          y1="22.08"
-          x2="12"
-          y2="12"
-        />
-      </svg>
+      <UiIcon name="cube" class="section-icon" />
       <div class="section-title-group">
         <h2 class="section-title">
           {{ $t('model.title') }}
@@ -36,14 +21,7 @@
       </div>
       <div class="toolbar-right">
         <button class="btn-add-provider" @click="addNewProvider">
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 16 16"
-            fill="currentColor"
-          >
-            <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z" />
-          </svg>
+          <UiIcon name="plus-small" width="14" height="14" />
           {{ $t('model.addProvider') }}
         </button>
       </div>
@@ -60,16 +38,13 @@
         <!-- 提供商头部 -->
         <div class="provider-header">
           <div class="provider-info" @click="toggleProviderExpand(pIndex)">
-            <svg 
-              class="expand-icon" 
+            <UiIcon
+              name="chevron-right"
+              class="expand-icon"
               :class="{ expanded: provider.expanded }"
               width="12"
               height="12"
-              viewBox="0 0 16 16"
-              fill="currentColor"
-            >
-              <path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z" />
-            </svg>
+            />
             <span class="provider-name">{{ provider.name || $t('model.newProvider') }}</span>
             <span v-if="provider.models && provider.models.length" class="provider-meta">
               {{ $t('model.modelCount', { count: provider.models.length }) }}
@@ -113,27 +88,8 @@
                   @input="emitChange"
                 />
                 <button class="btn-toggle-visibility" @click="provider.showKey = !provider.showKey">
-                  <svg
-                    v-if="provider.showKey"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                  >
-                    <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8zM1.173 8a13.133 13.133 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.133 13.133 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5c-2.12 0-3.879-1.168-5.168-2.457A13.134 13.134 0 0 1 1.172 8z" />
-                    <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0z" />
-                  </svg>
-                  <svg
-                    v-else
-                    width="16"
-                    height="16"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                  >
-                    <path d="M13.359 11.238C15.06 9.72 16 8 16 8s-3-5.5-8-5.5a7.028 7.028 0 0 0-2.79.588l.77.771A5.944 5.944 0 0 1 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.134 13.134 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755-.165.165-.337.328-.517.486l.708.709z" />
-                    <path d="M11.297 9.176a3.5 3.5 0 0 0-4.474-4.474l.823.823a2.5 2.5 0 0 1 2.829 2.829l.822.822zm-2.943 1.299.822.822a3.5 3.5 0 0 1-4.474-4.474l.823.823a2.5 2.5 0 0 0 2.829 2.829z" />
-                    <path d="M3.35 5.47c-.18.16-.353.322-.518.487A13.134 13.134 0 0 0 1.172 8l.195.288c.335.48.83 1.12 1.465 1.755C4.121 11.332 5.881 12.5 8 12.5c.716 0 1.39-.133 2.02-.36l.77.772A7.029 7.029 0 0 1 8 13.5C3 13.5 0 8 0 8s.939-1.721 2.641-3.238l.708.709zm10.296 8.884-12-12 .708-.708 12 12-.708.708z" />
-                  </svg>
+                  <UiIcon name="eye" v-if="provider.showKey" width="16" height="16" />
+                  <UiIcon name="eye-off" v-else width="16" height="16" />
                 </button>
               </div>
             </div>
@@ -173,15 +129,7 @@
           <!-- 模型操作按钮 -->
           <div class="model-actions-bar">
             <button class="btn-fetch" :disabled="provider.fetchingModels" @click="fetchModelsForProvider(pIndex)">
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 16 16"
-                fill="currentColor"
-              >
-                <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z" />
-                <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z" />
-              </svg>
+              <UiIcon name="refresh" width="14" height="14" />
               {{ provider.fetchingModels ? $t('model.fetching') : $t('model.fetch') }}
             </button>
             <button 
@@ -216,14 +164,7 @@
                   :title="$t('model.addModel')"
                   @click="addModelFromAvailable(pIndex, model)"
                 >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 16 16"
-                    fill="currentColor"
-                  >
-                    <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z" />
-                  </svg>
+                  <UiIcon name="plus-small" width="12" height="12" />
                 </button>
                 <span v-else class="added-badge">{{ $t('model.added') }}</span>
               </div>
@@ -292,15 +233,7 @@
 
           <!-- 无模型提示 -->
           <div v-if="(!provider.models || provider.models.length === 0) && (!provider.availableModels || provider.availableModels.length === 0)" class="no-models-hint">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="32"
-              height="32"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-            >
-              <path d="M7 11H5V9H7M14 7H11.38L13.29 9H14V9.75L15.87 11.71C15.95 11.5 16 11.25 16 11V9C16 7.9 15.11 7 14 7M4.45 2.62L3 4L5.86 7H5C3.9 7 3 7.9 3 9V17H5V13H7V17H9V10.3L10 11.34V17H12V13.45L19.55 21.38L21 20M20.9 17H21V15H20V9H21V7H17V9H18V13.95Z" />
-            </svg>
+            <UiIcon name="disconnected" width="32" height="32" />
             <p>{{ $t('model.noModels') }}</p>
           </div>
         </div>
@@ -308,15 +241,7 @@
 
       <!-- 空状态 -->
       <div v-if="localProviders.length === 0" class="empty-state">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="64"
-          height="64"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-        >
-          <path d="M7 11H5V9H7M14 7H11.38L13.29 9H14V9.75L15.87 11.71C15.95 11.5 16 11.25 16 11V9C16 7.9 15.11 7 14 7M4.45 2.62L3 4L5.86 7H5C3.9 7 3 7.9 3 9V17H5V13H7V17H9V10.3L10 11.34V17H12V13.45L19.55 21.38L21 20M20.9 17H21V15H20V9H21V7H17V9H18V13.95Z" />
-        </svg>
+        <UiIcon name="disconnected" width="64" height="64" />
         <p class="empty-text">
           {{ $t('model.empty') }}
         </p>
@@ -333,18 +258,19 @@
 </template>
 
 <script>
+import UiIcon from '../../../../shared/components/UiIcon.vue';
 import { ref, watch, computed } from 'vue';
 import api from '../js/api.js';
 import { showNativeMessage } from '../js/util.js';
 import { t } from '../../i18n/index.js';
 import iconConnect from '../../../../shared/assets/icons/connect.svg';
-import iconSetting from '../../../../shared/assets/icons/setting-nav.svg';
+import iconSetting from '../../../../shared/assets/icons/setting.svg';
 import iconDelete from '../../../../shared/assets/icons/delete.svg';
 import ModelParameterDialog from './ModelParameterDialog.vue';
 
 export default {
   name: 'ModelSetting',
-  components: { ModelParameterDialog },
+  components: { UiIcon, ModelParameterDialog },
   props: {
     providers: {
       type: Array,

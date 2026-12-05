@@ -3,16 +3,7 @@
     <!-- 自定义指令 -->
     <section class="setting-section">
       <div class="section-header">
-        <svg
-          class="section-icon"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <path d="M12 20h9" />
-          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-        </svg>
+        <UiIcon name="pencil-line" class="section-icon" />
         <div class="section-title-group">
           <h2 class="section-title">
             {{ $t('personalization.instructions') }}
@@ -38,14 +29,7 @@
         <div class="input-footer">
           <span class="char-count">{{ $t('personalization.chars', { count: localSettings.customPrompt.length }) }}</span>
           <button v-if="localSettings.customPrompt.length > 0" class="btn-clear" @click="clearCustomPrompt">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="currentColor"
-            >
-              <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
-            </svg>
+            <UiIcon name="close" width="14" height="14" />
             {{ $t('common.clear') }}
           </button>
         </div>
@@ -62,15 +46,7 @@
             @click="applyTemplate(template)"
           >
             <div class="template-header">
-              <svg
-                class="template-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-              >
-                <path :d="template.icon" />
-              </svg>
+              <UiIcon :name="template.icon" class="template-icon" />
               <span class="template-name">{{ template.name }}</span>
             </div>
             <p class="template-desc">
@@ -89,6 +65,7 @@
 </template>
 
 <script>
+import UiIcon from '../../../../shared/components/UiIcon.vue';
 import { computed, ref, watch } from 'vue';
 import api from '../js/api.js';
 import LongTermMemorySetting from '../../../../shared/components/setting/LongTermMemorySetting.vue';
@@ -96,7 +73,7 @@ import { t } from '../../i18n/index.js';
 
 export default {
   name: 'PersonalizationPane',
-  components: { LongTermMemorySetting },
+  components: { UiIcon, LongTermMemorySetting },
   props: {
     settings: {
       type: Object,
@@ -120,28 +97,28 @@ export default {
         id: 'academic',
         name: t('personalization.templates.academicName'),
         description: t('personalization.templates.academicDesc'),
-        icon: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z',
+        icon: 'book',
         prompt: t('personalization.templates.academicPrompt')
       },
       {
         id: 'creative',
         name: t('personalization.templates.creativeName'),
         description: t('personalization.templates.creativeDesc'),
-        icon: 'M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z',
+        icon: 'pen',
         prompt: t('personalization.templates.creativePrompt')
       },
       {
         id: 'business',
         name: t('personalization.templates.businessName'),
         description: t('personalization.templates.businessDesc'),
-        icon: 'M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z',
+        icon: 'business',
         prompt: t('personalization.templates.businessPrompt')
       },
       {
         id: 'casual',
         name: t('personalization.templates.casualName'),
         description: t('personalization.templates.casualDesc'),
-        icon: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+        icon: 'chat',
         prompt: t('personalization.templates.casualPrompt')
       }
     ]);

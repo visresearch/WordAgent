@@ -94,31 +94,14 @@ def snapshot(template_id: UUID):
         raise HTTPException(404, str(exc)) from exc
 
 
-class WritingRequest(BaseModel):
-    brief: str = Field(min_length=1, max_length=50_000)
-
-
-@router.post("/{template_id}/write")
-async def write(template_id: UUID, request: WritingRequest):
-    from app.services.template_agent import write_article
-    try:
-        return await write_article(template_id, request.brief)
-    except FileNotFoundError as exc:
-        raise HTTPException(404, str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(502, "模板写作失败，请检查模型连接或重试。") from exc
-
-
-@router.get("/output/{output_id}/file")
-def download_output(output_id: UUID):
-    from app.services.template_writer import generated_file
-    try:
-        path = generated_file(output_id)
-        return FileResponse(path, filename=path.name)
-    except FileNotFoundError as exc:
-        raise HTTPException(404, str(exc)) from exc
+@router.get("/output/{output_id}/file", include_in_schema=False)
+def download_previous_draft(output_id: UUID):
+    """Resolve download links already present in chat history."""
+    folder = templates.get_wence_project_dir().resolve() / "documents" / output_id.hex
+    documents = [path for path in folder.glob("*.docx") if not path.name.startswith((".~", "~$"))]
+    if len(documents) != 1 or documents[0].resolve() != documents[0] or not documents[0].is_file():
+        raise HTTPException(404, "Document not found")
+    return FileResponse(documents[0], filename=documents[0].name)
 
 
 @router.get("/{template_id}/pages/{page}")
@@ -126,15 +109,6 @@ def preview_page(template_id: UUID, page: int):
     try:
         return Response(templates.get_preview_page(template_id, page), media_type="image/png",
                         headers={"Cache-Control": "private, max-age=86400"})
-    except FileNotFoundError as exc:
-        raise HTTPException(404, str(exc)) from exc
-
-
-@router.post("/output/{output_id}/open")
-def open_output(output_id: UUID):
-    from app.services.template_writer import generated_file
-    try:
-        return {"path": str(generated_file(output_id))}
     except FileNotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
 

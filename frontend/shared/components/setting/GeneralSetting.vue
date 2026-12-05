@@ -3,16 +3,7 @@
     <section class="setting-section">
       <!-- 标题区 -->
       <div class="section-header">
-        <svg
-          class="section-icon"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
+        <span class="section-icon section-icon-mask general-setting-icon" aria-hidden="true"></span>
         <div class="section-title-group">
           <h2 class="section-title">
             {{ $t('general.title') }}
@@ -118,17 +109,7 @@
 
     <section class="setting-section">
       <div class="section-header">
-        <svg
-          class="section-icon"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <circle cx="12" cy="12" r="10" />
-          <path d="M2 12h20" />
-          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-        </svg>
+        <UiIcon name="globe" class="section-icon" />
         <div class="section-title-group">
           <h2 class="section-title">
             {{ $t('general.proxyTitle') }}
@@ -184,10 +165,12 @@
 </template>
 
 <script>
+import UiIcon from '../UiIcon.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from '../../js/i18n.mjs';
 
 export default {
+  components: { UiIcon },
   name: 'GeneralSetting',
   props: {
     settings: {
@@ -276,6 +259,10 @@ export default {
 <style scoped src="../../assets/setting.css"></style>
 
 <style scoped>
+.general-setting-icon {
+  --section-icon-url: url("../../assets/icons/setting.svg");
+}
+
 .general-setting-container {
   padding: 0;
 }

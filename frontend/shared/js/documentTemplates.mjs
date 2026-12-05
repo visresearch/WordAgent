@@ -12,6 +12,24 @@ export async function templateRequest(url, options) {
   return response;
 }
 
+export async function downloadTemplateFile(url, name) {
+  const response = await templateRequest(url);
+  const objectUrl = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = name;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    // Let the host start reading the blob before releasing it.
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }
+}
+
 export async function archiveDocumentTemplate(baseURL, request, snapshot) {
   const form = new FormData();
   form.append('template_id', request.requestId);

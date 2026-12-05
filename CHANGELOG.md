@@ -1,5 +1,22 @@
 # Changelog
 
+## [V0.7.0-beta.2]
+
+(注意：此版本为beta测试版本)
+
+### Added
+- 添加模版画廊
+- 添加模版summary和模版writing skill
+- QtGUI添加暗色主题
+- QtGUI添加设置界面
+
+### Fixed
+- 删除QtwebEngine，使用Qt原生代替，减小安装包体积
+- 润色token计量柱状图
+
+### Changed
+- 更新官网文档，添加英日语
+
 ## [v0.7.0-beta.1]
 
 (注意：此版本为beta测试版本)

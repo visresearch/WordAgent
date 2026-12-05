@@ -1,4 +1,5 @@
 import { archiveDocumentTemplate, templateEndpoint, templateRequest } from '../../../../shared/js/documentTemplates.mjs';
+import { strFromU8 } from 'fflate';
 import api from './api.js';
 import { exportWpsPdf } from './documentView.js';
 import { handleSectionLayout } from './sectionLayout.js';
@@ -31,13 +32,40 @@ export async function saveDocumentTemplate(request, isCurrent) {
   return archiveDocumentTemplate(api.getConfig().baseURL, request, { file, name: document.Name, document: parsed, preview });
 }
 
-export async function createDocumentFromTemplate(id, output = false) {
+export async function createDocumentFromTemplate(id) {
   const documents = window.Application?.Documents;
   if (!documents?.Open) throw new Error('当前窗口无法在 WPS 中打开文档。');
   const base = api.getConfig().baseURL;
-  const url = output ? templateEndpoint(base, 'output', encodeURIComponent(id) + '/open') : templateEndpoint(base, id, 'copy');
+  const url = templateEndpoint(base, id, 'copy');
   const response = await templateRequest(url, { method: 'POST' });
   const { path } = await response.json();
   const copy = documents.Open(path, false, false, false);
   if (!copy) throw new Error('WPS 未返回新建的模板副本。');
+}
+
+export async function downloadTemplateCopy(url, filename, title) {
+  const app = window.Application ?? window.wps;
+  const dialog = app.FileDialog(2); // msoFileDialogSaveAs
+  const extension = filename.slice(filename.lastIndexOf('.')).toLowerCase();
+  const filters = dialog.Filters;
+  for (let i = 1; i <= filters.Count; i++) {
+    if (filters.Item(i).Extensions.toLowerCase().split(';').includes(`*${extension}`)) {
+      dialog.FilterIndex = i;
+      break;
+    }
+  }
+  const directory = app.Env?.GetDownloadPath?.();
+  const separator = directory?.match(/[\\/]/)?.[0] ?? '/';
+  dialog.Title = title;
+  dialog.InitialFileName = directory ? `${directory.replace(/[\\/]$/, '')}${separator}${filename}` : filename;
+  if (!dialog.Show()) return;
+
+  const path = dialog.SelectedItems.Item(1);
+  if (!path.toLowerCase().endsWith(extension)) throw new Error(`请保留原文件扩展名 ${extension}`);
+  const response = await templateRequest(url);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!app.FileSystem.writeAsBinaryString(path, strFromU8(bytes, true))) {
+    throw new Error(`WPS 无法写入 ${path}`);
+  }
+  return path;
 }

@@ -2,12 +2,24 @@ STRINGS = {
     "app": {"name": "WenCe AI"},
     "tray": {"show": "표시", "quit": "종료", "tooltip": "WenCe AI"},
     "nav": {
+        "settings": "설정",
         "home": "홈",
         "dashboard": "대시보드",
         "wps": "WPS 애드인",
         "office": "Office 애드인",
         "mcp": "MCP 서버",
         "console": "콘솔",
+    },
+    "settings": {
+        "appearance": "모양",
+        "theme": "테마",
+        "system": "시스템 설정",
+        "light": "라이트",
+        "dark": "다크",
+        "window": "창 및 터미널",
+        "startup": "로그인 시 시작",
+        "closeToTray": "창을 닫을 때 트레이로 최소화",
+        "startupError": "자동 시작 설정을 변경할 수 없습니다",
     },
     "home": {
         "subtitle": "전략적 글쓰기, 더 스마트한 표현",
@@ -56,12 +68,12 @@ STRINGS = {
         "subtitle": "최근 WenCe AI 토큰 사용량 통계",
         "period": {"today": "오늘", "7d": "7일"},
         "metrics": {
-            "inputTokens": "입력 토큰",
+            "inputTokens": "캐시 미적중 입력",
             "outputTokens": "출력 토큰",
-            "cachedTokens": "캐시 토큰",
+            "cachedTokens": "캐시 적중 입력",
             "cacheHitRate": "캐시 히트율",
         },
-        "chart": {"trend": "사용량 추이", "empty": "토큰 사용량 데이터가 없습니다"},
+        "chart": {"dailyTotal": "일일 합계", "daily": "토큰 · 일별", "hourly": "토큰 · 시간별", "empty": "토큰 사용량 데이터가 없습니다"},
         "status": {
             "loading": "로딩 중...",
             "hover": "자세한 내용은 차트에 호버하세요",
@@ -69,7 +81,6 @@ STRINGS = {
             "failed": "데이터 로드 실패, 다시 시도하세요",
             "invalid": "잘못된 토큰 사용량 데이터 형식",
         },
-        "tooltip": {"input": "입력:", "output": "출력:", "cached": "캐시:"},
     },
     "console": {
         "title": "콘솔",

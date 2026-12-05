@@ -7,16 +7,7 @@
     <!-- 新聊天按钮 -->
     <div class="new-chat-section">
       <button class="new-chat-btn" :disabled="busy" @click="createNewSession">
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <path d="M12 5v14M5 12h14" />
-        </svg>
+        <UiIcon name="plus" width="16" height="16" />
         <span>{{ $t('session.newChat') }}</span>
       </button>
     </div>
@@ -31,16 +22,7 @@
 
       <!-- 空状态 -->
       <div v-else-if="sessions.length === 0" class="empty-state">
-        <svg
-          class="empty-icon"
-          viewBox="0 0 1024 1024"
-          xmlns="http://www.w3.org/2000/svg"
-          width="48"
-          height="48"
-        >
-          <path d="M881.777778 1024H142.222222a56.888889 56.888889 0 0 1-56.888889-56.888889V56.888889a56.888889 56.888889 0 0 1 56.888889-56.888889h739.555556a56.888889 56.888889 0 0 1 56.888889 56.888889v910.222222a56.888889 56.888889 0 0 1-56.888889 56.888889z m0-938.666667a28.444444 28.444444 0 0 0-28.444445-28.444444H170.666667a28.444444 28.444444 0 0 0-28.444445 28.444444v853.333334a28.444444 28.444444 0 0 0 28.444445 28.444444h682.666666a28.444444 28.444444 0 0 0 28.444445-28.444444V85.333333z" fill="currentColor" />
-          <path d="M227.555556 512h284.444444v56.888889H227.555556zM227.555556 711.111111h483.555555v56.888889H227.555556z" fill="currentColor" />
-        </svg>
+        <UiIcon name="empty-document" class="empty-icon" width="48" height="48" />
         <span>{{ $t('session.empty') }}</span>
       </div>
 
@@ -63,25 +45,10 @@
           </div>
           <div class="session-actions">
             <button class="action-btn" :title="$t('session.rename')" @click.stop="renameSession(session)">
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 16 16"
-                fill="currentColor"
-              >
-                <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5L13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175l-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z" />
-              </svg>
+              <UiIcon name="pencil" width="12" height="12" />
             </button>
             <button class="action-btn delete-btn" :disabled="busy" :title="$t('common.delete')" @click.stop="deleteSession(session)">
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 16 16"
-                fill="currentColor"
-              >
-                <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z" />
-                <path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4L4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z" />
-              </svg>
+              <UiIcon name="trash" width="12" height="12" />
             </button>
           </div>
         </div>
@@ -136,11 +103,13 @@
 </template>
 
 <script>
+import UiIcon from '../../../../shared/components/UiIcon.vue';
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import api from '../js/api.js';
 import { t } from '../../i18n/index.js';
 
 export default {
+  components: { UiIcon },
   name: 'SessionPane',
   props: {
     busy: { type: Boolean, default: false },

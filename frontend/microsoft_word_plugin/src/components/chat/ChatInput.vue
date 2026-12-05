@@ -10,9 +10,7 @@
           <span class="selection-bar-preview">{{ file.name }} ({{ formatFileSize(file.size) }})</span>
         </div>
         <button class="selection-bar-clear" :title="$t('chat.removeFile')" @click="$emit('remove-file', index)">
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
-          </svg>
+          <UiIcon name="close" width="12" height="12" />
         </button>
       </div>
     </div>
@@ -21,19 +19,14 @@
     <div v-for="(sel, index) in selections" :key="index" class="current-selection-bar">
       <div class="selection-bar-content">
         <div class="selection-bar-icon">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M14 1H2a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2H2z" />
-            <path d="M3 4h10v1H3V4zm0 3h10v1H3V7zm0 3h6v1H3v-1z" />
-          </svg>
+          <UiIcon name="document-text" width="14" height="14" />
         </div>
         <div class="selection-bar-info">
           <span class="selection-bar-docname" v-if="sel.docName">{{ sel.docName }}</span>
           <span class="selection-bar-preview">{{ sel.startText }} → {{ sel.endText }} ({{ $t('chat.paragraphRange', { start: sel.startParaIndex, end: sel.endParaIndex }) }})</span>
         </div>
         <button class="selection-bar-clear" :title="$t('chat.clearSelection')" @click="$emit('remove-selection', index)">
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
-          </svg>
+          <UiIcon name="close" width="12" height="12" />
         </button>
       </div>
     </div>
@@ -42,17 +35,7 @@
     <div v-if="pendingRevisionCount > 0 || deleteRevisions.length > 0 || pendingDocument || pendingEdits.length > 0" class="current-selection-bar pending-document-bar" :class="{ 'revision-delete-bar': deleteRevisions.length > 0 && !pendingDocument && pendingEdits.length === 0 }">
       <div class="selection-bar-content">
         <div class="selection-bar-icon">
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 16 16"
-            fill="currentColor"
-          >
-            <path
-              d="M14 1H2a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2H2z"
-            />
-            <path d="M3 4h10v1H3V4zm0 3h10v1H3V7zm0 3h6v1H3v-1z" />
-          </svg>
+          <UiIcon name="document-text" width="14" height="14" />
         </div>
         <div class="selection-bar-info">
           <span class="selection-bar-preview">{{ pendingSummary }}</span>
@@ -89,9 +72,7 @@
                   <span class="mode-option-icon" :style="modeIconStyle(currentModeIcon)" aria-hidden="true"></span>
                   <span>{{ currentModeLabel }}</span>
                 </span>
-                <svg class="select-arrow" width="8" height="8" viewBox="0 0 12 12">
-                  <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-                </svg>
+                <UiIcon name="caret-down" class="select-arrow" width="8" height="8" />
               </div>
               <div class="select-dropdown">
                 <div class="select-option" :class="{ active: mode === 'agent' }" @click="selectMode('agent')">
@@ -110,9 +91,7 @@
               <div class="select-trigger" @click="toggleModelDropdown">
                 <span v-if="modelsLoading">{{ $t('common.loading') }}</span>
                 <span v-else>{{ selectedModelName }}</span>
-                <svg class="select-arrow" width="8" height="8" viewBox="0 0 12 12">
-                  <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none" />
-                </svg>
+                <UiIcon name="caret-down" class="select-arrow" width="8" height="8" />
               </div>
               <div class="select-dropdown model-dropdown">
                 <div
@@ -131,28 +110,12 @@
           <div class="toolbar-right">
             <div class="btn-wrapper token-ring-wrapper">
               <div class="token-ring">
-                <svg viewBox="0 0 12 12" class="token-ring-svg">
-                  <circle
-                    cx="6"
-                    cy="6"
-                    r="4"
-                    fill="none"
-                    stroke="#e0e0e0"
-                    stroke-width="2"
-                  />
-                  <circle
-                    cx="6"
-                    cy="6"
-                    r="4"
-                    fill="none"
-                    :stroke="tokenRingColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-dasharray="25.13"
-                    :stroke-dashoffset="tokenRingOffset"
-                    transform="rotate(-90 6 6)"
-                  />
-                </svg>
+                <UiIcon
+                  name="token-ring"
+                  class="token-ring-svg"
+                  :style="{ color: tokenRingColor }"
+                  :stroke-dashoffset="tokenRingOffset"
+                />
               </div>
               <div class="token-ring-tooltip">
                 {{ tokenRingTitle }}
@@ -183,10 +146,7 @@
                 <img :src="sendIcon" :alt="$t('chat.send')" class="toolbar-icon" />
               </button>
               <button v-else class="stop-btn" @click="$emit('stop')">
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-                  <circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" fill="none" />
-                  <rect x="5" y="5" width="6" height="6" rx="0.5" fill="currentColor" />
-                </svg>
+                <UiIcon name="stop" width="14" height="14" />
               </button>
               <span class="tooltip">{{ isLoading ? $t('chat.stop') : $t('chat.send') }}</span>
             </div>
@@ -198,6 +158,7 @@
 </template>
 
 <script>
+import UiIcon from '../../../../shared/components/UiIcon.vue';
 import addIcon from '../../../../shared/assets/icons/add.svg';
 import agentIcon from '../../../../shared/assets/icons/agent.svg';
 import askIcon from '../../../../shared/assets/icons/ask.svg';
@@ -206,6 +167,7 @@ import sendIcon from '../../../../shared/assets/icons/send.svg';
 import { t } from '../../i18n/index.js';
 
 export default {
+  components: { UiIcon },
   name: 'ChatInput',
   props: {
     pendingQuestion: { type: Object, default: null },

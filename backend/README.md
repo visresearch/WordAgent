@@ -63,8 +63,6 @@ uv run pytest tests/test_summarization_middleware.py -v
 
 `tests/conftest.py` 仅在 pytest 中加载：关闭测试进程的 LangSmith 追踪，防止假模型记录混入正式项目，并将测试进程的 `DEBUG` 设置为 `false`。这些配置不影响正常启动。应用中的上下文压缩属于正式功能，达到阈值才触发；追踪中出现压缩中间件节点本身不代表已经生成摘要。
 
-如果终端加载过 ROS Humble 环境，pytest 可能自动发现 ROS 的 `launch_testing` / `launch_ros` 插件，继而报 `ModuleNotFoundError: No module named 'lark'`。本项目已在 `pyproject.toml` 中禁用这两个无关插件，无需安装 ROS 测试依赖，也无需在每次测试前设置环境变量。
-
 ## 前端构建依赖
 
 打包前需要先构建两个前端插件，否则 PyInstaller 会找不到需要收进去的 `dist` 目录：

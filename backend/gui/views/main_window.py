@@ -19,8 +19,12 @@ from qfluentwidgets import (
     NavigationInterface,
     NavigationItemPosition,
     FluentIcon,
+    isDarkTheme,
+    qconfig,
 )
 
+from gui.preferences import DesktopPreferences
+from .settings_interface import SettingsInterface
 from .home_interface import HomeInterface
 from .wps_install_interface import InstallInterface
 from .office_install_interface import OfficeInstallInterface
@@ -30,30 +34,23 @@ from .dashboard_interface import DashboardInterface
 from gui.i18n import subscribe_locale_changed, t
 
 
-def _icon_path(name: str) -> str:
-    """获取图标文件路径"""
-    from pathlib import Path
-
-    return str(Path(__file__).parent.parent / "resources" / "icon" / name)
-
-
 class MainWindow(QMainWindow):
     """主窗口"""
 
     def __init__(self):
         super().__init__()
-        self._title_bar_applied = False
+        self.preferences = DesktopPreferences(self)
         self._tray_available = False
         self._allow_close = False
         self._initWindow()
         self._initUI()
 
-    def _set_windows_light_title_bar(self):
+    def _update_windows_title_bar(self):
         if platform.system() != "Windows":
             return
 
         hwnd = int(self.winId())
-        value = ctypes.c_int(0)
+        value = ctypes.c_int(int(isDarkTheme()))
         size = ctypes.sizeof(value)
         DWMWA_USE_IMMERSIVE_DARK_MODE_NEW = 20
         DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19
@@ -79,7 +76,7 @@ class MainWindow(QMainWindow):
         self.resize(900, 600)
         self.setMinimumSize(700, 500)
         self.setWindowTitle("WenCe AI")
-        self.setWindowIcon(QIcon(_icon_path("robot.png")))
+        self.setWindowIcon(QIcon("guiIcons:robot.png"))
 
         screen = QApplication.primaryScreen().availableGeometry()
         self.move(
@@ -95,12 +92,8 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        self.setStyleSheet(
-            """
-            QMainWindow { background-color: #f5f5f5; }
-            QWidget#centralWidget { background-color: #f5f5f5; }
-            """
-        )
+        self._apply_theme()
+        qconfig.themeChangedFinished.connect(self._apply_theme)
 
         # --- 左侧导航（qfluentwidgets NavigationInterface） ---
         self._nav = NavigationInterface(self, showMenuButton=False, showReturnButton=False)
@@ -115,6 +108,7 @@ class MainWindow(QMainWindow):
         self._installInterface = InstallInterface(self)
         self._officeInstallInterface = OfficeInstallInterface(self)
         self._mcpServerInterface = McpServerInterface(self)
+        self._settingsInterface = SettingsInterface(self.preferences, self)
         self._consoleInterface = ConsoleInterface(self)
 
         self._stack.addWidget(self._homeInterface)
@@ -122,6 +116,7 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(self._installInterface)
         self._stack.addWidget(self._officeInstallInterface)
         self._stack.addWidget(self._mcpServerInterface)
+        self._stack.addWidget(self._settingsInterface)
         self._stack.addWidget(self._consoleInterface)
 
         # 注册导航项
@@ -135,7 +130,7 @@ class MainWindow(QMainWindow):
         )
         self._nav.addItem(
             routeKey="dashboardInterface",
-            icon=QIcon(_icon_path("dashboard.svg")),
+            icon=QIcon("guiIcons:dashboard.svg"),
             text=t("nav.dashboard"),
             tooltip=t("nav.dashboard"),
             onClick=lambda: self._switchPage(self._dashboardInterface),
@@ -143,7 +138,7 @@ class MainWindow(QMainWindow):
         )
         self._nav.addItem(
             routeKey="installInterface",
-            icon=QIcon(_icon_path("WPS.svg")),
+            icon=QIcon("guiIcons:WPS.svg"),
             text=t("nav.wps"),
             tooltip=t("nav.wps"),
             onClick=lambda: self._switchPage(self._installInterface),
@@ -151,7 +146,7 @@ class MainWindow(QMainWindow):
         )
         self._nav.addItem(
             routeKey="officeInstallInterface",
-            icon=QIcon(_icon_path("Office.svg")),
+            icon=QIcon("guiIcons:Office.svg"),
             text=t("nav.office"),
             tooltip=t("nav.office"),
             onClick=lambda: self._switchPage(self._officeInstallInterface),
@@ -159,11 +154,19 @@ class MainWindow(QMainWindow):
         )
         self._nav.addItem(
             routeKey="mcpServerInterface",
-            icon=QIcon(_icon_path("mcp-server.svg")),
+            icon=QIcon("guiIcons:mcp-server.svg"),
             text=t("nav.mcp"),
             tooltip=t("nav.mcp"),
             onClick=lambda: self._switchPage(self._mcpServerInterface),
             position=NavigationItemPosition.TOP,
+        )
+        self._nav.addItem(
+            routeKey="settingsInterface",
+            icon=QIcon("guiIcons:setting.svg"),
+            text=t("nav.settings"),
+            tooltip=t("nav.settings"),
+            onClick=lambda: self._switchPage(self._settingsInterface),
+            position=NavigationItemPosition.BOTTOM,
         )
         self._nav.addItem(
             routeKey="consoleInterface",
@@ -191,6 +194,7 @@ class MainWindow(QMainWindow):
             "installInterface": t("nav.wps"),
             "officeInstallInterface": t("nav.office"),
             "mcpServerInterface": t("nav.mcp"),
+            "settingsInterface": t("nav.settings"),
             "consoleInterface": t("nav.console"),
         }
         for key, text in labels.items():
@@ -225,14 +229,18 @@ class MainWindow(QMainWindow):
         self._nav.setFixedHeight(self.height())
         super().resizeEvent(event)
 
+    def _apply_theme(self):
+        background = "#202020" if isDarkTheme() else "#f5f5f5"
+        self.setStyleSheet(f"QMainWindow, QWidget#centralWidget {{ background-color: {background}; }}")
+        if self.isVisible():
+            self._update_windows_title_bar()
+
     def showEvent(self, event):
         super().showEvent(event)
-        if not self._title_bar_applied:
-            self._set_windows_light_title_bar()
-            self._title_bar_applied = True
+        self._update_windows_title_bar()
 
     def closeEvent(self, event: QCloseEvent):
-        if self._tray_available and not self._allow_close:
+        if self._tray_available and self.preferences.close_to_tray and not self._allow_close:
             event.ignore()
             self.hide()
             return
