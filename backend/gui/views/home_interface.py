@@ -8,7 +8,6 @@ import webbrowser
 from urllib.request import Request, urlopen
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon
 from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
@@ -28,6 +27,7 @@ from qfluentwidgets import (
     InfoBarPosition,
 )
 from gui.i18n import subscribe_locale_changed, t
+from gui.preferences import DesktopSvg, SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
 
 
 def check_latest_release(api_urls: tuple[str, ...], *, release_url: str) -> dict:
@@ -94,7 +94,7 @@ class _InfoCard(CardWidget):
 
         self._title_label = StrongBodyLabel(title, self)
         self._desc_label = CaptionLabel(desc, self)
-        self._desc_label.setTextColor(QColor("#888888"), QColor("#aaaaaa"))
+        self._desc_label.setTextColor(*SECONDARY_TEXT)
         self._desc_label.setWordWrap(True)
 
         text_layout.addWidget(self._title_label)
@@ -137,7 +137,7 @@ class HomeInterface(QWidget):
         header = QHBoxLayout()
         header.setSpacing(20)
 
-        logo = IconWidget(QIcon("guiIcons:robot.svg"), self)
+        logo = IconWidget(DesktopSvg("guiIcons:robot.svg"), self)
         logo.setFixedSize(64, 64)
         header.addWidget(logo, alignment=Qt.AlignVCenter)
 
@@ -145,7 +145,7 @@ class HomeInterface(QWidget):
         title_col.setSpacing(4)
         self._title = TitleLabel(t("app.name"), self)
         self._subtitle_label = subtitle = CaptionLabel(t("home.subtitle"), self)
-        subtitle.setTextColor(QColor("#888888"), QColor("#aaaaaa"))
+        subtitle.setTextColor(*SECONDARY_TEXT)
         title_col.addWidget(self._title)
         title_col.addWidget(subtitle)
 
@@ -153,12 +153,12 @@ class HomeInterface(QWidget):
         button_row.setSpacing(10)
 
         github_button = PushButton(t("home.button.github"), self)
-        github_button.setIcon(QIcon("guiIcons:github.svg"))
+        github_button.setIcon(DesktopSvg("guiIcons:github.svg"))
         github_button.clicked.connect(lambda: self._open_url(self.GITHUB_URL))
         button_row.addWidget(github_button)
 
         self._website_button = website_button = PushButton(t("home.button.website"), self)
-        website_button.setIcon(QIcon("guiIcons:Web.svg"))
+        website_button.setIcon(DesktopSvg("guiIcons:Web.svg"))
         website_button.clicked.connect(lambda: self._open_url(self.WEBSITE_URL))
         button_row.addWidget(website_button)
         button_row.addStretch(1)
@@ -186,11 +186,11 @@ class HomeInterface(QWidget):
         self._version_label = CaptionLabel(
             t("home.version.current", version=self._current_version or t("home.version.unknown")), self
         )
-        self._version_label.setTextColor(QColor("#888888"), QColor("#aaaaaa"))
+        self._version_label.setTextColor(*SECONDARY_TEXT)
         sl.addWidget(self._version_label, alignment=Qt.AlignVCenter)
 
         self._update_label = CaptionLabel(t("home.update.checking"), self)
-        self._update_label.setTextColor(QColor("#888888"), QColor("#aaaaaa"))
+        self._update_label.setTextColor(*SECONDARY_TEXT)
         sl.addWidget(self._update_label, alignment=Qt.AlignVCenter)
 
         self._download_button = PushButton(t("home.button.downloadLatest"), self)
@@ -278,14 +278,14 @@ class HomeInterface(QWidget):
         self._download_button.hide()
         if result is None:
             self._update_label.setText(t("home.update.checking"))
-            self._update_label.setTextColor(QColor("#888888"), QColor("#aaaaaa"))
+            self._update_label.setTextColor(*SECONDARY_TEXT)
             self._status_label.setText(t("home.status.runningChecking"))
             return
 
         latest_tag = str(result.get("latest_tag", "")).strip()
         if not result.get("ok"):
             self._update_label.setText(t("home.update.failed"))
-            self._update_label.setTextColor(QColor("#d97706"), QColor("#d97706"))
+            self._update_label.setTextColor(*WARNING_TEXT)
             self._status_label.setText(t("home.status.runningNoUpdateInfo"))
             return
 
@@ -296,7 +296,7 @@ class HomeInterface(QWidget):
         if has_new_version:
             self._status_label.setText(t("home.status.newVersion", tag=latest_tag))
             self._update_label.setText(t("home.update.new", tag=latest_tag))
-            self._update_label.setTextColor(QColor("#d97706"), QColor("#d97706"))
+            self._update_label.setTextColor(*WARNING_TEXT)
             self._download_button.show()
             if show_notification:
                 InfoBar.warning(
@@ -310,4 +310,4 @@ class HomeInterface(QWidget):
 
         self._status_label.setText(t("home.status.runningLatest"))
         self._update_label.setText(t("home.update.latest"))
-        self._update_label.setTextColor(QColor("#16a34a"), QColor("#16a34a"))
+        self._update_label.setTextColor(*SUCCESS_TEXT)

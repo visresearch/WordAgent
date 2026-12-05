@@ -3,13 +3,14 @@
 import json
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, InfoBar, InfoBarPosition, PushButton, SubtitleLabel
 
 from app.core.config import settings
 from app.services.mcp_runtime import runtime
 from gui.i18n import subscribe_locale_changed, t, unsubscribe_locale_changed
+from gui.preferences import ERROR_TEXT, SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
 
 
 class McpServerInterface(QWidget):
@@ -24,7 +25,7 @@ class McpServerInterface(QWidget):
         self._title = SubtitleLabel("", self)
         layout.addWidget(self._title)
         self._subtitle = CaptionLabel("", self)
-        self._subtitle.setTextColor(QColor("#888888"), QColor("#aaaaaa"))
+        self._subtitle.setTextColor(*SECONDARY_TEXT)
         layout.addWidget(self._subtitle)
 
         card = CardWidget(self)
@@ -63,7 +64,7 @@ class McpServerInterface(QWidget):
         card_layout.addWidget(self._clients)
         self._activity_hint = CaptionLabel("", card)
         self._activity_hint.setWordWrap(True)
-        self._activity_hint.setTextColor(QColor("#888888"), QColor("#aaaaaa"))
+        self._activity_hint.setTextColor(*SECONDARY_TEXT)
         card_layout.addWidget(self._activity_hint)
 
         layout.addWidget(card)
@@ -106,13 +107,13 @@ class McpServerInterface(QWidget):
         ready = state["ready"]
         if running:
             self._status.setText(t("mcp.running"))
-            self._status.setStyleSheet("color: #16a34a;")
+            self._status.setTextColor(*SUCCESS_TEXT)
         elif ready:
             self._status.setText(t("mcp.stopped"))
-            self._status.setStyleSheet("color: #d97706;")
+            self._status.setTextColor(*WARNING_TEXT)
         else:
             self._status.setText(t("mcp.backendUnavailable"))
-            self._status.setStyleSheet("color: #dc2626;")
+            self._status.setTextColor(*ERROR_TEXT)
         self._start.setEnabled(ready and not running)
         self._stop.setEnabled(running)
 

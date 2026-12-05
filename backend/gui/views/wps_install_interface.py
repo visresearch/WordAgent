@@ -32,12 +32,15 @@ from qfluentwidgets import (
     TableWidget,
     TitleLabel,
     getFont,
+    isDarkTheme,
+    qconfig,
     setCustomStyleSheet,
 )
 
 from app.core.config import settings
 from app.core.logging import get_logger
 from gui.i18n import subscribe_locale_changed, t
+from gui.preferences import SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
 
 logger = get_logger("gui.wps_install")
 
@@ -45,13 +48,20 @@ RELAY_URL = "http://127.0.0.1:58890"
 RELAY_PROTOCOL = "ksoWPSCloudSvr://start=RelayHttpServer"
 
 COLUMNS = ("name", "manage", "status")
-STATUS_COLORS = {"valid": "#16843c", "invalid": "#737373", "timeout": "#b45309", "disconnected": "#737373"}
+STATUS_COLORS = {"valid": SUCCESS_TEXT, "timeout": WARNING_TEXT}
 
 BLUE_BUTTON_STYLE = """
 PrimaryPushButton { background-color: #417ff9; border: 1px solid #417ff9; color: white; border-radius: 4px; }
 PrimaryPushButton:hover { background-color: #5696ff; border-color: #5696ff; }
 PrimaryPushButton:pressed { background-color: #3169d9; border-color: #3169d9; }
 PrimaryPushButton:disabled { background-color: #b7c9e9; border-color: #b7c9e9; color: white; }
+"""
+
+DARK_BLUE_BUTTON_STYLE = """
+PrimaryPushButton { background-color: #345aa3; border: 1px solid #6487c9; color: white; border-radius: 4px; }
+PrimaryPushButton:hover { background-color: #4067b1; }
+PrimaryPushButton:pressed { background-color: #2c4e94; }
+PrimaryPushButton:disabled { background-color: #373940; border-color: #474952; color: #aaaeb9; }
 """
 
 
@@ -268,7 +278,7 @@ class InstallInterface(QWidget):
         self._title = SubtitleLabel(self)
         layout.addWidget(self._title)
         self._subtitle = CaptionLabel(self)
-        self._subtitle.setTextColor(QColor("#888888"), QColor("#aaaaaa"))
+        self._subtitle.setTextColor(*SECONDARY_TEXT)
         layout.addWidget(self._subtitle)
 
         card = SimpleCardWidget(self)
@@ -304,12 +314,13 @@ class InstallInterface(QWidget):
         self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         self._table.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         table_style = """
-        QTableView[isBorderVisible=true] { border: 1px solid #c0c0c0; border-radius: 4px; }
+        QTableView[isBorderVisible=true] { border: 1px solid BORDER_COLOR; border-radius: 4px; }
         QTableView::item { padding-left: 8px; padding-right: 8px; }
         QTableView::item:hover, QTableView::item:selected { background: transparent; }
-        QHeaderView::section:horizontal { border: none; border-bottom: 1px solid #c0c0c0; padding-left: 8px; }
+        QHeaderView::section:horizontal { border: none; border-bottom: 1px solid BORDER_COLOR; padding-left: 8px; }
         """
-        setCustomStyleSheet(self._table, table_style, table_style)
+        setCustomStyleSheet(self._table, table_style.replace("BORDER_COLOR", "#c0c0c0"),
+                            table_style.replace("BORDER_COLOR", "#48484f"))
         self._row_resize_timer = QTimer(self)
         self._row_resize_timer.setSingleShot(True)
         self._row_resize_timer.timeout.connect(self._resize_rows)
@@ -317,7 +328,7 @@ class InstallInterface(QWidget):
         card_layout.addWidget(self._table)
 
         self._message = CaptionLabel(card)
-        self._message.setTextColor(QColor("#737373"), QColor("#aaaaaa"))
+        self._message.setTextColor(*SECONDARY_TEXT)
         self._message.setWordWrap(True)
         self._message.hide()
         card_layout.addWidget(self._message)
@@ -325,6 +336,7 @@ class InstallInterface(QWidget):
         layout.addWidget(card, 1)
 
         subscribe_locale_changed(self._retranslate)
+        qconfig.themeChangedFinished.connect(self._update_status_colors)
         self._retranslate()
 
     def showEvent(self, event):  # noqa: N802
@@ -396,7 +408,7 @@ class InstallInterface(QWidget):
             cell_layout.setContentsMargins(7, 5, 7, 5)
             button = PrimaryPushButton(t(f"wps.actions.{row.action}"), action_cell)
             button.setFixedHeight(36)
-            setCustomStyleSheet(button, BLUE_BUTTON_STYLE, BLUE_BUTTON_STYLE)
+            setCustomStyleSheet(button, BLUE_BUTTON_STYLE, DARK_BLUE_BUTTON_STYLE)
             button.clicked.connect(lambda _checked=False, addon_row=row, btn=button: self._manage(addon_row, btn))
             cell_layout.addWidget(button, alignment=Qt.AlignVCenter)
             table.setCellWidget(index, 1, action_cell)
@@ -405,12 +417,17 @@ class InstallInterface(QWidget):
             status = QTableWidgetItem(t(f"wps.status.{row.status}"))
             status.setFont(getFont(14))
             status.setTextAlignment(Qt.AlignCenter)
-            status.setForeground(QColor(STATUS_COLORS.get(row.status, "#888888")))
             status.setFlags(Qt.ItemIsEnabled)
             status.setData(Qt.UserRole, t(f"wps.status.{row.status}"))
             table.setItem(index, 2, status)
+        self._update_status_colors()
         self._resize_table()
         self._update_controls()
+
+    def _update_status_colors(self):
+        for index, row in enumerate(self._rows):
+            light, dark = STATUS_COLORS.get(row.status, SECONDARY_TEXT)
+            self._table.item(index, 2).setForeground(QColor(dark if isDarkTheme() else light))
 
     def _update_controls(self):
         for button in self._buttons:

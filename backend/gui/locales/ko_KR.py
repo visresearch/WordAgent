@@ -115,7 +115,7 @@ STRINGS = {
             '2. "인증서 설치"를 클릭하고 시스템 대화상자에서: 인증서 설치 -> 로컬 컴퓨터 -> 모든 인증서를 다음 저장소에 배치 -> 찾아보기 -> 신뢰할 수 있는 루트 인증 기관, 그 다음 확인합니다.<br/>'
             '3. "브라우저에서 열기"를 클릭하고 보안 경고가 표시되지 않으면 인증서가 설치된 것입니다. 그렇지 않으면 백엔드 서비스를 다시 시작하고 다시 시도하세요. 여전히 경고가 표시되면 수동으로 설치하거나 작성자에게 문의하세요.<br/><br/>'
             "웹 버전 사용 방법:<br/>"
-            "1. <a href='https://word.cloud.microsoft/' style='color: #2563eb; text-decoration: underline;'>https://word.cloud.microsoft/</a>를 열고 Word for the web에 들어갑니다.<br/>"
+            "1. <a href='https://word.cloud.microsoft/'>https://word.cloud.microsoft/</a>를 열고 Word for the web에 들어갑니다.<br/>"
             "2. 이동: 홈 -> 애드인 -> 더 많은 애드인 -> 내 애드인 -> 내 애드인 관리 -> 내 애드인 업로드<br/>"
             "3. 다운로드한 manifest.xml을 업로드합니다. 애드인 패널이 표시되지 않으면 새로고침하세요.<br/><br/>"
             "데스크톱 버전 사용 방법:<br/>"
@@ -123,7 +123,7 @@ STRINGS = {
             "2. 폴더를 마우스 오른쪽 버튼으로 클릭 -> 속성 -> 공유 -> 공유 -> 모든 사용자 -> 공유하고 네트워크 경로를 메모합니다.<br/>"
             "3. Microsoft Word를 엽니다: 파일 -> 옵션 -> 트러스트 센터 -> 트러스트 센터 설정 -> 신뢰할 수 있는 애드인 카탈로그, 네트워크 경로를 입력하고 카탈로그 추가, Word를 다시 시작합니다.<br/>"
             '4. 패널이 표시되지 않으면: 파일 -> 옵션 -> 리본 사용자 지정에서 개발 도구를 기본 탭에 추가합니다. Word의 "개발 도구" 탭을 클릭하고 애드인 -> 공유 폴더 -> WenCe AI Assistant를 선택합니다.<br/><br/>'
-            "【상세 가이드: <a href='https://visresearch.github.io/WordAgent/' style='color: #2563eb; text-decoration: underline;'>https://visresearch.github.io/WordAgent/</a>】"
+            "【상세 가이드: <a href='https://visresearch.github.io/WordAgent/'>https://visresearch.github.io/WordAgent/</a>】"
         ),
         "buttons": {
             "download": "manifest.xml 다운로드",

@@ -21,9 +21,10 @@ from qfluentwidgets import (
     FluentIcon,
     isDarkTheme,
     qconfig,
+    setCustomStyleSheet,
 )
 
-from gui.preferences import DesktopPreferences
+from gui.preferences import DesktopPreferences, DesktopSvg
 from .settings_interface import SettingsInterface
 from .home_interface import HomeInterface
 from .wps_install_interface import InstallInterface
@@ -97,6 +98,11 @@ class MainWindow(QMainWindow):
 
         # --- 左侧导航（qfluentwidgets NavigationInterface） ---
         self._nav = NavigationInterface(self, showMenuButton=False, showReturnButton=False)
+        setCustomStyleSheet(
+            self._nav.panel, "",
+            "NavigationPanel[menu=false], NavigationPanel[menu=true] { background-color: #161618; "
+            "border: none; border-right: 1px solid #343438; border-radius: 0; }",
+        )
         self._nav.setFixedWidth(48)  # 收起状态宽度
         self._nav.setExpandWidth(160)
 
@@ -130,7 +136,7 @@ class MainWindow(QMainWindow):
         )
         self._nav.addItem(
             routeKey="dashboardInterface",
-            icon=QIcon("guiIcons:dashboard.svg"),
+            icon=DesktopSvg("guiIcons:dashboard.svg"),
             text=t("nav.dashboard"),
             tooltip=t("nav.dashboard"),
             onClick=lambda: self._switchPage(self._dashboardInterface),
@@ -138,7 +144,7 @@ class MainWindow(QMainWindow):
         )
         self._nav.addItem(
             routeKey="installInterface",
-            icon=QIcon("guiIcons:WPS.svg"),
+            icon=DesktopSvg("guiIcons:WPS.svg"),
             text=t("nav.wps"),
             tooltip=t("nav.wps"),
             onClick=lambda: self._switchPage(self._installInterface),
@@ -146,7 +152,7 @@ class MainWindow(QMainWindow):
         )
         self._nav.addItem(
             routeKey="officeInstallInterface",
-            icon=QIcon("guiIcons:Office.svg"),
+            icon=DesktopSvg("guiIcons:Office.svg"),
             text=t("nav.office"),
             tooltip=t("nav.office"),
             onClick=lambda: self._switchPage(self._officeInstallInterface),
@@ -154,7 +160,7 @@ class MainWindow(QMainWindow):
         )
         self._nav.addItem(
             routeKey="mcpServerInterface",
-            icon=QIcon("guiIcons:mcp-server.svg"),
+            icon=DesktopSvg("guiIcons:mcp-server.svg"),
             text=t("nav.mcp"),
             tooltip=t("nav.mcp"),
             onClick=lambda: self._switchPage(self._mcpServerInterface),
@@ -162,7 +168,7 @@ class MainWindow(QMainWindow):
         )
         self._nav.addItem(
             routeKey="settingsInterface",
-            icon=QIcon("guiIcons:setting.svg"),
+            icon=DesktopSvg("guiIcons:setting.svg"),
             text=t("nav.settings"),
             tooltip=t("nav.settings"),
             onClick=lambda: self._switchPage(self._settingsInterface),
@@ -230,7 +236,7 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
 
     def _apply_theme(self):
-        background = "#202020" if isDarkTheme() else "#f5f5f5"
+        background = "#1e1e21" if isDarkTheme() else "#f5f5f5"
         self.setStyleSheet(f"QMainWindow, QWidget#centralWidget {{ background-color: {background}; }}")
         if self.isVisible():
             self._update_windows_title_bar()

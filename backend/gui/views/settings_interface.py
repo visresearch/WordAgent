@@ -1,7 +1,6 @@
 """Desktop settings page."""
 
 from PySide6.QtCore import QSignalBlocker, Qt
-from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import (
     BodyLabel, ComboBox, HorizontalSeparator, InfoBar, SegmentedWidget,
@@ -9,6 +8,7 @@ from qfluentwidgets import (
 )
 
 from gui import autostart
+from gui.preferences import DesktopSvg
 from gui.i18n import SUPPORTED, get_locale, set_locale, subscribe_locale_changed, t
 
 LANGUAGE_NAMES = {
@@ -37,7 +37,7 @@ class SettingsInterface(QWidget):
         self._lang_picker.addItems([LANGUAGE_NAMES[code] for code in SUPPORTED])
         self._theme_picker = SegmentedWidget(self)
         for mode, filename in MODE_ICONS.items():
-            self._theme_picker.addItem(mode, t(f"settings.{mode}"), icon=QIcon(f"guiIcons:{filename}"))
+            self._theme_picker.addItem(mode, t(f"settings.{mode}"), icon=DesktopSvg(f"guiIcons:{filename}"))
         self._theme_picker.setCurrentItem(preferences.mode)
         self._add_group("settings.appearance", (
             ("language.label", self._lang_picker), ("settings.theme", self._theme_picker),

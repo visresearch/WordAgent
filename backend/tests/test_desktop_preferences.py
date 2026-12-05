@@ -45,6 +45,51 @@ def test_theme_and_window_preferences(tmp_path):
         setTheme(original)
 
 
+def test_sidebar_and_svg_icons_follow_the_active_theme(monkeypatch, tmp_path):
+    from gui.views import main_window
+
+    app = QApplication.instance() or QApplication([])
+    original = theme()
+    store = QSettings(str(tmp_path / "desktop.ini"), QSettings.IniFormat)
+    store.setValue("desktop/appearance", "dark")
+    monkeypatch.setattr(main_window, "DesktopPreferences", lambda parent: DesktopPreferences(parent, store))
+    monkeypatch.setattr(main_window.HomeInterface, "_check_latest_release_async", lambda self: None)
+    monkeypatch.setattr(main_window.OfficeInstallInterface, "_on_start_service", lambda self: None)
+    window = main_window.MainWindow()
+    try:
+        window.show()
+        window._nav.widget("settingsInterface").clicked.emit(True)
+        picker = window._settingsInterface._theme_picker
+        items = [window._nav.widget(route + "Interface") for route in
+                 ("dashboard", "install", "officeInstall", "mcpServer", "settings")]
+        items.extend(picker.widget(mode) for mode in ("system", "light", "dark"))
+        for mode in ("dark", "light", "system"):
+            picker.setCurrentItem(mode)
+            if mode == "system":
+                app.styleHints().colorSchemeChanged.emit(Qt.ColorScheme.Dark)
+            app.processEvents()
+            dark = mode != "light"
+            for item in items:
+                icon = item.icon().pixmap(24, 24).toImage()
+                pixels = [icon.pixelColor(x, y) for x in range(icon.width()) for y in range(icon.height())]
+                opaque = [pixel for pixel in pixels if pixel.alpha() > 200]
+                assert opaque and all((pixel.lightness() > 235) == dark for pixel in opaque)
+
+            image = window.grab().toImage()
+            sidebar = image.pixelColor(12, image.height() // 2)
+            body = image.pixelColor(image.width() - 4, image.height() // 2)
+            if dark:
+                assert sidebar.lightness() < body.lightness() < 60
+            else:
+                assert body.lightness() > 200
+    finally:
+        window.close()
+        window.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        app.styleHints().unsetColorScheme()
+        setTheme(original)
+
+
 @pytest.mark.parametrize("platform", ["linux", "darwin"])
 def test_login_item_uses_the_full_application_launcher(monkeypatch, tmp_path, platform):
     args = [str(tmp_path / "venv with space/python"), str(tmp_path / "WenCe 100%/main.py")]

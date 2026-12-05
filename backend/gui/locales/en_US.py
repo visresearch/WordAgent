@@ -115,7 +115,7 @@ STRINGS = {
             '2. Click "Install Certificate", then in the system dialog: Install Certificate -&gt; Local Machine -&gt; Place all certificates in the following store -&gt; Browse -&gt; Trusted Root Certification Authorities, then confirm.<br/>'
             '3. Click "Open in Browser", if no security warning appears, certificate is installed; otherwise restart backend and try again. If still warning, install manually or contact author.<br/><br/>'
             "Web version:<br/>"
-            "1. Open <a href='https://word.cloud.microsoft/' style='color: #2563eb; text-decoration: underline;'>https://word.cloud.microsoft/</a> and enter Word for the web.<br/>"
+            "1. Open <a href='https://word.cloud.microsoft/'>https://word.cloud.microsoft/</a> and enter Word for the web.<br/>"
             "2. Go to: Home -&gt; Add-ins -&gt; More Add-ins -&gt; My Add-ins -&gt; Manage My Add-ins -&gt; Upload My Add-in<br/>"
             "3. Upload the downloaded manifest.xml. Refresh if add-in panel doesn't appear.<br/><br/>"
             "Desktop version:<br/>"
@@ -123,7 +123,7 @@ STRINGS = {
             "2. Right-click folder -&gt; Properties -&gt; Sharing -&gt; Share -&gt; Everyone -&gt; Share and note the network path.<br/>"
             "3. Open Microsoft Word: File -&gt; Options -&gt; Trust Center -&gt; Trust Center Settings -&gt; Trusted Add-in Catalogs, enter network path and Add Catalog, restart Word.<br/>"
             "4. If panel doesn't appear: File -&gt; Options -&gt; Customize Ribbon, add Developer to Main Tabs. Click Developer -&gt; Add-ins -&gt; Shared Folder -&gt; WenCe AI Assistant.<br/><br/>"
-            "【Detailed guide: <a href='https://visresearch.github.io/WordAgent/' style='color: #2563eb; text-decoration: underline;'>https://visresearch.github.io/WordAgent/</a>】"
+            "【Detailed guide: <a href='https://visresearch.github.io/WordAgent/'>https://visresearch.github.io/WordAgent/</a>】"
         ),
         "buttons": {
             "download": "Download manifest.xml",

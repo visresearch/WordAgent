@@ -5,9 +5,8 @@
 (注意：此版本为beta测试版本)
 
 ### Added
-- 添加模版画廊
+- 添加模版画廊，完成仿写功能
 - 添加模版summary和模版writing skill
-- QtGUI添加暗色主题
 - QtGUI添加设置界面
 
 ### Fixed

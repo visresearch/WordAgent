@@ -115,7 +115,7 @@ STRINGS = {
             '2. Nhấp vào "Cài đặt chứng thực", sau đó trong hộp thoại hệ thống: Cài đặt chứng thực -> Máy tính cục bộ -> Đặt tất cả chứng thực vào kho lưu trữ sau -> Duyệt -> Cơ quan phát hành chứng thực gốc đáng tin cậy, sau đó xác nhận.<br/>'
             '3. Nhấp vào "Mở trong trình duyệt", nếu không có cảnh báo bảo mật, chứng thực đã được cài đặt; nếu không, khởi động lại dịch vụ backend và thử lại. Nếu vẫn có cảnh báo, hãy cài đặt thủ công hoặc liên hệ tác giả.<br/><br/>'
             "Phương pháp sử dụng phiên bản web:<br/>"
-            "1. Mở <a href='https://word.cloud.microsoft/' style='color: #2563eb; text-decoration: underline;'>https://word.cloud.microsoft/</a> và vào Word for the web.<br/>"
+            "1. Mở <a href='https://word.cloud.microsoft/'>https://word.cloud.microsoft/</a> và vào Word for the web.<br/>"
             "2. Đi đến: Trang chủ -> Tiện ích -> Tiện ích khác -> Tiện ích của tôi -> Quản lý tiện ích của tôi -> Tải tiện ích của tôi lên<br/>"
             "3. Tải lên manifest.xml đã tải xuống. Làm mới nếu bảng tiện ích không xuất hiện.<br/><br/>"
             "Phương pháp sử dụng phiên bản máy tính để bàn:<br/>"
@@ -123,7 +123,7 @@ STRINGS = {
             "2. Nhấp chuột phải vào thư mục -> Thuộc tính -> Chia sẻ -> Chia sẻ -> Mọi người -> Chia sẻ và ghi lại đường dẫn mạng.<br/>"
             "3. Mở Microsoft Word: Tệp -> Tùy chọn -> Trung tâm tin cậy -> Cài đặt trung tâm tin cậy -> Danh mục tiện ích đáng tin cậy, nhập đường dẫn mạng và Thêm danh mục, khởi động lại Word.<br/>"
             '4. Nếu bảng không xuất hiện: Tệp -> Tùy chọn -> Tùy chỉnh băng ribbon, thêm Nhà phát triển vào tab chính. Nhấp vào tab "Nhà phát triển" của Word, Tiện ích -> Thư mục chia sẻ -> WenCe AI Assistant.<br/><br/>'
-            "【Hướng dẫn chi tiết: <a href='https://visresearch.github.io/WordAgent/' style='color: #2563eb; text-decoration: underline;'>https://visresearch.github.io/WordAgent/</a>】"
+            "【Hướng dẫn chi tiết: <a href='https://visresearch.github.io/WordAgent/'>https://visresearch.github.io/WordAgent/</a>】"
         ),
         "buttons": {
             "download": "Tải xuống manifest.xml",

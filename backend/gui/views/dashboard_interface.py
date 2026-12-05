@@ -11,6 +11,7 @@ from PySide6.QtGui import QColor, QCursor, QFontMetricsF, QPainter, QPainterPath
 from PySide6.QtWidgets import QGraphicsDropShadowEffect, QGraphicsRectItem, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, SegmentedWidget, StrongBodyLabel, TitleLabel, isDarkTheme, qconfig
 from gui.i18n import get_locale, t
+from gui.preferences import ERROR_TEXT, SECONDARY_TEXT
 
 
 SERIES = (
@@ -116,7 +117,7 @@ class _MetricCard(CardWidget):
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(3)
         self._caption = CaptionLabel(title, self)
-        self._caption.setTextColor(color, color)
+        self._caption.setTextColor(color, color.lighter(135))
         self.value = StrongBodyLabel("0", self)
         layout.addWidget(self._caption)
         layout.addWidget(self.value)
@@ -169,7 +170,7 @@ class DashboardInterface(QWidget):
         self._title_label = TitleLabel(t("dashboard.title"), self)
         title_col.addWidget(self._title_label)
         self._subtitle_label = CaptionLabel(t("dashboard.subtitle"), self)
-        self._subtitle_label.setTextColor(QColor("#777777"), QColor("#aaaaaa"))
+        self._subtitle_label.setTextColor(*SECONDARY_TEXT)
         title_col.addWidget(self._subtitle_label)
         header.addLayout(title_col)
         header.addStretch(1)
@@ -202,7 +203,7 @@ class DashboardInterface(QWidget):
         chart_header.addWidget(self._chart_title_label)
         chart_header.addStretch(1)
         self._status = BodyLabel(t("dashboard.status.loading"), chart_card)
-        self._status.setStyleSheet("color: #888888;")
+        self._status.setTextColor(*SECONDARY_TEXT)
         chart_header.addWidget(self._status)
         chart_layout.addLayout(chart_header)
 
@@ -360,7 +361,7 @@ class DashboardInterface(QWidget):
         request_id = self._load_request_id
         period = self._period
         self._status.setText(t("dashboard.status.loading"))
-        self._status.setStyleSheet("color: #888888;")
+        self._status.setTextColor(*SECONDARY_TEXT)
         self._status.setToolTip("")
 
         worker = _UsageLoadWorker(request_id, period)
@@ -388,7 +389,7 @@ class DashboardInterface(QWidget):
             return
         self._render({})
         self._status.setText(t("dashboard.status.failed"))
-        self._status.setStyleSheet("color: #dc2626;")
+        self._status.setTextColor(*ERROR_TEXT)
         self._status.setToolTip(error)
 
     def _render(self, payload: dict):

@@ -28,6 +28,7 @@ from qfluentwidgets import (
     InfoBarPosition,
 )
 from gui.i18n import t
+from gui.preferences import SECONDARY_TEXT
 
 
 # ────────────────────────────────────────────────────────────
@@ -147,7 +148,7 @@ class ConsoleInterface(QWidget):
         layout.addLayout(header)
 
         self._hint_label = CaptionLabel(t("console.hint"), self)
-        self._hint_label.setTextColor(QColor("#888888"), QColor("#aaaaaa"))
+        self._hint_label.setTextColor(*SECONDARY_TEXT)
         layout.addWidget(self._hint_label)
 
         # --- 日志区（包裹在 CardWidget 中） ---

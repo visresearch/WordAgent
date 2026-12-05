@@ -119,7 +119,7 @@ STRINGS = {
             "2. 「証明書をインストール」をクリックし、システムダイアログで：証明書のインストール -> ローカルコンピュータ -> すべての証明書を次のストアに配置 -> 参照 -> 信頼されたルート証明機関、その後確定します。<br/>"
             "3. 「ブラウザで開く」をクリックし、セキュリティ警告が表示されなければ証明書のインストールは成功です。それ以外の場合は、バックエンドサービスを再起動して再度試してください。それでも警告が表示される場合は、手動でインストールするか、作者にお問い合わせください。<br/><br/>"
             "Web版の使用方法:<br/>"
-            "1. <a href='https://word.cloud.microsoft/' style='color: #2563eb; text-decoration: underline;'>https://word.cloud.microsoft/</a> を開き、Word for the webに入ります。<br/>"
+            "1. <a href='https://word.cloud.microsoft/'>https://word.cloud.microsoft/</a> を開き、Word for the webに入ります。<br/>"
             "2. 移動：ホーム -> アドイン -> その他のアドイン -> マイアドイン -> マイアドインの管理 -> マイアドインのアップロード<br/>"
             "3. ダウンロードしたmanifest.xmlをアップロードします。アドインパネルが表示されない場合は更新してください。<br/><br/>"
             "デスクトップ版の使用方法:<br/>"
@@ -127,7 +127,7 @@ STRINGS = {
             "2. フォルダを右クリック -> プロパティ -> 共有 -> 共有 -> 全員 -> 共有し、ネットワークパスをメモします。<br/>"
             "3. Microsoft Wordを開きます：ファイル -> オプション -> トラストセンター -> トラストセンターの設定 -> 信頼されたアドインカタログ、ネットワークパスを入力してカタログを追加し、Wordを再起動します。<br/>"
             "4. パネルが表示されない場合：ファイル -> オプション -> リボンのユーザー設定で、開発ツールをメインタブに追加します。Wordの「開発ツール」タブをクリックし、アドイン -> 共有フォルダ -> WenCe AI Assistantを選択します。<br/><br/>"
-            "【詳細ガイド: <a href='https://visresearch.github.io/WordAgent/' style='color: #2563eb; text-decoration: underline;'>https://visresearch.github.io/WordAgent/</a>】"
+            "【詳細ガイド: <a href='https://visresearch.github.io/WordAgent/'>https://visresearch.github.io/WordAgent/</a>】"
         ),
         "buttons": {
             "download": "manifest.xmlをダウンロード",

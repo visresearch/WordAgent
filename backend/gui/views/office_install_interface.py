@@ -12,7 +12,6 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QFileDialog
 from qfluentwidgets import (
     SubtitleLabel,
@@ -22,8 +21,11 @@ from qfluentwidgets import (
     BodyLabel,
     InfoBar,
     InfoBarPosition,
+    isDarkTheme,
+    qconfig,
 )
 from gui.i18n import t
+from gui.preferences import SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
 
 from app.core.config import get_wence_data_dir
 from app.core.logging import get_logger
@@ -205,7 +207,7 @@ class OfficeInstallInterface(QWidget):
         layout.addWidget(self._title_label)
 
         self._subtitle_label = CaptionLabel(t("office.subtitle"), self)
-        self._subtitle_label.setTextColor(QColor("#888888"), QColor("#aaaaaa"))
+        self._subtitle_label.setTextColor(*SECONDARY_TEXT)
         layout.addWidget(self._subtitle_label)
 
         card = CardWidget(self)
@@ -213,11 +215,13 @@ class OfficeInstallInterface(QWidget):
         card_layout.setContentsMargins(20, 16, 20, 16)
         card_layout.setSpacing(12)
 
-        self._usage_label = BodyLabel(t("office.usage"), card)
+        self._usage_label = BodyLabel(card)
         self._usage_label.setTextFormat(Qt.RichText)
         self._usage_label.setTextInteractionFlags(Qt.TextBrowserInteraction)
         self._usage_label.setOpenExternalLinks(True)
         self._usage_label.setWordWrap(True)
+        self._update_usage_text()
+        qconfig.themeChangedFinished.connect(self._update_usage_text)
         card_layout.addWidget(self._usage_label)
 
         self._service_status_label = BodyLabel("", card)
@@ -258,17 +262,21 @@ class OfficeInstallInterface(QWidget):
         subscribe_locale_changed(self._retranslate)
         QTimer.singleShot(0, self._on_start_service)
 
+    def _update_usage_text(self):
+        link_color = "#93baff" if isDarkTheme() else "#2563eb"
+        self._usage_label.setText(f"<style>a {{ color: {link_color}; }}</style>" + t("office.usage"))
+
     def _update_service_status(self):
         running = self._server is not None and self._server_thread is not None
         if running:
             self._service_status_label.setText(t("office.status.running", host=self._host, port=self._port))
-            self._service_status_label.setStyleSheet("color: #16a34a;")
+            self._service_status_label.setTextColor(*SUCCESS_TEXT)
             self._start_btn.setEnabled(False)
             self._open_browser_btn.setEnabled(True)
             self._stop_btn.setEnabled(True)
         else:
             self._service_status_label.setText(t("office.status.stopped"))
-            self._service_status_label.setStyleSheet("color: #d97706;")
+            self._service_status_label.setTextColor(*WARNING_TEXT)
             self._start_btn.setEnabled(True)
             self._open_browser_btn.setEnabled(False)
             self._stop_btn.setEnabled(False)
@@ -462,7 +470,7 @@ class OfficeInstallInterface(QWidget):
         """Update all translatable labels on this page."""
         self._title_label.setText(t("office.title"))
         self._subtitle_label.setText(t("office.subtitle"))
-        self._usage_label.setText(t("office.usage"))
+        self._update_usage_text()
         self._download_btn.setText(t("office.buttons.download"))
         self._start_btn.setText(t("office.buttons.start"))
         self._install_cert_btn.setText(t("office.buttons.installCert"))
