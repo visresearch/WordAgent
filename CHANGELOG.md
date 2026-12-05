@@ -12,9 +12,11 @@
 ### Fixed
 - 删除QtwebEngine，使用Qt原生代替，减小安装包体积
 - 润色token计量柱状图
+- 移除文档meta信息全局提示词，添加list_document工具，返回文档meta信息
 
 ### Changed
 - 更新官网文档，添加英日语
+- 优化后端终端日志输出
 
 ## [v0.7.0-beta.1]
 

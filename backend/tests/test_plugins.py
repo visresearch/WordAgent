@@ -86,9 +86,9 @@ def test_plugin_install_verify_discover_and_remove(tmp_path, monkeypatch, catalo
             python.parent.mkdir(parents=True)
             python.touch()
         if command[-1] == "--inspect":
-            return "PLUGIN_RESULT:" + json.dumps({
-                "name": catalog_item["name"], "description": "test plugin", "capabilities": [capability]
-            })
+            return "PLUGIN_RESULT:" + json.dumps(
+                {"name": catalog_item["name"], "description": "test plugin", "capabilities": [capability]}
+            )
         if "--validate-source" in command:
             return 'PLUGIN_RESULT:{"pythonVersion":"3.11.14"}'
         if command[-1] == "--check":

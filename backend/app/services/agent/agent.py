@@ -5,7 +5,6 @@ import json
 import re
 import threading
 import time
-import traceback
 import uuid
 from collections.abc import AsyncGenerator
 from contextlib import aclosing, suppress
@@ -53,6 +52,7 @@ from app.services.token_usage import normalize_usage_metadata
 from app.services.utils import try_init_langsmith
 
 logger = get_logger(__name__)
+
 
 def _ocr_attachment_context(project_paths: list[str]) -> str:
     """Supply image text directly when an image must be sent to a text-only model."""
@@ -136,6 +136,8 @@ def _summarize_custom_event(chunk: Any) -> str:
         if chunk.get("isError"):
             parts.append("error=true")
     elif event_type in {
+        "list_document",
+        "list_document_complete",
         "read_document",
         "read_complete",
         "search_document",
@@ -337,6 +339,8 @@ def _is_transient_stream_error(exc: Exception) -> bool:
         "incomplete chunked read",
         "peer closed connection",
         "server disconnected",
+        "stream disconnected before completion",
+        "stream closed before response.completed",
         "connection reset",
         "read timeout",
         "remoteprotocolerror",
@@ -359,6 +363,10 @@ def _friendly_agent_error_message(exc: Exception) -> str:
         return "模型生成的工具参数格式无效，已自动重新生成；仍失败时请拆分文档内容后重试"
     if "insufficient balance" in lowered or ("402" in lowered and "balance" in lowered):
         return "模型服务余额不足，请充值当前模型供应商账户，或切换到其他可用模型后重试"
+    if _is_transient_stream_error(exc):
+        return (
+            "模型服务的流式连接中途断开，回复未完成。请检查模型供应商或网络代理的连接状态，确认已执行的文档操作后重试。"
+        )
     return f"模型调用失败：{text}"
 
 
@@ -388,10 +396,8 @@ async def process_writing_request_stream(
     if mode not in {"agent", "ask"}:
         mode = "agent"
 
-    logger.info("[Agent] 开始处理请求")
-    logger.debug(f"[Agent] 模式: {mode}")
-
     model_name = resolve_model(model or "auto", provider or "")
+    logger.info("开始处理请求，模式：%s，模型：%s", "智能体" if mode == "agent" else "问答", model_name)
     llm = init_chat_model_with_reasoning(model_name, provider=provider or "")
     # Use the same parameter snapshot as the model request. Providers that return
     # reasoning despite none must not expose it in the chat stream or persisted turn.
@@ -493,17 +499,6 @@ async def process_writing_request_stream(
             context_sections.append(selection_context)
             logger.debug(f"[Agent] 文档范围: {document_range}")
 
-        # 注入文档全局元信息（支持多文档）
-        if meta_list:
-            # 使用 JSON 格式输出元信息（紧凑模式，不换行）
-            meta_json = json.dumps(meta_list, ensure_ascii=False, separators=(",", ":"))
-            context_sections.append(
-                "[Document Global Metadata]"
-                "\nThe following fields come from frontend document state and are not body content."
-                f"\n{meta_json}"
-                "\nUse these metadata fields in task analysis. The first document in the array is the active document the user is currently viewing."
-                "\nHonor the user's named destination even when another document is active or empty. When the chosen target has isEmpty=true, use its documentId and set insertParaID=0 for the first generate_document call. Do not call read_document just to obtain the empty placeholder paragraph ID."
-            )
         # 处理附件
         image_project_paths = []
         file_reference_parts = []
@@ -671,7 +666,7 @@ async def process_writing_request_stream(
 
             # SummarizationMiddleware 仍无法处理的上下文超限只作为最终兜底报错。
             if isinstance(stream_item, tuple) and stream_item[0] == "context_overflow":
-                logger.error("[Agent] SummarizationMiddleware 执行后上下文仍然超限")
+                logger.error("上下文压缩后仍然超出模型限制")
                 raise ContextOverflowError("上下文仍超出模型限制，请新建会话或减少输入内容")
 
             if not isinstance(stream_item, tuple):
@@ -683,6 +678,7 @@ async def process_writing_request_stream(
                 pending = pending_questions(chunk["__interrupt__"])
                 if pending:
                     _waiting_for_user = True
+                    logger.info("调用工具：向用户提问（ask_user），等待回答 %d 个问题", len(pending["questions"]))
                     question_text = "\n".join(item["question"] for item in pending["questions"])
                     _assistant_text_for_memory_parts.append(question_text)
                     tool_log.extend(
@@ -719,7 +715,7 @@ async def process_writing_request_stream(
                     if normalized_usage["input_tokens"] > 0:
                         _last_input_tokens = normalized_usage["input_tokens"]
                         tokens_k = _last_input_tokens / 1000
-                        logger.debug(f"[Agent] 当前上下文: {tokens_k:.1f}k tokens")
+                        logger.debug("当前上下文：%.1fk Token", tokens_k)
                         yield f"data: {json.dumps({'type': 'token_stats', 'current_tokens': _last_input_tokens, 'max_tokens': MAX_CONTEXT_TOKENS}, ensure_ascii=False)}\n\n"
 
                     if getattr(msg, "tool_calls", None):
@@ -866,10 +862,10 @@ async def process_writing_request_stream(
                 [AIMessage(content=assistant_content)], use_usage_metadata_scaling=False
             )
         logger.info(
-            "[Agent] Token usage: input=%s output=%s cache_read=%s",
-            final_token_usage["input_tokens"],
-            final_token_usage["output_tokens"],
-            final_token_usage["cached_tokens"],
+            "本次请求 Token 用量：输入 %s，输出 %s，缓存命中 %s",
+            f"{final_token_usage['input_tokens']:,}",
+            f"{final_token_usage['output_tokens']:,}",
+            f"{final_token_usage['cached_tokens']:,}",
         )
         yield f"__token_usage__: {json.dumps(final_token_usage, ensure_ascii=False)}\n\n"
         yield f"__memory_conversation__: {json.dumps(conversation_for_memory, ensure_ascii=False)}\n\n"
@@ -878,8 +874,7 @@ async def process_writing_request_stream(
     except ContextOverflowError:
         raise
     except Exception as e:
-        logger.error(f"[Agent Error] {e}")
-        traceback.print_exc()
+        logger.exception("智能体执行失败：%s", e)
         yield f"data: {json.dumps({'type': 'error', 'content': _friendly_agent_error_message(e)}, ensure_ascii=False)}\n\n"
         yield "data: [DONE]\n\n"
     finally:

@@ -36,9 +36,9 @@ def test_invalid_page_margins_are_rejected_before_dispatch(margins):
         adjust_document.invoke({"docId": 0, "pageMarginsCm": margins})
 
 
-def test_compact_document_keeps_page_margins(monkeypatch):
+def test_compact_document_excludes_metadata(monkeypatch):
     monkeypatch.setattr(document_tools, "_MAX_DOC_JSON_CHARS", 1)
     meta = {"pageMarginsCm": {"top": 2.5, "bottom": 2.5, "left": None, "right": 2}}
     result = json.loads(document_tools._compact_doc_json({"paragraphs": [], "meta": meta}))
     assert result["_compacted"] is True
-    assert result["meta"] == meta
+    assert "meta" not in result

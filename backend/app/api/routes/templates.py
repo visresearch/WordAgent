@@ -27,7 +27,10 @@ def save_template(
 ):
     try:
         return templates.save_template(
-            template_id, name, instructions, original.filename or "",
+            template_id,
+            name,
+            instructions,
+            original.filename or "",
             original.file.read(templates.MAX_TEMPLATE_BYTES + 1),
             document_json.file.read(templates.MAX_TEMPLATE_BYTES + 1),
             preview.file.read(templates.MAX_TEMPLATE_BYTES + 1) if preview else None,
@@ -107,8 +110,11 @@ def download_previous_draft(output_id: UUID):
 @router.get("/{template_id}/pages/{page}")
 def preview_page(template_id: UUID, page: int):
     try:
-        return Response(templates.get_preview_page(template_id, page), media_type="image/png",
-                        headers={"Cache-Control": "private, max-age=86400"})
+        return Response(
+            templates.get_preview_page(template_id, page),
+            media_type="image/png",
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
     except FileNotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
 
@@ -119,6 +125,7 @@ def live_section_layout(original: UploadFile = File(), edit: str | None = Form(N
     from io import BytesIO
     from pydantic import TypeAdapter
     from app.services.word_sections import SectionEdit, apply_section_edits, describe_sections, drop_unused_stories
+
     data = original.file.read(templates.MAX_TEMPLATE_BYTES + 1)
     try:
         if not data or len(data) > templates.MAX_TEMPLATE_BYTES:
@@ -126,10 +133,14 @@ def live_section_layout(original: UploadFile = File(), edit: str | None = Form(N
         document = templates.open_native_document(BytesIO(data))
         if edit is None:
             return describe_sections(document)
-        apply_section_edits(document, TypeAdapter(list[SectionEdit]).validate_json(edit), document.core_properties.title)
+        apply_section_edits(
+            document, TypeAdapter(list[SectionEdit]).validate_json(edit), document.core_properties.title
+        )
         drop_unused_stories(document)
         result = BytesIO()
         document.save(result)
-        return Response(result.getvalue(), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        return Response(
+            result.getvalue(), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc

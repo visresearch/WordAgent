@@ -11,11 +11,13 @@ import logging
 import os
 import re
 import sys
+from contextlib import suppress
+from copy import copy
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-DEFAULT_LOG_FORMAT = "[%(asctime)s][%(levelname)s][%(name)s] %(message)s"
+DEFAULT_LOG_FORMAT = "[%(asctime)s][%(levelname)s][%(source)s] %(message)s"
 DEFAULT_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 ANSI_RESET = "\033[0m"
 ANSI_COLORS = {
@@ -56,7 +58,129 @@ def _normalize_log_level(level: str | int | None) -> int:
     return getattr(logging, raw, logging.INFO)
 
 
-class ColorFormatter(logging.Formatter):
+_AGENT_LOGGERS = (
+    "agent",
+    "app.services.agent",
+    "app.services.middleware",
+    "app.services.tools",
+    "app.services.memory",
+    "app.services.llm_client",
+    "app.services.utils",
+    "app.services.human_input",
+    "app.services.document",
+    "app.services.token_usage",
+    "app.api.routes.chat",
+    "langchain",
+    "langchain_core",
+    "langchain_openai",
+    "langchain_anthropic",
+    "langchain_experimental",
+    "langchain_mcp_adapters",
+    "langgraph",
+    "openai",
+    "anthropic",
+    "mcp.client",
+)
+
+_SYSTEM_MESSAGES = {
+    "Waiting for application startup.": "正在初始化应用",
+    "Application startup complete.": "应用初始化完成",
+    "Application startup failed. Exiting.": "应用初始化失败，正在退出",
+    "Waiting for application shutdown.": "正在等待应用关闭",
+    "Application shutdown complete.": "应用关闭完成",
+    "Application shutdown failed. Exiting.": "应用关闭失败，正在退出",
+    "Shutting down": "正在关闭 API 服务",
+    "Waiting for connections to close. (CTRL+C to force quit)": "正在等待连接关闭（Ctrl+C 强制退出）",
+    "Waiting for background tasks to complete. (CTRL+C to force quit)": "正在等待后台任务完成（Ctrl+C 强制退出）",
+    "connection open": "WebSocket 连接已建立",
+    "connection closed": "WebSocket 连接已关闭",
+    "Exception in ASGI application": "ASGI 应用异常",
+    "StreamableHTTP session manager started": "MCP HTTP 会话管理器已启动",
+    "StreamableHTTP session manager shutting down": "MCP HTTP 会话管理器正在关闭",
+}
+
+_PROJECT_PREFIXES = {
+    "[Agent]": "",
+    "[Agent Error]": "智能体执行失败：",
+    "[LangSmith]": "",
+    "[SubAgent]": "子智能体：",
+    "[LLM]": "模型：",
+    "[Memory]": "长期记忆：",
+    "[Watchdog]": "空闲监控：",
+    "[WebSocket]": "聊天连接：",
+    "[WebSocket Stream]": "聊天流：",
+    "[ToolCallback]": "工具回调：",
+    "[DocumentTool]": "文档工具：",
+    "[InvalidToolCall]": "工具参数校验：",
+    "[ToolHistory]": "工具历史：",
+    "[MCP]": "MCP 工具：",
+}
+
+
+def _log_source(name: str) -> str:
+    name = name.removeprefix("wence.").lower()
+    if name == "langsmith" or name.startswith("langsmith."):
+        return "LangSmith"
+    if any(name == prefix or name.startswith(prefix + ".") for prefix in _AGENT_LOGGERS):
+        return "Agent"
+    return "System"
+
+
+def _display_message(record: logging.LogRecord) -> str:
+    """Localize known library messages while retaining their diagnostic values."""
+    message = record.getMessage()
+    args = record.args
+    if (
+        record.name == "uvicorn.access"
+        and record.msg == '%s - "%s %s HTTP/%s" %d'
+        and isinstance(args, tuple)
+        and len(args) == 5
+    ):
+        client, method, path, version, status = args
+        return f"HTTP 访问：{method} {path}（状态码 {status}，客户端 {client}，HTTP/{version}）"
+    if (
+        record.name in ("httpx", "httpx2")
+        and record.msg == 'HTTP Request: %s %s "%s %d %s"'
+        and isinstance(args, tuple)
+        and len(args) == 5
+    ):
+        method, url, version, status, reason = args
+        return f"HTTP 请求：{method} {url}（状态码 {status}，{version} {reason}）"
+    if record.name.startswith(("uvicorn", "mcp.server")):
+        if message.strip() in _SYSTEM_MESSAGES:
+            return _SYSTEM_MESSAGES[message.strip()]
+        if message.startswith("Uvicorn running on "):
+            address = message.removeprefix("Uvicorn running on ").removesuffix(" (Press CTRL+C to quit)")
+            return f"API 服务已启动，访问地址：{address}"
+        process = re.fullmatch(r"(Started|Finished) server process \[(\d+)\]", message)
+        if process:
+            action = "已启动" if process[1] == "Started" else "已退出"
+            return f"服务进程{action}（进程号 {process[2]}）"
+        websocket = re.fullmatch(r'(.+) - "WebSocket (.+)" (\[accepted\]|\d+)', message)
+        if websocket:
+            status = "已接受" if websocket[3] == "[accepted]" else f"状态码 {websocket[3]}"
+            return f"WebSocket 连接：{websocket[2]}（{status}，客户端 {websocket[1]}）"
+        if message.startswith("Processing request of type "):
+            return "正在处理 MCP 请求：" + message.removeprefix("Processing request of type ")
+    if record.name.startswith("wence."):
+        for prefix, label in _PROJECT_PREFIXES.items():
+            if message.startswith(prefix):
+                return label + message[len(prefix) :].lstrip()
+    return message
+
+
+class ProjectFormatter(logging.Formatter):
+    """Show user-facing sources without changing the underlying logger names."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        display = copy(record)
+        display.source = _log_source(record.name)
+        display.msg = _display_message(record)
+        display.args = ()
+        return super().format(display)
+
+
+class ColorFormatter(ProjectFormatter):
     """ANSI color formatter for console logs only."""
 
     def format(self, record: logging.LogRecord) -> str:
@@ -85,7 +209,12 @@ class RoutineLogFilter(logging.Filter):
                 '%s - "WebSocket %s" [accepted]',
                 "connection open",
                 "connection closed",
-            )
+                "Started server process [%d]",
+                "Finished server process [%d]",
+                "Waiting for application startup.",
+                "Application startup complete.",
+                "Waiting for application shutdown.",
+            ) or record.getMessage().startswith("Uvicorn running on ")
         elif record.name in ("httpx", "httpx2"):
             if record.msg == 'HTTP Request: %s %s "%s %d %s"' and isinstance(args, tuple) and len(args) == 5:
                 status = args[3]
@@ -152,15 +281,13 @@ def configure_logging(
         return
 
     log_level = _normalize_log_level(level)
-    formatter = logging.Formatter(DEFAULT_LOG_FORMAT, datefmt=DEFAULT_DATE_FORMAT)
+    formatter = ProjectFormatter(DEFAULT_LOG_FORMAT, datefmt=DEFAULT_DATE_FORMAT)
 
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if callable(reconfigure):
-            try:
+            with suppress(Exception):
                 reconfigure(encoding="utf-8", errors="replace")
-            except Exception:
-                pass
 
     for handler in list(root.handlers):
         root.removeHandler(handler)
@@ -185,7 +312,7 @@ def configure_logging(
             file_handler.setFormatter(formatter)
             root.addHandler(file_handler)
         except OSError as exc:
-            root.warning("Log file initialization failed: %s", exc)
+            root.warning("日志文件初始化失败：%s", exc)
 
     root.setLevel(log_level)
     logging.captureWarnings(True)
@@ -201,6 +328,7 @@ def configure_logging(
         "httpx2",
         "mcp.server.lowlevel.server",
         "mcp.server.streamable_http_manager",
+        "langsmith",
     ):
         logger = logging.getLogger(logger_name)
         logger.handlers.clear()
@@ -222,7 +350,7 @@ def configure_logging(
         logger.setLevel(logging.WARNING)
 
     logging.getLogger("wence").setLevel(log_level)
-    setattr(root, "_wence_logging_configured", True)
+    root._wence_logging_configured = True
 
 
 def get_logger(name: str | None = None) -> logging.Logger:

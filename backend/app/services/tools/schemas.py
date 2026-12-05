@@ -50,7 +50,7 @@ class Run(BaseModel):
         default=None,
         description=(
             "LaTeX source for one editable equation in WPS Writer, without surrounding dollar signs. "
-            "Use a dedicated run, for example {\"formula\": \"x^{2}\"}; omit text and url."
+            'Use a dedicated run, for example {"formula": "x^{2}"}; omit text and url.'
         ),
     )
     # Image run fields (if text is absent, this is an image run)

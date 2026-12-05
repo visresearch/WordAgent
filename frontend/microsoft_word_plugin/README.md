@@ -97,7 +97,7 @@ Word 的 `docId` 仅支持 `0`，代表加载项侧栏所属文档。请仅保�
 
 `create_document` 会打开新文档。后续调用前请关闭旧文档侧栏，再在新文档打开加载项；原侧栏仍绑定原文档。
 
-`read_document` 返回的 `meta.pageMarginsCm` 包含以厘米计的 `top`、`bottom`、`left`、`right`。某一侧在各节中取值不同时，该侧为 `null`。`adjust_document` 将提供的边距应用到文档的所有节，例如 `{"docId":0,"pageMarginsCm":{"left":3,"right":2}}`。Word 的页边距接口需要 WordApiDesktop 1.3。
+`list_document` 返回当前任务窗格可访问的文档信息，其中 `documents[].pageMarginsCm` 包含以厘米计的 `top`、`bottom`、`left`、`right`。某一侧在各节中取值不同时，该侧为 `null`。`adjust_document` 将提供的边距应用到文档的所有节，例如 `{"docId":0,"pageMarginsCm":{"left":3,"right":2}}`。Word 的页边距接口需要 WordApiDesktop 1.3。
 
 内部桥接地址是 `ws://127.0.0.1:3880/api/mcp/bridge?host=word`，与 WPS 共用路径和端口。外部 Agent 应连接 `/mcp/`。
 

@@ -17,7 +17,7 @@
 /* global Word */
 
 import { createBackendApi } from '../../../../shared/js/backendApi.mjs';
-import { adjustPageMargins } from './pageMargins.js';
+import { adjustPageMargins, readPageMargins } from './pageMargins.js';
 import { assertRevisionDocumentTarget } from "./revisionPreview.mjs";
 
 import {
@@ -143,72 +143,71 @@ async function request(url, options = {}) {
   }
 }
 
-/**
- * 获取当前文档全局元信息（随用户 chat 请求发送给后端）
- * 注意：Word.run 返回 Promise，需在 chatStream 调用处 await
- * @returns {Promise<Object|null>}
- */
-async function getCurrentDocumentMeta() {
-  try {
-    return await Word.run(async (context) => {
-      const doc = context.document;
-      const paragraphs = doc.body.paragraphs;
-      paragraphs.load("items");
-      await context.sync();
+/** Read live metadata for the document bound to this Word task pane. */
+async function listDocuments() {
+  return await Word.run(async (context) => {
+    const doc = context.document;
+    const paragraphs = doc.body.paragraphs;
+    paragraphs.load("items");
+    await context.sync();
 
-      let documentName = "";
+    let documentName = "";
 
-      try {
-        // 优先使用 fileName（本地文档）
-        const fileName = Office?.context?.document?.fileName;
-        if (fileName) {
-          documentName = decodeURIComponent(fileName);
-        } else {
-          const url = Office?.context?.document?.url;
-          if (url) {
-            documentName = decodeURIComponent(url.split("/").pop().split("\\\\").pop() || "");
-          }
+    try {
+      // 优先使用 fileName（本地文档）
+      const fileName = globalThis.Office?.context?.document?.fileName;
+      if (fileName) {
+        documentName = decodeURIComponent(fileName);
+      } else {
+        const url = globalThis.Office?.context?.document?.url;
+        if (url) {
+          documentName = decodeURIComponent(url.split("/").pop().split("\\\\").pop() || "");
         }
-      } catch (e) {}
-
-      // 只保留文件名，去掉路径
-      if (documentName) {
-        documentName = documentName
-          .split(/[/\\]/)
-          .pop()
-          .replace(/\.docx?$/i, "");
       }
+    } catch (e) {}
 
-      let isEmpty = false;
-      if (paragraphs.items.length <= 2) {
-        const body = doc.body;
-        body.load("text");
-        body.tables.load("items");
-        body.inlinePictures.load("items");
-        await context.sync();
-        isEmpty = !body.text.trim() && !body.tables.items.length && !body.inlinePictures.items.length;
-      }
+    // 只保留文件名，去掉路径
+    if (documentName) {
+      documentName = documentName
+        .split(/[/\\]/)
+        .pop();
+    }
 
-      // Office.js binds this task pane to its own document; docId=0 refers to that document.
-      return {
-        documentId: 0,
-        documentName: documentName || "current_document",
-        totalParas: paragraphs.items.length,
-        isReadOnly: false,
-        isEmpty,
-        parsedAt: new Date().toISOString(),
-      };
-    });
-  } catch (error) {
-    console.warn("[Meta] 获取文档元信息失败:", error);
-    return {
+    let isEmpty = false;
+    if (paragraphs.items.length <= 2) {
+      const body = doc.body;
+      body.load("text");
+      body.tables.load("items");
+      body.inlinePictures.load("items");
+      await context.sync();
+      isEmpty = !body.text.trim() && !body.tables.items.length && !body.inlinePictures.items.length;
+    }
+
+    // Office.js binds this task pane to its own document; docId=0 refers to that document.
+    const office = globalThis.Office;
+    const documentMode = office?.context?.document?.mode;
+    const metadata = {
       documentId: 0,
-      documentName: "current_document",
-      isReadOnly: false,
-      isEmpty: false,
-      parsedAt: new Date().toISOString(),
+      documentName: documentName || "current_document",
+      totalParas: paragraphs.items.length,
+      isReadOnly: documentMode === "readOnly" ||
+        (office?.DocumentMode?.ReadOnly !== undefined && documentMode === office.DocumentMode.ReadOnly),
+      isEmpty,
+      pageMarginsCm: await readPageMargins(context),
     };
-  }
+    // Native page ranges require WordApiDesktop 1.2. Do not guess if unavailable.
+    try {
+      if (office?.context?.requirements?.isSetSupported?.("WordApiDesktop", "1.2")) {
+        const pages = doc.body.getRange("Whole").pages;
+        pages.load("items");
+        await context.sync();
+        if (pages.items.length > 0) metadata.pageCount = pages.items.length;
+      }
+    } catch {
+      // Page count can be unavailable on some Word hosts or views.
+    }
+    return { count: 1, activeDocumentId: 0, documents: [metadata] };
+  });
 }
 
 // ============== WebSocket 管理 ==============
@@ -218,6 +217,7 @@ async function getCurrentDocumentMeta() {
  * 维护一个持久的 WebSocket 连接，支持自动重连
  */
 const DOCUMENT_TOOL_RESPONSES = {
+  list_document: 'list_document_response',
   read_document: 'document_response',
   search_document: 'query_response',
   edit_document: 'edit_document_response',
@@ -573,7 +573,8 @@ const wsManager = {
         type: "document_response",
         requestId: request.requestId || null,
         docId,
-        documentJson: { ...docData, meta: { ...docData.meta, documentId: 0 } },
+        documentId: 0,
+        documentJson: docData,
       });
       progress("response_sent");
 
@@ -620,7 +621,7 @@ const wsManager = {
           "[WebSocket] 文档缓存未命中，解析全文...",
           docId ? `docId=${docId}` : "(active)"
         );
-        docData = await parseDocumentRange(0, -1, docId, null, null, 'full', false);
+        docData = await parseDocumentRange(0, -1, docId, null, null, 'full');
         if (socket && this.ws !== socket) return;
 
         if (docData.error) {
@@ -739,11 +740,6 @@ function chatStream(message, options = {}) {
       if (stopped) return;
       wsManager._armIdleTimeout();
 
-      // 文档全局元信息：随用户提问发送，不放在 read_document 回包里
-      const documentMeta = await getCurrentDocumentMeta();
-      // Office.js 读取是异步的，停止后不能继续发送这轮聊天请求。
-      if (stopped) return;
-
       requestSent = true;
       await wsManager.send({
         type: "chat",
@@ -755,7 +751,6 @@ function chatStream(message, options = {}) {
         userResponse,
         documentRange,
         selectionContext,
-        documentMeta,
         history,
         files,
         timestamp: Date.now(),
@@ -812,8 +807,7 @@ async function parseDocumentRange(
   docId = 0,
   startParaID = null,
   endParaID = null,
-  mode = "full",
-  includeMeta = true
+  mode = "full"
 ) {
   try {
     assertRevisionDocumentTarget(docId);
@@ -831,8 +825,8 @@ async function parseDocumentRange(
     }
 
     return mode === "lightweight"
-      ? await parseDocxToJSONLightweight(resolvedStartIndex, resolvedEndIndex, includeMeta)
-      : await parseDocxToJSON("body", resolvedStartIndex, resolvedEndIndex, includeMeta);
+      ? await parseDocxToJSONLightweight(resolvedStartIndex, resolvedEndIndex)
+      : await parseDocxToJSON("body", resolvedStartIndex, resolvedEndIndex);
   } catch (error) {
     return { error: "解析文档失败: " + error.message };
   }
@@ -1035,6 +1029,7 @@ export default {
   testModelConnection,
 
   parseDocumentRange,
+  listDocuments,
   adjustDocument,
 
   wsManager,
@@ -1085,6 +1080,7 @@ export {
   fetchAvailableModels,
   testModelConnection,
   parseDocumentRange,
+  listDocuments,
   adjustDocument,
   wsManager,
   createDocument,

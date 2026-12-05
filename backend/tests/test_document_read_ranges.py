@@ -25,5 +25,7 @@ def test_read_range_is_preserved_in_frontend_request(monkeypatch, range_args, ex
         document_tools._current_chat_id.reset(token)
 
     request = next(event for event in events if event["type"] == "read_document")
-    assert tuple(request[key] for key in ("startParaIndex", "endParaIndex", "startParaID", "endParaID")) == expected_range
+    assert (
+        tuple(request[key] for key in ("startParaIndex", "endParaIndex", "startParaID", "endParaID")) == expected_range
+    )
     assert request["mode"] == "lightweight"

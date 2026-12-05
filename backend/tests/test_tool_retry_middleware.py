@@ -139,7 +139,9 @@ def test_invalid_tool_call_middleware_raises_after_retry() -> None:
     assert attempts == 2
 
 
-def test_agent_reenters_model_after_invalid_tool_call() -> None:
+def test_agent_reenters_model_after_invalid_tool_call(caplog) -> None:
+    caplog.set_level("INFO")
+
     @tool
     def echo(value: int) -> str:
         """Return the supplied value."""
@@ -154,6 +156,8 @@ def test_agent_reenters_model_after_invalid_tool_call() -> None:
 
     assert output["messages"][-1].content == "完成"
     assert any(getattr(message, "name", "") == "echo" for message in output["messages"])
+    assert "调用工具：MCP 工具 echo" in caplog.text
+    assert "工具已返回：MCP 工具 echo，耗时" in caplog.text
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

@@ -68,7 +68,12 @@ STRINGS = {
             "cachedTokens": "输入缓存命中",
             "cacheHitRate": "缓存命中率",
         },
-        "chart": {"dailyTotal": "每日合计", "daily": "Tokens · 按天", "hourly": "Tokens · 按小时", "empty": "暂无 Token 使用数据"},
+        "chart": {
+            "dailyTotal": "每日合计",
+            "daily": "Tokens · 按天",
+            "hourly": "Tokens · 按小时",
+            "empty": "暂无 Token 使用数据",
+        },
         "status": {
             "loading": "正在加载…",
             "hover": "悬停图表可查看明细",
@@ -91,7 +96,13 @@ STRINGS = {
         "refresh": "刷新",
         "columns": {"name": "加载项名称", "manage": "管理", "status": "状态"},
         "actions": {"enable": "安装", "disable": "卸载", "choose": "更新/卸载", "update": "更新"},
-        "status": {"checking": "验证中", "valid": "正常", "invalid": "无效", "timeout": "异常", "disconnected": "未连接"},
+        "status": {
+            "checking": "验证中",
+            "valid": "正常",
+            "invalid": "无效",
+            "timeout": "异常",
+            "disconnected": "未连接",
+        },
         "messages": {
             "checking": "正在读取 WPS 加载项…",
             "waiting": "正在请求 WPS，请在 WPS 原生窗口中确认操作。",

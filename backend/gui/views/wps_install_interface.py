@@ -98,11 +98,7 @@ class WpsAddon:
         )
 
     def matches(self, other: WpsAddon) -> bool:
-        return (
-            self.online == other.online
-            and self.url == other.url
-            and (self.online or self.version == other.version)
-        )
+        return self.online == other.online and self.url == other.url and (self.online or self.version == other.version)
 
     def deployment(self, command: str) -> dict:
         data = {
@@ -319,8 +315,9 @@ class InstallInterface(QWidget):
         QTableView::item:hover, QTableView::item:selected { background: transparent; }
         QHeaderView::section:horizontal { border: none; border-bottom: 1px solid BORDER_COLOR; padding-left: 8px; }
         """
-        setCustomStyleSheet(self._table, table_style.replace("BORDER_COLOR", "#c0c0c0"),
-                            table_style.replace("BORDER_COLOR", "#48484f"))
+        setCustomStyleSheet(
+            self._table, table_style.replace("BORDER_COLOR", "#c0c0c0"), table_style.replace("BORDER_COLOR", "#48484f")
+        )
         self._row_resize_timer = QTimer(self)
         self._row_resize_timer.setSingleShot(True)
         self._row_resize_timer.timeout.connect(self._resize_rows)
@@ -445,8 +442,12 @@ class InstallInterface(QWidget):
     def _manage(self, row: AddonRow, button: PrimaryPushButton):
         if row.action == "choose":
             menu = RoundMenu(parent=button)
-            menu.addAction(Action(t("wps.actions.update"), triggered=lambda: self._start_operation("enable", row.addon)))
-            menu.addAction(Action(t("wps.actions.disable"), triggered=lambda: self._start_operation("disable", row.installed)))
+            menu.addAction(
+                Action(t("wps.actions.update"), triggered=lambda: self._start_operation("enable", row.addon))
+            )
+            menu.addAction(
+                Action(t("wps.actions.disable"), triggered=lambda: self._start_operation("disable", row.installed))
+            )
             menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
         else:
             self._start_operation(row.action, row.installed if row.action == "disable" else row.addon)
@@ -461,7 +462,7 @@ class InstallInterface(QWidget):
                 opener = "open" if sys.platform == "darwin" else "xdg-open"
                 subprocess.Popen([opener, RELAY_PROTOCOL], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError as exc:
-            logger.debug("WPS relay protocol handler unavailable: %s", exc)
+            logger.debug("WPS 本地协议无法唤起：%s", exc)
 
     def _wait_for_relay(self, relay: WpsRelay):
         for _ in range(8):
@@ -522,16 +523,16 @@ class InstallInterface(QWidget):
                         self._deploy(relay, command, addon)
                     except Exception as exc:
                         action_error = str(exc) or type(exc).__name__
-                        logger.warning("WPS add-in %s: %s", command, action_error)
+                        logger.warning("WPS 加载项操作失败（%s）：%s", command, action_error)
                 try:
                     rows = relay.load_rows(self._bundled)
                 except Exception as exc:
                     refresh_error = str(exc) or type(exc).__name__
-                    logger.debug("Cannot read WPS add-ins: %s", refresh_error)
+                    logger.debug("读取 WPS 加载项列表失败：%s", refresh_error)
         except Exception as exc:
             refresh_error = str(exc) or type(exc).__name__
             action_error = action_error or (refresh_error if command else "")
-            logger.warning("WPS relay client failure: %s", refresh_error)
+            logger.warning("WPS 本地服务连接失败：%s", refresh_error)
         # The application may have closed while WPS was waiting for confirmation.
         with suppress(RuntimeError):
             self._finished.emit(rows, refresh_error, command, addon, action_error)

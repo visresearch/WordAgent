@@ -69,9 +69,14 @@ def test_archives_docx_full_json_and_instructions_then_makes_independent_copies(
         first.write_bytes(b"edited independently")
         assert (archived / "original.docx").read_bytes() == source_bytes
 
-        response = client.post("/templates", data={**fields, "template_id": str(uuid4())}, files={
-            **files, "original": ("invalid.docx", b"invalid document"),
-        })
+        response = client.post(
+            "/templates",
+            data={**fields, "template_id": str(uuid4())},
+            files={
+                **files,
+                "original": ("invalid.docx", b"invalid document"),
+            },
+        )
         assert response.status_code == 400
         assert list((tmp_path / "template").iterdir()) == [archived]
 
@@ -133,8 +138,9 @@ def test_archive_renders_native_first_page(tmp_path, monkeypatch):
     Document().save(original)
     Figure(figsize=(2, 3)).savefig(pdf, format="pdf")
     uid = uuid4()
-    entry = templates.save_template(uid, "报告", "参考模板", "报告.docx", original.getvalue(),
-                                    b'{"paragraphs":[]}', pdf.getvalue())
+    entry = templates.save_template(
+        uid, "报告", "参考模板", "报告.docx", original.getvalue(), b'{"paragraphs":[]}', pdf.getvalue()
+    )
     assert entry["previewPages"] == 1
     assert templates.get_preview_page(uid, 1).startswith(b"\x89PNG")
 
@@ -161,7 +167,7 @@ def test_main_agent_archives_the_read_document_and_writes_from_edited_guide(tmp_
     source.save(original)
     source_id, target_id = 31, -57
     events = {}
-    body = {"meta": {"documentId": source_id}, "paragraphs": [{"runs": [{"text": "参考原稿"}]}]}
+    body = {"paragraphs": [{"runs": [{"text": "参考原稿"}]}]}
 
     def emit(event):
         if "requestId" in event and event["type"] != "generate_complete":
@@ -171,11 +177,17 @@ def test_main_agent_archives_the_read_document_and_writes_from_edited_guide(tmp_
         event = events[request_id]
         if event["type"] == "read_document":
             assert event["docId"] == source_id
-            return {"documentJson": body}
+            return {"documentId": source_id, "documentJson": body}
         if event["type"] == "summary_document":
             assert event["docId"] == source_id
-            templates.save_template(UUID(request_id), event["name"], event["instructions"], "参考.docx",
-                                    original.getvalue(), json.dumps(body).encode())
+            templates.save_template(
+                UUID(request_id),
+                event["name"],
+                event["instructions"],
+                "参考.docx",
+                original.getvalue(),
+                json.dumps(body).encode(),
+            )
         elif event["type"] == "create_document":
             return {"success": True, "documentId": target_id}
         elif event["type"] == "json":
@@ -194,8 +206,7 @@ def test_main_agent_archives_the_read_document_and_writes_from_edited_guide(tmp_
 
     def turn(user, calls):
         responses = [
-            AIMessage(content="", tool_calls=[{"id": str(uuid4()), "name": name, "args": args}])
-            for name, args in calls
+            AIMessage(content="", tool_calls=[{"id": str(uuid4()), "name": name, "args": args}]) for name, args in calls
         ]
         agent = create_agent(Model(responses=[*responses, AIMessage(content="完成")]), AGENT_BASE_TOOLS)
         state = agent.invoke({"messages": [HumanMessage(content=user)]})
@@ -205,30 +216,44 @@ def test_main_agent_archives_the_read_document_and_writes_from_edited_guide(tmp_
 
     token = document_tools._current_chat_id.set("template-roundtrip")
     try:
-        guide, _, receipt = turn("总结参考.docx为模板", [
-            ("load_skill_context", {"skill_name": "word-template-summary"}),
-            ("read_document", {"docId": source_id}),
-            ("summary_document", {"name": "调研模板", "instructions": "初稿"}),
-        ])
+        guide, _, receipt = turn(
+            "总结参考.docx为模板",
+            [
+                ("load_skill_context", {"skill_name": "word-template-summary"}),
+                ("read_document", {"docId": source_id}),
+                ("summary_document", {"name": "调研模板", "instructions": "初稿"}),
+            ],
+        )
         assert "summary_document" in guide
         entry = json.loads(receipt)
         assert entry["success"]
         folder = f"template/{entry['id']}"
         templates.update_instructions(UUID(entry["id"]), "采用新的课题标题", "初稿\n")
         request = "用调研模板另起空白文档" if create_blank else "按调研模板写进已打开的终稿.docx"
-        guide, folders, metadata, prompt, *writes = turn(request, [
-            ("load_skill_context", {"skill_name": "word-template-writing"}),
-            ("list_file", {"path": "template"}),
-            ("read_file", {"path": f"{folder}/metadata.json"}),
-            ("read_file", {"path": entry["instructionsPath"]}),
-            *([("create_document", {})] if create_blank else []),
-            ("generate_document", {"docId": target_id, "insertParaID": 0,
-                                   "document": {
-                                       "paragraphs": [{"pStyle": "pS_1", "runs": [{"text": "新课题", "rStyle": "rS_1"}]}],
-                                       "styles": {"pS_1": ["left", 0, 0, 0, 0, 0, 0, "", 0],
-                                                  "rS_1": ["宋体", 12, 0, 0, 0, "", "", 0, 0, 0, 0]},
-                                   }}),
-        ])
+        guide, folders, metadata, prompt, *writes = turn(
+            request,
+            [
+                ("load_skill_context", {"skill_name": "word-template-writing"}),
+                ("list_file", {"path": "template"}),
+                ("read_file", {"path": f"{folder}/metadata.json"}),
+                ("read_file", {"path": entry["instructionsPath"]}),
+                *([("create_document", {})] if create_blank else []),
+                (
+                    "generate_document",
+                    {
+                        "docId": target_id,
+                        "insertParaID": 0,
+                        "document": {
+                            "paragraphs": [{"pStyle": "pS_1", "runs": [{"text": "新课题", "rStyle": "rS_1"}]}],
+                            "styles": {
+                                "pS_1": ["left", 0, 0, 0, 0, 0, 0, "", 0],
+                                "rS_1": ["宋体", 12, 0, 0, 0, "", "", 0, 0, 0, 0],
+                            },
+                        },
+                    },
+                ),
+            ],
+        )
         assert "list_file" in guide and "read_file" in guide
         assert folder in folders and "调研模板" in metadata
         assert "采用新的课题标题" in prompt
@@ -244,11 +269,13 @@ def test_main_agent_archives_the_read_document_and_writes_from_edited_guide(tmp_
 def test_summary_requires_one_confirmed_source_in_the_current_turn():
     from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-    requests = AIMessage(content="", tool_calls=[
-        {"id": str(i), "name": "read_document", "args": {"docId": i}} for i in (1, 2)
-    ])
-    reads = [ToolMessage(name="read_document", tool_call_id=str(i), content=json.dumps({"meta": {"documentId": i}}))
-             for i in (1, 2)]
+    requests = AIMessage(
+        content="", tool_calls=[{"id": str(i), "name": "read_document", "args": {"docId": i}} for i in (1, 2)]
+    )
+    reads = [
+        ToolMessage(name="read_document", tool_call_id=str(i), content=json.dumps({"meta": {"documentId": i}}))
+        for i in (1, 2)
+    ]
     assert document_tools._summary_source([requests, *reads]) is None
     assert document_tools._summary_source([requests, reads[0]]) is None
     assert document_tools._summary_source([requests, *reads, HumanMessage(content="总结这份")]) is None

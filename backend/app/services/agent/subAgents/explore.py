@@ -21,6 +21,7 @@ class ExploreSubAgent:
     }
 
     ALLOWED_TOOLS: list[str] = [
+        "list_document",
         "read_document",
         "search_document",
     ]

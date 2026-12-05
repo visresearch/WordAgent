@@ -4,7 +4,6 @@
 
 import asyncio
 import json
-import traceback
 import uuid
 from contextlib import aclosing, suppress
 
@@ -115,6 +114,11 @@ _active_windows: dict[str, str] = {}
 _active_sessions: dict[str, str] = {}
 _active_chats: set[str] = set()
 
+_LEGACY_DOCUMENT_CLIENT_ERROR = (
+    "当前加载项仍在使用旧版文档协议，不支持 list_document。"
+    "请保存文档并完全退出 WPS 或 Microsoft Word，再重新打开加载项后重试。"
+)
+
 
 class _ChatSocket:
     """Bind outgoing events to a single turn, including tools, errors and done."""
@@ -168,6 +172,7 @@ async def chat_websocket(websocket: WebSocket):
                 data.get("files") or [],
                 socket.session_id,
                 data.get("userResponse"),
+                legacy_document_client="documentMeta" in data,
             )
         except asyncio.CancelledError:
             raise
@@ -213,8 +218,10 @@ async def chat_websocket(websocket: WebSocket):
                 incoming_window = normalize_uuid(data.get("windowId")) or connection_id
                 socket = _ChatSocket(websocket, send_lock, chat_id, session_id)
                 error = None
-                if any(data.get(key) is not None and normalize_uuid(data[key]) is None
-                       for key in ("chatId", "sessionId", "windowId")):
+                if any(
+                    data.get(key) is not None and normalize_uuid(data[key]) is None
+                    for key in ("chatId", "sessionId", "windowId")
+                ):
                     error = "chatId、sessionId、windowId 必须是有效 UUID"
                 elif window_id is not None and incoming_window != window_id:
                     error = "同一连接不能切换 windowId"
@@ -236,14 +243,11 @@ async def chat_websocket(websocket: WebSocket):
                 create_tool_request(chat_id)
                 current_socket = socket
                 scoped_protocol = data.get("chatId") is not None
-                stream_task = asyncio.create_task(
-                    finish_turn(socket, window_id, data), name=f"chat:{chat_id}"
-                )
+                stream_task = asyncio.create_task(finish_turn(socket, window_id, data), name=f"chat:{chat_id}")
             elif current_socket is not None:
                 # A late response/stop from a previous turn cannot affect this one.
                 if scoped_protocol and (
-                    data.get("chatId") != current_socket.chat_id
-                    or data.get("sessionId") != current_socket.session_id
+                    data.get("chatId") != current_socket.chat_id or data.get("sessionId") != current_socket.session_id
                 ):
                     continue
                 if msg_type == "stop":
@@ -255,10 +259,20 @@ async def chat_websocket(websocket: WebSocket):
                     stream_task = None
                     current_socket = None
                 elif msg_type in {
-                    "document_response", "query_response", "create_document_response",
-                    "generate_document_response", "edit_document_response", "delete_response",
-                    "insert_break_response", "adjust_document_response", "summary_document_response", "view_document_response",
-                    "copy_document_response", "read_section_layout_response", "set_section_layout_response",
+                    "document_response",
+                    "list_document_response",
+                    "query_response",
+                    "create_document_response",
+                    "generate_document_response",
+                    "edit_document_response",
+                    "delete_response",
+                    "insert_break_response",
+                    "adjust_document_response",
+                    "summary_document_response",
+                    "view_document_response",
+                    "copy_document_response",
+                    "read_section_layout_response",
+                    "set_section_layout_response",
                 }:
                     await submit_tool_response(current_socket.chat_id, data)
                 elif msg_type == "frontend_tool_progress":
@@ -314,7 +328,7 @@ async def _iterate_with_idle_watchdog(aiter, on_warn, on_abort):
                     warned = True
                     continue
                 if idle >= IDLE_ABORT_SECONDS:
-                    logger.info(f"[Watchdog] ⛔ 已静默 {idle:.0f}s，达到 abort 阈值")
+                    logger.info("空闲监控：已静默 %.0f 秒，达到终止阈值", idle)
                     next_task.cancel()
                     try:
                         await next_task
@@ -378,19 +392,21 @@ async def _single_agent_stream_with_state(
             model = original.get("model", model)
             provider = original.get("provider", provider)
             mode = original.get("mode", mode)
-        async with aclosing(single_agent_stream(
-            message=message,
-            document_range=document_range,
-            document_meta=document_meta or {},
-            model=model,
-            provider=provider,
-            mode=mode,
-            chat_id=chat_id,
-            attached_files=attached_files,
-            session_id=session_id,
-            checkpointer=checkpointer,
-            **resume_kwargs,
-        )) as stream:
+        async with aclosing(
+            single_agent_stream(
+                message=message,
+                document_range=document_range,
+                document_meta=document_meta or {},
+                model=model,
+                provider=provider,
+                mode=mode,
+                chat_id=chat_id,
+                attached_files=attached_files,
+                session_id=session_id,
+                checkpointer=checkpointer,
+                **resume_kwargs,
+            )
+        ) as stream:
             async for chunk in stream:
                 yield chunk
 
@@ -411,7 +427,7 @@ async def _persist_chat_turn(
 ) -> None:
     """Persist one completed chat turn from backend-owned stream data."""
     if session_id is None:
-        logger.info("[WebSocket] 跳过会话保存：缺少 sessionId")
+        logger.debug("跳过会话保存：缺少会话编号")
         return
 
     assistant_text = (assistant_content or "").strip()
@@ -457,8 +473,7 @@ async def _persist_chat_turn(
                 f"[WebSocket] 已保存会话消息 session={session_id}, tools={len((tool_json or {}).get('calls', []))}"
             )
     except Exception as e:
-        logger.error(f"[WebSocket] 保存会话失败: {e}")
-        traceback.print_exc()
+        logger.exception("保存会话失败：%s", e)
 
 
 async def _run_ws_stream(
@@ -474,6 +489,7 @@ async def _run_ws_stream(
     attached_files: list | None = None,
     session_id: str | None = None,
     user_response: dict | None = None,
+    legacy_document_client: bool = False,
 ):
     """在 WebSocket 上运行单智能体流式处理。"""
     mode = _normalize_mode(mode)
@@ -488,6 +504,7 @@ async def _run_ws_stream(
     thinking_parts: list[str] = []
     assistant_text_parts: list[str] = []
     tool_json: dict = {"calls": []}
+    legacy_client_notified = False
 
     def _append_text_part(text: str):
         if not text:
@@ -520,6 +537,22 @@ async def _run_ws_stream(
             }
             for index in range(len(content_parts) - 1, -1, -1):
                 if content_parts[index].get("contextCompaction"):
+                    content_parts[index] = part
+                    break
+            else:
+                content_parts.append(part)
+        elif ptype in {"list_document", "list_document_complete"}:
+            part = {
+                "type": "status",
+                "content": str(payload.get("content") or ""),
+                "documentListRequestId": payload.get("requestId"),
+                "loading": False,
+            }
+            for index in range(len(content_parts) - 1, -1, -1):
+                if (
+                    part["documentListRequestId"]
+                    and content_parts[index].get("documentListRequestId") == part["documentListRequestId"]
+                ):
                     content_parts[index] = part
                     break
             else:
@@ -598,7 +631,7 @@ async def _run_ws_stream(
 
             async def _on_idle_abort():
                 # 180s 仍无 chunk：通知 agent 停止 + 告知前端 + 关闭连接
-                logger.info(f"[Watchdog] ⛔ 已静默 {IDLE_ABORT_SECONDS}s，停止 agent 并断开 session={chat_id}")
+                logger.info("已静默 %s 秒，停止智能体并断开会话 %s", IDLE_ABORT_SECONDS, chat_id)
                 try:
                     request_stop(chat_id)
                 except Exception:
@@ -663,9 +696,7 @@ async def _run_ws_stream(
             token_usage = {"input_tokens": 0, "output_tokens": 0, "cached_tokens": 0}
 
             try:
-                async with aclosing(
-                    _iterate_with_idle_watchdog(stream_iter, _on_idle_warn, _on_idle_abort)
-                ) as chunks:
+                async with aclosing(_iterate_with_idle_watchdog(stream_iter, _on_idle_warn, _on_idle_abort)) as chunks:
                     async for chunk in chunks:
                         if chunk.startswith("data: "):
                             payload = chunk[6:].strip()
@@ -675,10 +706,38 @@ async def _run_ws_stream(
                             else:
                                 try:
                                     parsed_payload = json.loads(payload)
-                                    if isinstance(parsed_payload, dict):
-                                        _record_payload(parsed_payload)
                                 except Exception:
-                                    pass
+                                    parsed_payload = None
+                                if isinstance(parsed_payload, dict):
+                                    # The old add-in always sent documentMeta at chat start but
+                                    # has no list_document handler. Don't wait for an impossible
+                                    # reply or substitute its stale metadata snapshot.
+                                    if (
+                                        legacy_document_client
+                                        and parsed_payload.get("type") == "list_document"
+                                        and parsed_payload.get("requestId")
+                                    ):
+                                        await submit_tool_response(
+                                            chat_id,
+                                            {
+                                                "type": "list_document_response",
+                                                "requestId": parsed_payload["requestId"],
+                                                "success": False,
+                                                "error": _LEGACY_DOCUMENT_CLIENT_ERROR,
+                                            },
+                                        )
+                                        if not legacy_client_notified:
+                                            legacy_client_notified = True
+                                            logger.warning("旧版加载项不支持 list_document，已立即返回更新提示")
+                                            status = {"type": "status", "content": f"⚠️ {_LEGACY_DOCUMENT_CLIENT_ERROR}"}
+                                            _record_payload(status)
+                                            await _send(json.dumps(status, ensure_ascii=False))
+                                        continue
+                                    if legacy_document_client and parsed_payload.get("type") == "list_document_complete":
+                                        # The legacy-client update notice already represents this failure.
+                                        continue
+                                    with suppress(Exception):
+                                        _record_payload(parsed_payload)
                                 await _send(payload)
                         elif chunk.startswith("__token_usage__:"):
                             raw = chunk.split(":", 1)[1].strip()
@@ -784,8 +843,7 @@ async def _run_ws_stream(
                 pass
             return
         except Exception as e:
-            logger.error(f"[WebSocket Stream] 错误: {e}")
-            traceback.print_exc()
+            logger.exception("聊天流发生错误：%s", e)
             try:
                 await websocket.send_text(json.dumps({"type": "error", "content": str(e)}, ensure_ascii=False))
                 await websocket.send_text(json.dumps({"type": "done"}, ensure_ascii=False))

@@ -59,7 +59,8 @@ def test_mcp_lists_tools_and_roundtrips_through_wps_bridge(monkeypatch):
         assert "insertParaID" in generate_schema["required"]
         assert "paraIndex" not in generate_schema["$defs"]["Paragraph"]["properties"]
         missing_anchor = _mcp_request(
-            client, "tools/call",
+            client,
+            "tools/call",
             {"name": "generate_document", "arguments": {"document": {"paragraphs": [], "styles": {}}}},
         ).json()["result"]
         assert missing_anchor["isError"] is True
@@ -74,6 +75,7 @@ def test_mcp_lists_tools_and_roundtrips_through_wps_bridge(monkeypatch):
             "insert_break",
             "generate_document",
             "read_document",
+            "list_document",
             "search_document",
         }
         disconnected = _mcp_request(client, "tools/call", {"name": "create_document", "arguments": {}})

@@ -1398,6 +1398,9 @@ export default {
 
         onError: (error) => {
           console.error('请求失败:', error);
+          for (const part of aiMsg.contentParts) {
+            if (part.documentListRequestId) part.loading = false;
+          }
           const errMsg = String(error?.message || '');
           let failureMessage;
           if (errMsg.includes('⛔ 网络超时连接，自动断开')) {
@@ -1429,6 +1432,9 @@ export default {
 
         onComplete: () => {
           this.isLoading = false;
+          for (const part of aiMsg.contentParts) {
+            if (part.documentListRequestId) part.loading = false;
+          }
           this._refreshAIRevisionPreview();
           if (userResponse && !this.pendingQuestions[streamSessionId]) {
             this.refreshPendingQuestion(streamSessionId);
@@ -1459,6 +1465,38 @@ export default {
      */
     _handleStreamMessage(data, aiMsg, streamSessionId) {
       const msg = aiMsg;
+
+      if (data.type === 'list_document' || data.type === 'list_document_complete') {
+        const loading = data.type === 'list_document';
+        const part = {
+          type: 'status',
+          content: data.content,
+          documentListRequestId: data.requestId,
+          loading
+        };
+        const index = msg.contentParts.findIndex(item => data.requestId && item.documentListRequestId === data.requestId);
+        if (index >= 0) msg.contentParts.splice(index, 1, part);
+        else msg.contentParts.push(part);
+        this.scrollToBottom();
+        if (!loading) return;
+
+        const isCurrent = () => api.wsManager._activeChat?.chatId === data.chatId
+          && !api.wsManager._stopping && !api.wsManager._completeCalled;
+        const execute = async () => {
+          if (!isCurrent()) return;
+          const result = await api.listDocuments();
+          if (!isCurrent()) return;
+          return api.wsManager.send({
+            ...result,
+            type: 'list_document_response',
+            chatId: data.chatId,
+            sessionId: data.sessionId,
+            requestId: data.requestId,
+            success: true
+          });
+        };
+        return execute();
+      }
 
       if (data.type === 'adjust_document') {
         const isCurrent = () => api.wsManager._activeChat?.chatId === data.chatId
@@ -1661,7 +1699,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || t('chat.searchComplete'),
@@ -1689,7 +1727,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
             console.log('[AIChatPane] 找到 loading 状态，索引:', i, '内容:', parts[i].content);
             parts.splice(i, 1, {
               type: 'status',
@@ -1736,7 +1774,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || t('chat.deleteComplete'),
@@ -1782,7 +1820,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || `✏️ 段落 ${data.paraID ?? ''} 已更新`,
@@ -1906,7 +1944,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
             console.log('[AIChatPane] 找到 loading 状态，索引:', i, '内容:', parts[i].content);
             parts.splice(i, 1, {
               type: 'status',

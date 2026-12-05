@@ -153,7 +153,7 @@ def prepare_template_archives() -> None:
                 read_snapshot(template_id)
                 prepared.rename(originals)
         except (KeyError, OSError, ValueError, BadZipFile) as exc:
-            get_logger(__name__).warning("Could not prepare template %s: %s", folder.name, exc)
+            get_logger(__name__).warning("准备模板 %s 失败：%s", folder.name, exc)
 
 
 def get_template_original(template_id: UUID) -> Path:
@@ -208,8 +208,11 @@ def _cover_lines(document: dict) -> list[dict]:
     paragraphs = document["paragraphs"]
     styles = document.get("styles", {})
     first_page = next(
-        (block["pageStart"] for block in paragraphs
-         if isinstance(block, dict) and isinstance(block.get("pageStart"), int) and block["pageStart"] > 0),
+        (
+            block["pageStart"]
+            for block in paragraphs
+            if isinstance(block, dict) and isinstance(block.get("pageStart"), int) and block["pageStart"] > 0
+        ),
         None,
     )
     lines = []
@@ -223,20 +226,21 @@ def _cover_lines(document: dict) -> list[dict]:
         if not isinstance(runs, list):
             continue
         text = "".join(
-            str(run.get("text") or "").replace("\r", " ").replace("\n", " ")
-            for run in runs
-            if isinstance(run, dict)
+            str(run.get("text") or "").replace("\r", " ").replace("\n", " ") for run in runs if isinstance(run, dict)
         ).strip()
         if not text:
             continue
         paragraph_style = styles.get(str(block.get("pStyle")), [])
         style_name = str(paragraph_style[7]) if isinstance(paragraph_style, list) and len(paragraph_style) > 7 else ""
-        lines.append({
-            "text": text[:120],
-            "heading": not lines or bool(re.search(r"title|heading|标题|题目", style_name, re.I)),
-            "centered": isinstance(paragraph_style, list)
-            and bool(paragraph_style) and paragraph_style[0] in (1, "center"),
-        })
+        lines.append(
+            {
+                "text": text[:120],
+                "heading": not lines or bool(re.search(r"title|heading|标题|题目", style_name, re.I)),
+                "centered": isinstance(paragraph_style, list)
+                and bool(paragraph_style)
+                and paragraph_style[0] in (1, "center"),
+            }
+        )
         if len(lines) >= 8:
             break
     return lines
@@ -274,7 +278,11 @@ def _archive_images(document: dict, folder: Path, destination: Path) -> None:
             for key, item in value.items():
                 if key == "url" and isinstance(item, str) and item.lower().startswith("data:image/"):
                     value[key] = archive_data(item)
-                elif key == "url" and isinstance(item, str) and not item.startswith(("data:", "http:", "https:", "file:")):
+                elif (
+                    key == "url"
+                    and isinstance(item, str)
+                    and not item.startswith(("data:", "http:", "https:", "file:"))
+                ):
                     source = (project / item).resolve()
                     if source.parent in cache_dirs and source.suffix.lower() in _IMAGE_SUFFIXES and source.is_file():
                         if source not in archived:
@@ -288,8 +296,15 @@ def _archive_images(document: dict, folder: Path, destination: Path) -> None:
     visit(document)
 
 
-def save_template(template_id: UUID, name: str, instructions: str, original_name: str, original: bytes, raw_json: bytes,
-                  preview: bytes | None = None) -> dict:
+def save_template(
+    template_id: UUID,
+    name: str,
+    instructions: str,
+    original_name: str,
+    original: bytes,
+    raw_json: bytes,
+    preview: bytes | None = None,
+) -> dict:
     name = name.strip()
     if not name or len(name) > 120 or not instructions.strip() or len(instructions) > MAX_INSTRUCTIONS_LENGTH:
         raise ValueError("A template requires a name and Markdown instructions")
@@ -344,7 +359,9 @@ def save_template(template_id: UUID, name: str, instructions: str, original_name
         }
         (folder / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
         (folder / "document.json").write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
-        (folder / "instructions.md").write_text(instructions if instructions.endswith("\n") else instructions + "\n", encoding="utf-8")
+        (folder / "instructions.md").write_text(
+            instructions if instructions.endswith("\n") else instructions + "\n", encoding="utf-8"
+        )
         try:
             folder.rename(destination)
         except OSError:

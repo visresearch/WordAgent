@@ -48,10 +48,15 @@ def test_copy_document_passes_explicit_source_range_and_target_anchor(monkeypatc
     monkeypatch.setattr(document_tools, "_wait_for_frontend_response", finish_copy)
     token = document_tools._current_chat_id.set("copy-range-test")
     try:
-        result = document_tools.copy_document.invoke({
-            "sourceDocID": "-9", "start_paraID": 31, "end_paraID": 14,
-            "targetDocID": 17, "insertID": 0,
-        })
+        result = document_tools.copy_document.invoke(
+            {
+                "sourceDocID": "-9",
+                "start_paraID": 31,
+                "end_paraID": 14,
+                "targetDocID": 17,
+                "insertID": 0,
+            }
+        )
     finally:
         document_tools._current_chat_id.reset(token)
 
@@ -59,20 +64,30 @@ def test_copy_document_passes_explicit_source_range_and_target_anchor(monkeypatc
     assert result["targetDocID"] == 17
     assert result["lastParagraph"] == {"paraID": 23, "paraIndex": 1}
     assert list(document_tools.copy_document.args) == [
-        "sourceDocID", "start_paraID", "end_paraID", "targetDocID", "insertID",
+        "sourceDocID",
+        "start_paraID",
+        "end_paraID",
+        "targetDocID",
+        "insertID",
     ]
 
 
 def test_copy_document_rejects_unconfirmed_target(monkeypatch):
     monkeypatch.setattr(document_tools, "get_stream_writer", lambda: lambda event: None)
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_response",
-                        lambda *args, **kwargs: {"success": True, "documentId": 10})
+    monkeypatch.setattr(
+        document_tools, "_wait_for_frontend_response", lambda *args, **kwargs: {"success": True, "documentId": 10}
+    )
     token = document_tools._current_chat_id.set("verify-copy-target")
     try:
-        result = document_tools.copy_document.invoke({
-            "sourceDocID": 10, "start_paraID": 1, "end_paraID": 1,
-            "targetDocID": 20, "insertID": 8,
-        })
+        result = document_tools.copy_document.invoke(
+            {
+                "sourceDocID": 10,
+                "start_paraID": 1,
+                "end_paraID": 1,
+                "targetDocID": 20,
+                "insertID": 8,
+            }
+        )
     finally:
         document_tools._current_chat_id.reset(token)
 

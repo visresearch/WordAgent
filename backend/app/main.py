@@ -71,7 +71,13 @@ async def lifespan(app: FastAPI):
     try:
         builtin_result = sync_builtin_skills()
         logger.info(
-            "内置 Skill 同步完成: copied=%s skipped=%s invalid=%s",
+            "内置技能同步完成：新增 %d 个，已有 %d 个，无效 %d 个",
+            len(builtin_result["copied"]),
+            len(builtin_result["skipped"]),
+            len(builtin_result["invalid"]),
+        )
+        logger.debug(
+            "内置技能明细：新增=%s，已有=%s，无效=%s",
             builtin_result["copied"],
             builtin_result["skipped"],
             builtin_result["invalid"],

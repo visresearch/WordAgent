@@ -3,8 +3,15 @@
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import (
-    BodyLabel, ComboBox, HorizontalSeparator, InfoBar, SegmentedWidget,
-    SimpleCardWidget, StrongBodyLabel, SwitchButton, TitleLabel,
+    BodyLabel,
+    ComboBox,
+    HorizontalSeparator,
+    InfoBar,
+    SegmentedWidget,
+    SimpleCardWidget,
+    StrongBodyLabel,
+    SwitchButton,
+    TitleLabel,
 )
 
 from gui import autostart
@@ -12,8 +19,12 @@ from gui.preferences import DesktopSvg
 from gui.i18n import SUPPORTED, get_locale, set_locale, subscribe_locale_changed, t
 
 LANGUAGE_NAMES = {
-    "en-US": "English", "zh-CN": "简体中文", "id-ID": "Bahasa Indonesia",
-    "ja-JP": "日本語", "ko-KR": "한국어", "vi-VN": "Tiếng Việt",
+    "en-US": "English",
+    "zh-CN": "简体中文",
+    "id-ID": "Bahasa Indonesia",
+    "ja-JP": "日本語",
+    "ko-KR": "한국어",
+    "vi-VN": "Tiếng Việt",
 }
 MODE_ICONS = {"system": "follow_system.svg", "light": "light.svg", "dark": "dark.svg"}
 
@@ -39,9 +50,13 @@ class SettingsInterface(QWidget):
         for mode, filename in MODE_ICONS.items():
             self._theme_picker.addItem(mode, t(f"settings.{mode}"), icon=DesktopSvg(f"guiIcons:{filename}"))
         self._theme_picker.setCurrentItem(preferences.mode)
-        self._add_group("settings.appearance", (
-            ("language.label", self._lang_picker), ("settings.theme", self._theme_picker),
-        ))
+        self._add_group(
+            "settings.appearance",
+            (
+                ("language.label", self._lang_picker),
+                ("settings.theme", self._theme_picker),
+            ),
+        )
         self._layout.addSpacing(8)
 
         self._startup = SwitchButton(self)
@@ -50,9 +65,13 @@ class SettingsInterface(QWidget):
             switch.setOnText("")
             switch.setOffText("")
             switch.setSpacing(0)
-        self._add_group("settings.window", (
-            ("settings.startup", self._startup), ("settings.closeToTray", self._tray),
-        ))
+        self._add_group(
+            "settings.window",
+            (
+                ("settings.startup", self._startup),
+                ("settings.closeToTray", self._tray),
+            ),
+        )
         self._tray.setChecked(preferences.close_to_tray)
         try:
             self._startup.setChecked(autostart.is_enabled())

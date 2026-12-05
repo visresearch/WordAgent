@@ -77,7 +77,12 @@ STRINGS = {
             "cachedTokens": "キャッシュ済みの入力",
             "cacheHitRate": "キャッシュヒット率",
         },
-        "chart": {"dailyTotal": "日別合計", "daily": "トークン · 日別", "hourly": "トークン · 時間別", "empty": "トークン使用量データがありません"},
+        "chart": {
+            "dailyTotal": "日別合計",
+            "daily": "トークン · 日別",
+            "hourly": "トークン · 時間別",
+            "empty": "トークン使用量データがありません",
+        },
         "status": {
             "loading": "読み込み中...",
             "hover": "詳細はチャートにホバーしてください",
@@ -100,7 +105,13 @@ STRINGS = {
         "refresh": "更新",
         "columns": {"name": "アドイン名", "manage": "管理", "status": "状態"},
         "actions": {"enable": "インストール", "disable": "削除", "choose": "更新 / 削除", "update": "更新"},
-        "status": {"checking": "確認中", "valid": "正常", "invalid": "無効", "timeout": "時間切れ", "disconnected": "未接続"},
+        "status": {
+            "checking": "確認中",
+            "valid": "正常",
+            "invalid": "無効",
+            "timeout": "時間切れ",
+            "disconnected": "未接続",
+        },
         "messages": {
             "checking": "WPSアドインを確認中…",
             "waiting": "WPSに接続中です。WPSの確認画面で操作を確定してください。",

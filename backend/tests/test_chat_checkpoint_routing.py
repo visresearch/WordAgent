@@ -115,6 +115,51 @@ def test_single_agent_summary_tokens_not_forwarded(monkeypatch) -> None:
     ]
 
 
+@pytest.mark.parametrize("emitted_before_error", [False, True])
+def test_premature_responses_stream_disconnect_retries_only_before_graph_output(monkeypatch, emitted_before_error):
+    calls = 0
+
+    class FakeGraph:
+        async def astream(self, **_kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                if emitted_before_error:
+                    yield "custom", {"type": "status", "content": "工具执行中"}
+                raise RuntimeError("stream disconnected before completion: stream closed before response.completed")
+            yield "messages", (AIMessage(content="重试成功"), {"langgraph_node": "model"})
+
+    async def fake_load_mcp_tools():
+        return [], [], []
+
+    monkeypatch.setattr(single_agent, "resolve_model", lambda *_args, **_kwargs: "fake-model")
+    monkeypatch.setattr(single_agent, "init_chat_model_with_reasoning", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(single_agent, "load_mcp_tools", fake_load_mcp_tools)
+    monkeypatch.setattr(single_agent, "get_base_tools_for_mode", lambda _mode: [])
+    monkeypatch.setattr(single_agent, "build_skills_prompt", lambda: "")
+    monkeypatch.setattr(single_agent, "build_agent_middleware", lambda **_kwargs: [])
+    monkeypatch.setattr(single_agent, "create_agent", lambda **_kwargs: FakeGraph())
+
+    from app.services import llm_client, memory
+
+    monkeypatch.setattr(memory, "is_long_term_memory_enabled", lambda: False)
+    monkeypatch.setattr(llm_client, "get_custom_prompt", lambda: "")
+
+    async def collect():
+        return [
+            chunk async for chunk in single_agent.process_writing_request_stream(message="测试断流", model="fake-model")
+        ]
+
+    events = [json.loads(chunk[6:]) for chunk in asyncio.run(collect()) if chunk.startswith("data: {")]
+    if emitted_before_error:
+        assert calls == 1
+        assert any(event.get("type") == "error" and "流式连接中途断开" in event.get("content", "") for event in events)
+    else:
+        assert calls == 2
+        assert any(event.get("type") == "text" and event.get("content") == "重试成功" for event in events)
+        assert not any(event.get("type") == "error" for event in events)
+
+
 @pytest.mark.parametrize("memory_fails", [False, True])
 def test_compaction_notifications_are_sent_and_saved(monkeypatch, memory_fails, caplog):
     websocket = _WebSocket(checkpointer=object())
@@ -199,7 +244,7 @@ def test_lifespan_finishes_memory_tasks_before_closing_storage(monkeypatch, pend
         assert timeout == 10.0
         return await original_wait(tasks, timeout=0 if pending else timeout)
 
-    monkeypatch.setattr(main, "sync_builtin_skills", lambda: {"copied": 0, "skipped": 0, "invalid": 0})
+    monkeypatch.setattr(main, "sync_builtin_skills", lambda: {"copied": [], "skipped": [], "invalid": []})
     monkeypatch.setattr(main, "init_db", AsyncMock())
     monkeypatch.setattr(main, "close_db", close_db)
     monkeypatch.setattr(main, "open_checkpointer", checkpointer)

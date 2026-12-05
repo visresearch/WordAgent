@@ -362,7 +362,7 @@ def _wrap_mcp_tool_for_sync(tool, loop: asyncio.AbstractEventLoop, call_timeout_
                 "type": "mcp_tool_call",
                 "toolName": tool.name,
                 "args": _to_jsonable(kwargs),
-                "content": f"调用 MCP 工具: {tool.name}",
+                "content": f"🔧 调用 MCP 工具: {tool.name}",
             }
         )
         t0 = _time.time()
@@ -379,7 +379,7 @@ def _wrap_mcp_tool_for_sync(tool, loop: asyncio.AbstractEventLoop, call_timeout_
                     "outputLength": output_len,
                     "truncated": truncated,
                     "isError": False,
-                    "content": f"MCP 工具 {tool.name} 已返回结果",
+                    "content": f"✅ MCP 工具 {tool.name} 已返回结果",
                 }
             )
             logger.debug(f"[MCP] ✅ {tool.name} 完成，耗时 {_time.time() - t0:.1f}s")
@@ -395,7 +395,7 @@ def _wrap_mcp_tool_for_sync(tool, loop: asyncio.AbstractEventLoop, call_timeout_
                     "outputLength": 0,
                     "truncated": False,
                     "isError": True,
-                    "content": f"MCP 工具 {tool.name} 执行超时",
+                    "content": f"⏰ MCP 工具 {tool.name} 执行超时",
                 }
             )
             logger.error(f"[MCP] ❌ {tool.name} 超时，耗时 {_time.time() - t0:.1f}s，交由工具重试中间件处理")
@@ -410,7 +410,7 @@ def _wrap_mcp_tool_for_sync(tool, loop: asyncio.AbstractEventLoop, call_timeout_
                     "outputLength": 0,
                     "truncated": False,
                     "isError": True,
-                    "content": f"MCP 工具 {tool.name} 执行失败",
+                    "content": f"⚠️ MCP 工具 {tool.name} 执行失败",
                 }
             )
             logger.error(
@@ -478,10 +478,7 @@ async def load_mcp_tools() -> tuple[list, list, list[dict[str, str]]]:
                     logger.error(f"[MCP] ❌ {name}: 加载失败 (含 streamable_http 回退): {e2}")
                     failed_servers.append({"name": name, "error": str(e2)})
             else:
-                import traceback
-
-                logger.error(f"[MCP] ❌ {name}: 加载失败")
-                traceback.print_exc()
+                logger.exception("MCP 服务器 %s 加载失败：%s", name, e1)
                 failed_servers.append({"name": name, "error": str(e1)})
 
     if all_tools:

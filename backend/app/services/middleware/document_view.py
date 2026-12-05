@@ -21,7 +21,9 @@ def _with_document_views(request: ModelRequest) -> ModelRequest:
 
     profile = request.model.profile or {}
     if profile.get("image_inputs") is False:
-        notice = HumanMessage(content="This model does not accept images. The rendered page PNG paths are in the tool result.")
+        notice = HumanMessage(
+            content="This model does not accept images. The rendered page PNG paths are in the tool result."
+        )
         return request.override(messages=[*request.messages, notice])
 
     # Some providers only allow text in tool messages. Images use the user

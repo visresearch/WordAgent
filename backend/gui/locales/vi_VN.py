@@ -73,7 +73,12 @@ STRINGS = {
             "cachedTokens": "Đầu vào từ bộ nhớ đệm",
             "cacheHitRate": "Tỷ lệ bộ nhớ đệm",
         },
-        "chart": {"dailyTotal": "Tổng theo ngày", "daily": "Token · Theo ngày", "hourly": "Token · Theo giờ", "empty": "Không có dữ liệu sử dụng token"},
+        "chart": {
+            "dailyTotal": "Tổng theo ngày",
+            "daily": "Token · Theo ngày",
+            "hourly": "Token · Theo giờ",
+            "empty": "Không có dữ liệu sử dụng token",
+        },
         "status": {
             "loading": "Đang tải...",
             "hover": "Di chuột vào biểu đồ để xem chi tiết",
@@ -96,7 +101,13 @@ STRINGS = {
         "refresh": "Làm mới",
         "columns": {"name": "Tên tiện ích", "manage": "Quản lý", "status": "Trạng thái"},
         "actions": {"enable": "Cài đặt", "disable": "Gỡ cài đặt", "choose": "Cập nhật / Gỡ", "update": "Cập nhật"},
-        "status": {"checking": "Đang kiểm tra", "valid": "Hợp lệ", "invalid": "Không hợp lệ", "timeout": "Hết giờ", "disconnected": "Mất kết nối"},
+        "status": {
+            "checking": "Đang kiểm tra",
+            "valid": "Hợp lệ",
+            "invalid": "Không hợp lệ",
+            "timeout": "Hết giờ",
+            "disconnected": "Mất kết nối",
+        },
         "messages": {
             "checking": "Đang kiểm tra tiện ích WPS…",
             "waiting": "Đang kết nối WPS. Vui lòng xác nhận trong cửa sổ WPS.",

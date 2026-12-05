@@ -73,7 +73,12 @@ STRINGS = {
             "cachedTokens": "Input dari cache",
             "cacheHitRate": "Rasio Hit Cache",
         },
-        "chart": {"dailyTotal": "Total harian", "daily": "Token · Per hari", "hourly": "Token · Per jam", "empty": "Tidak Ada Data Penggunaan Token"},
+        "chart": {
+            "dailyTotal": "Total harian",
+            "daily": "Token · Per hari",
+            "hourly": "Token · Per jam",
+            "empty": "Tidak Ada Data Penggunaan Token",
+        },
         "status": {
             "loading": "Memuat...",
             "hover": "Arahkan kursor ke grafik untuk detail",
@@ -96,7 +101,13 @@ STRINGS = {
         "refresh": "Muat ulang",
         "columns": {"name": "Nama add-in", "manage": "Kelola", "status": "Status"},
         "actions": {"enable": "Instal", "disable": "Hapus", "choose": "Perbarui / Hapus", "update": "Perbarui"},
-        "status": {"checking": "Memeriksa", "valid": "Valid", "invalid": "Tidak valid", "timeout": "Timeout", "disconnected": "Terputus"},
+        "status": {
+            "checking": "Memeriksa",
+            "valid": "Valid",
+            "invalid": "Tidak valid",
+            "timeout": "Timeout",
+            "disconnected": "Terputus",
+        },
         "messages": {
             "checking": "Membaca add-in WPS…",
             "waiting": "Menghubungi WPS. Konfirmasikan operasi di jendela WPS.",

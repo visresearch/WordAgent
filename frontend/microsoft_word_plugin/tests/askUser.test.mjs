@@ -101,6 +101,30 @@ function chatPane(t, apiOverrides = {}) {
   vm.scrollToBottom = () => { vm.scrollCalls++; };
   return { vm, streams, container };
 }
+test('list_document reports loading, then replaces only the correlated status', async t => {
+  const sent = [];
+  const { vm } = chatPane(t, {
+    listDocuments: async () => ({ count: 1, activeDocumentId: 0, documents: [] }),
+    wsManager: { send: async data => sent.push(data) }
+  });
+  const msg = { contentParts: [{ type: 'status', content: 'Reading', loading: true }] };
+  const request = { type: 'list_document', requestId: 'list-1', chatId: 'chat-a', sessionId: 'session-a', content: 'Listing' };
+  const work = vm._handleStreamMessage(request, msg, 'session-a');
+  assert.equal(msg.contentParts[1].loading, true);
+  assert.equal(msg.contentParts[1].content, 'Listing');
+  vm._handleStreamMessage({ type: 'read_complete', content: 'Read complete' }, msg, 'session-a');
+  assert.equal(msg.contentParts[0].content, 'Read complete');
+  assert.equal(msg.contentParts[1].loading, true);
+  await work;
+  assert.equal(sent[0].type, 'list_document_response');
+  assert.equal(sent[0].requestId, 'list-1');
+  assert.equal(sent[0].count, 1);
+  vm._handleStreamMessage({ type: 'list_document_complete', requestId: 'list-1', content: 'List complete' }, msg, 'session-a');
+  assert.equal(msg.contentParts.length, 2);
+  assert.equal(msg.contentParts[1].content, 'List complete');
+  assert.equal(msg.contentParts[1].loading, false);
+});
+
 const pendingQuestion = () => ({ type: 'ask_user', questions: [{ id: 'i:0', question: '采用哪种风格？', options: ['正式', '轻松'] }] });
 
 function stoppedStreamTransport(t, sync = async () => {}) {
@@ -145,17 +169,18 @@ test('Word stop finishes thinking immediately and ignores late text, thinking an
   assert.deepEqual(sent.map(body => body.type), ['chat', 'stop']);
 });
 
-test('stopping while Office.js reads document metadata prevents a delayed chat request', async t => {
+test('chat starts without reading or sending a document metadata snapshot', async t => {
   const { vm } = chatPane(t, { chatStream });
   let finishRead;
   const sent = stoppedStreamTransport(t, () => new Promise(resolve => { finishRead = resolve; }));
   vm._sendStreamRequest('整理文档', null);
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(typeof finishRead, 'function');
+  assert.equal(finishRead, undefined);
+  assert.equal(sent[0].type, 'chat');
+  assert.equal(Object.hasOwn(sent[0], 'documentMeta'), false);
   vm.stopGeneration();
-  finishRead();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(sent.map(body => body.type), []);
+  assert.deepEqual(sent.map(body => body.type), ['chat', 'stop']);
   assert.equal(vm.isLoading, false);
 });
 

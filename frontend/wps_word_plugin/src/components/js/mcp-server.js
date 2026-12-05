@@ -1,5 +1,5 @@
 /** WPS 页面侧的 MCP 文档工具执行与后端连接。 */
-import { adjustDocument, createDocument, getDocumentById, parseDocumentRange, wsManager } from './api.js';
+import { adjustDocument, createDocument, listDocuments, getDocumentById, parseDocumentRange, wsManager } from './api.js';
 import { handleSectionLayout } from './sectionLayout.js';
 import { executeStyleQuery } from './docxQuery.js';
 import {
@@ -37,13 +37,15 @@ function checked(result, fallback) {
 async function executeTool(tool, args) {
   const docId = args.docId ?? 0;
   switch (tool) {
+    case 'list_document':
+      return await listDocuments();
     case 'read_document': {
-      targetDocument(docId);
+      const resolvedDocId = targetDocument(docId).DocID ?? docId;
       const documentJson = checked(await parseDocumentRange(
-        args.startParaIndex, args.endParaIndex, docId,
+        args.startParaIndex, args.endParaIndex, resolvedDocId,
         args.startParaID, args.endParaID, args.mode
       ), '读取文档失败');
-      return { documentJson, docId };
+      return { documentJson, docId: resolvedDocId };
     }
     case 'read_section_layout':
       return (await handleSectionLayout({ ...args, type: tool })).layoutResult;

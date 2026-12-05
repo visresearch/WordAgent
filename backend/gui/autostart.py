@@ -84,17 +84,20 @@ def set_enabled(enabled):
     args = _command()
     work_dir = str(Path(args[-1]).parent)
     if sys.platform == "darwin":
-        data = plistlib.dumps({
-            "Label": "ai.wence.WordAgent",
-            "ProgramArguments": args,
-            "WorkingDirectory": work_dir,
-            "RunAtLoad": True,
-        })
+        data = plistlib.dumps(
+            {
+                "Label": "ai.wence.WordAgent",
+                "ProgramArguments": args,
+                "WorkingDirectory": work_dir,
+                "RunAtLoad": True,
+            }
+        )
     else:
         command = " ".join(_desktop_arg(arg) for arg in args)
         directory = work_dir.replace("\\", "\\\\")
-        data = (f"[Desktop Entry]\nType=Application\nName={_APP_NAME}\n"
-                f"Exec={command}\nPath={directory}\nTerminal=false\n").encode()
+        data = (
+            f"[Desktop Entry]\nType=Application\nName={_APP_NAME}\nExec={command}\nPath={directory}\nTerminal=false\n"
+        ).encode()
 
     path.parent.mkdir(parents=True, exist_ok=True)
     file = QSaveFile(str(path))

@@ -77,9 +77,7 @@ def pdf_preview(path: Path, page: int | None = None) -> bytes | int:
         pdf.close()
 
 
-def render_document_view(
-    pdf: bytes, request_id: UUID, page_start: int, page_end: int, mode: ViewMode
-) -> None:
+def render_document_view(pdf: bytes, request_id: UUID, page_start: int, page_end: int, mode: ViewMode) -> None:
     """Use the editor's exported PDF layout and retain the source paper proportions."""
     if page_start < 1 or page_end < page_start:
         raise ValueError("Require 1 <= page_start <= page_end.")
@@ -97,20 +95,26 @@ def render_document_view(
         if document.status() != QPdfDocument.Status.Ready:
             raise ValueError("The editor supplied a PDF that could not be opened.")
         if page_end > document.pageCount():
-            raise ValueError(f"The document has {document.pageCount()} pages. Requested page {page_end} is out of range.")
+            raise ValueError(
+                f"The document has {document.pageCount()} pages. Requested page {page_end} is out of range."
+            )
 
         sizes = []
         for page in range(page_start - 1, page_end):
             size = document.pagePointSize(page)
-            sizes.append(QSize(
-                max(1, round(size.width() * RENDER_DPI / 72)),
-                max(1, round(size.height() * RENDER_DPI / 72)),
-            ))
+            sizes.append(
+                QSize(
+                    max(1, round(size.width() * RENDER_DPI / 72)),
+                    max(1, round(size.height() * RENDER_DPI / 72)),
+                )
+            )
         width = max(size.width() for size in sizes)
         height = sum(size.height() for size in sizes)
         pixels = width * height if mode == "combine" else sum(size.width() * size.height() for size in sizes)
         if pixels > MAX_RENDER_PIXELS:
-            raise ValueError(f"The range exceeds the render size limit at {RENDER_DPI} DPI. Request fewer pages per call.")
+            raise ValueError(
+                f"The range exceeds the render size limit at {RENDER_DPI} DPI. Request fewer pages per call."
+            )
 
         images = view_images(request_id, page_start, page_end, mode)
         directory = images[0][1].parent
@@ -147,14 +151,20 @@ def document_view_image_block(path: Path) -> dict:
     if image.isNull():
         raise ValueError("Unable to open the rendered document image.")
 
-    if resolved.suffix.lower() == ".png" and max(image.width(), image.height()) <= _VISION_MAX_EDGE and resolved.stat().st_size <= _VISION_PNG_BYTES:
+    if (
+        resolved.suffix.lower() == ".png"
+        and max(image.width(), image.height()) <= _VISION_MAX_EDGE
+        and resolved.stat().st_size <= _VISION_PNG_BYTES
+    ):
         payload = resolved.read_bytes()
         mime = "image/png"
     else:
         if max(image.width(), image.height()) > _VISION_MAX_EDGE:
             image = image.scaled(
-                _VISION_MAX_EDGE, _VISION_MAX_EDGE,
-                Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation,
+                _VISION_MAX_EDGE,
+                _VISION_MAX_EDGE,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
             )
         encoded = QBuffer()
         encoded.open(QIODevice.OpenModeFlag.WriteOnly)

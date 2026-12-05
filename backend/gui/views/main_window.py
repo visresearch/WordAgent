@@ -99,7 +99,8 @@ class MainWindow(QMainWindow):
         # --- 左侧导航（qfluentwidgets NavigationInterface） ---
         self._nav = NavigationInterface(self, showMenuButton=False, showReturnButton=False)
         setCustomStyleSheet(
-            self._nav.panel, "",
+            self._nav.panel,
+            "",
             "NavigationPanel[menu=false], NavigationPanel[menu=true] { background-color: #161618; "
             "border: none; border-right: 1px solid #343438; border-radius: 0; }",
         )

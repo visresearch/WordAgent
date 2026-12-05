@@ -49,17 +49,26 @@ def test_hourly_buckets_and_legacy_daily_totals(usage_db):
     today = token_usage.query_token_usage_sync("today", full_day=True)
     assert len(today["points"]) == 24
     assert today["points"][0] == {
-        "timestamp": "2026-01-17T00:00:00", "inputTokens": 30, "cachedTokens": 30, "outputTokens": 15,
+        "timestamp": "2026-01-17T00:00:00",
+        "inputTokens": 30,
+        "cachedTokens": 30,
+        "outputTokens": 15,
     }
     assert today["points"][1] == {
-        "timestamp": "2026-01-17T01:00:00", "inputTokens": 30, "cachedTokens": 10, "outputTokens": 5,
+        "timestamp": "2026-01-17T01:00:00",
+        "inputTokens": 30,
+        "cachedTokens": 10,
+        "outputTokens": 5,
     }
     assert today["points"][2]["inputTokens"] == 2
 
     week = token_usage.query_token_usage_sync("7d", full_day=True)
     assert len(week["points"]) == 7
     assert week["points"][0] == {
-        "timestamp": "2026-01-11", "inputTokens": 30, "cachedTokens": 50, "outputTokens": 6,
+        "timestamp": "2026-01-11",
+        "inputTokens": 30,
+        "cachedTokens": 50,
+        "outputTokens": 6,
     }
     assert week["points"][-2]["inputTokens"] == 60
     assert week["points"][-1] == {"timestamp": "2026-01-17", **today["totals"]}
@@ -76,7 +85,7 @@ def test_hourly_buckets_and_legacy_daily_totals(usage_db):
 def assert_rounded_top(view, index):
     chart = view.chart()
     plot = chart.plotArea()
-    series, = chart.series()
+    (series,) = chart.series()
     sets = series.barSets()
     slot = plot.width() / sets[0].count()
     center = plot.left() + (index + 0.5) * slot
@@ -105,13 +114,18 @@ def test_stack_width_sizes_with_plot_and_hover_shows_the_correct_interval(monkey
     widget.show()
     day = datetime(2024, 6, 1)
     points = [
-        {"timestamp": (day + timedelta(hours=n)).isoformat(), "inputTokens": 360, "cachedTokens": 240, "outputTokens": 600}
+        {
+            "timestamp": (day + timedelta(hours=n)).isoformat(),
+            "inputTokens": 360,
+            "cachedTokens": 240,
+            "outputTokens": 600,
+        }
         for n in range(24)
     ]
     try:
         widget._render({"points": points})
         chart = widget._chart
-        series, = chart.series()
+        (series,) = chart.series()
         assert isinstance(series, QStackedBarSeries)
         assert [bar.at(0) for bar in series.barSets()] == [600, 360, 240]
         assert chart.axes(Qt.Vertical)[0].max() >= 1200
@@ -121,7 +135,7 @@ def test_stack_width_sizes_with_plot_and_hover_shows_the_correct_interval(monkey
             app.processEvents()
             view = widget._chart_view
             plot = chart.plotArea()
-            axis, = chart.axes(Qt.Horizontal)
+            (axis,) = chart.axes(Qt.Horizontal)
             assert axis.categoriesLabels() == [f"{hour:02}:00" for hour in range(stride - 1, 24, stride)]
             assert not axis.isLineVisible() and not axis.isGridLineVisible()
             assert series.barSets()[0].count() == 24

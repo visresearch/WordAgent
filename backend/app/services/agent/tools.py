@@ -40,6 +40,7 @@ from app.services.tools import (
     cleanup_tool_request,
     clear_stop,
     copy_document,
+    list_document,
     create_tool_request,
     is_stop_requested,
     # MCP
@@ -85,6 +86,7 @@ AGENT_BASE_TOOLS = [
     ask_user,
     load_skill_context,
     summary_document,
+    list_document,
     read_document,
     view_document,
     read_section_layout,
@@ -107,6 +109,7 @@ ASK_BASE_TOOLS = [
     ask_user,
     load_skill_context,
     summary_document,
+    list_document,
     read_document,
     view_document,
     read_section_layout,
@@ -151,6 +154,7 @@ __all__ = [
     "python_repl",
     "read_file",
     "read_document",
+    "list_document",
     "view_document",
     # "run_sub_agent",  # 单智能体模式暂时停用。
     "search_document",

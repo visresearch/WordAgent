@@ -78,14 +78,23 @@ def three_sections():
     doc.add_paragraph("摘要")
     doc.add_section()
     doc.add_paragraph("正文")
-    apply_section_edits(doc, [
-        SectionEdit(section=1, differentFirstPage=True, evenAndOddHeaders=True),
-        SectionEdit(section=2, pageFormat="upperRoman", pageStart=3, stories=[
-            {"kind": "header", "text": "题名：旧项目报告", "alignment": "left"},
-            {"kind": "header", "variant": "even", "text": "学校"},
-            {"kind": "footer", "text": "{PAGE}"}]),
-        SectionEdit(section=3, pageStart=1, stories=[{"kind": "footer", "text": "{PAGE} / {SECTIONPAGES}"}]),
-    ])
+    apply_section_edits(
+        doc,
+        [
+            SectionEdit(section=1, differentFirstPage=True, evenAndOddHeaders=True),
+            SectionEdit(
+                section=2,
+                pageFormat="upperRoman",
+                pageStart=3,
+                stories=[
+                    {"kind": "header", "text": "题名：旧项目报告", "alignment": "left"},
+                    {"kind": "header", "variant": "even", "text": "学校"},
+                    {"kind": "footer", "text": "{PAGE}"},
+                ],
+            ),
+            SectionEdit(section=3, pageStart=1, stories=[{"kind": "footer", "text": "{PAGE} / {SECTIONPAGES}"}]),
+        ],
+    )
     return doc
 
 
@@ -104,9 +113,16 @@ def test_archive_upgrades_legacy_snapshot_with_inherited_sections(tmp_path, monk
 def test_live_export_applies_overrides_without_editing_previous_section(tmp_path, monkeypatch):
     doc = three_sections()
     uid = archive(tmp_path, monkeypatch, doc)
-    edits = [SectionEdit(section=2, pageStart=1),
-             SectionEdit(section=3, stories=[{"kind": "header", "text": "{TITLE}", "alignment": "right"},
-                                             {"kind": "footer", "text": "第 {PAGE} 页 共 {NUMPAGES} 页"}])]
+    edits = [
+        SectionEdit(section=2, pageStart=1),
+        SectionEdit(
+            section=3,
+            stories=[
+                {"kind": "header", "text": "{TITLE}", "alignment": "right"},
+                {"kind": "footer", "text": "第 {PAGE} 页 共 {NUMPAGES} 页"},
+            ],
+        ),
+    ]
     original = templates.get_template_original(uid).read_bytes()
     app = FastAPI()
     app.include_router(router)
@@ -114,17 +130,26 @@ def test_live_export_applies_overrides_without_editing_previous_section(tmp_path
         url = "/templates/live/section-layout"
         files = {"original": ("file.docx", original)}
         assert client.post(url, files=files).json()["sections"][2]["header"]["default"]["linkedToPrevious"]
-        response = client.post(url, files=files, data={"edit": json.dumps([e.model_dump(exclude_none=True) for e in edits])})
+        response = client.post(
+            url, files=files, data={"edit": json.dumps([e.model_dump(exclude_none=True) for e in edits])}
+        )
         assert response.status_code == 200
         changed = describe_sections(Document(io.BytesIO(response.content)))
         assert changed["sections"][1]["pageStart"] == 1
         assert changed["sections"][1]["header"]["default"]["paragraphs"][0]["alignment"] == "left"
         assert changed["sections"][2]["header"]["default"]["paragraphs"] == [
-            {"text": "旧项目报告", "fields": ["TITLE"], "alignment": "right"}]
+            {"text": "旧项目报告", "fields": ["TITLE"], "alignment": "right"}
+        ]
         assert changed["sections"][2]["footer"]["default"]["paragraphs"][0]["fields"] == ["PAGE", "NUMPAGES"]
         assert client.post(url, files=files, data={"edit": '[{"section":4}]'}).status_code == 400
-        assert client.post(url, files=files, data={"edit": '[{"section":1,"stories":[{"kind":"footer","linkedToPrevious":true}]}]'}).status_code == 400
+        assert (
+            client.post(
+                url, files=files, data={"edit": '[{"section":1,"stories":[{"kind":"footer","linkedToPrevious":true}]}]'}
+            ).status_code
+            == 400
+        )
         assert templates.get_template_original(uid).read_bytes() == original
+
 
 def test_default_section_in_minimal_docx_and_first_section_explicit_start(tmp_path, monkeypatch):
     doc = Document()
@@ -134,6 +159,6 @@ def test_default_section_in_minimal_docx_and_first_section_explicit_start(tmp_pa
     uid = archive(tmp_path, monkeypatch, doc)
     result = templates.open_native_document(templates.get_template_original(uid))
     apply_section_edits(result, [SectionEdit(section=1, pageStart=1, stories=[{"kind": "footer", "text": "{PAGE}"}])])
-    section, = describe_sections(result)["sections"]
+    (section,) = describe_sections(result)["sections"]
     assert section["pageStart"] == 1
     assert section["footer"]["default"]["paragraphs"][0]["fields"] == ["PAGE"]

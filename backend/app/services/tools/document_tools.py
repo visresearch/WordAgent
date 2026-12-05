@@ -21,6 +21,7 @@ from pydantic import Field
 
 from app.core.config import get_temp_dir, get_wence_data_dir, get_wence_project_dir
 from app.core.logging import get_logger
+from app.services.document import normalize_document_meta
 from app.services.document_view import RENDER_DPI, ViewMode, view_images
 from app.services.templates import MAX_INSTRUCTIONS_LENGTH
 from app.services.word_sections import SectionEdit
@@ -425,6 +426,7 @@ def _order_document_blocks(doc_json: dict) -> dict:
 def _compact_doc_json(doc_json: dict) -> str:
     """Compact document JSON while preserving the ordered paragraph/table block stream."""
     ordered_doc = _order_document_blocks(doc_json)
+    ordered_doc.pop("meta", None)
     full = json.dumps(ordered_doc, ensure_ascii=False)
     if len(full) <= _MAX_DOC_JSON_CHARS:
         return full
@@ -482,7 +484,9 @@ def _compact_doc_json(doc_json: dict) -> str:
                     formula_cells.append(structured_cells)
                 if any(
                     "formula" in run or "formulaError" in run
-                    for row in formula_cells for cell in row for para in cell.get("paragraphs", [])
+                    for row in formula_cells
+                    for cell in row
+                    for para in cell.get("paragraphs", [])
                     for run in para["runs"]
                 ):
                     table_compact["cells"] = formula_cells
@@ -525,7 +529,7 @@ def _compact_doc_json(doc_json: dict) -> str:
                         para_compact["runs"].append(img_info)
         compact["paragraphs"].append(para_compact)
 
-    for key in ("hasTOC", "tocFieldCode", "meta"):
+    for key in ("hasTOC", "tocFieldCode"):
         if key in ordered_doc:
             compact[key] = ordered_doc[key]
 
@@ -540,6 +544,39 @@ def _compact_doc_json(doc_json: dict) -> str:
 # region 工具实现（裸函数 + 工厂）
 
 
+@tool(description=get_tool_description("list_document"))
+def list_document() -> dict:
+    request_id = str(uuid.uuid4())
+    writer = get_stream_writer()
+    writer({"type": "list_document", "requestId": request_id, "content": "📋 正在获取打开的文档列表"})
+
+    def fail(error: str) -> dict:
+        writer({
+            "type": "list_document_complete",
+            "requestId": request_id,
+            "success": False,
+            "content": f"⚠️ 文档列表获取失败：{error}",
+        })
+        return {"success": False, "error": error}
+
+    result = _wait_for_frontend_response(request_id)
+    if not result or result.get("error") or result.get("success") is False:
+        return fail((result or {}).get("error") or "编辑器未确认文档列表")
+    documents = result.get("documents")
+    if not isinstance(documents, list):
+        return fail("编辑器返回了无效的文档列表")
+    documents = normalize_document_meta(documents)
+    active_id = _parse_int_like(result.get("activeDocumentId"))
+    writer({
+        "type": "list_document_complete",
+        "requestId": request_id,
+        "success": True,
+        "count": len(documents),
+        "content": f"✅ 文档列表获取完成（共 {len(documents)} 篇文档）",
+    })
+    return {"success": True, "count": len(documents), "activeDocumentId": active_id, "documents": documents}
+
+
 def _read_document_impl(
     startParaIndex: int | None,
     endParaIndex: int | None,
@@ -547,7 +584,7 @@ def _read_document_impl(
     endParaID: ParaIdInput,
     docId: RequiredDocIdInput,
     mode: str = "full",
-) -> str:
+) -> tuple[str, dict | None]:
     """read_document 的核心逻辑，被工厂函数包裹后变成 LangChain @tool。"""
     resolved_doc_id = _normalize_required_doc_id(docId)
     read_mode = "lightweight" if mode == "lightweight" else "full"
@@ -569,28 +606,40 @@ def _read_document_impl(
 
     request_id = str(uuid.uuid4())
     writer = get_stream_writer()
-    writer({
-        "type": "read_document",
-        "requestId": request_id,
-        "content": f"📑 正在读取文档（{range_desc}）",
-        "startParaIndex": startParaIndex,
-        "endParaIndex": endParaIndex,
-        "startParaID": startParaID,
-        "endParaID": endParaID,
-        "docId": resolved_doc_id,
-        "mode": read_mode,
-    })
+    writer(
+        {
+            "type": "read_document",
+            "requestId": request_id,
+            "content": f"📑 正在读取文档（{range_desc}）",
+            "startParaIndex": startParaIndex,
+            "endParaIndex": endParaIndex,
+            "startParaID": startParaID,
+            "endParaID": endParaID,
+            "docId": resolved_doc_id,
+            "mode": read_mode,
+        }
+    )
     result = _wait_for_frontend_response(request_id)
-    if not result or result.get("error"):
+    if not result or result.get("error") or result.get("success") is False:
         error = (result or {}).get("error") or "编辑器未确认读取结果"
         writer({"type": "status", "content": f"⚠️ 读取文档失败: {error}"})
-        return ""
+        return "", None
     document = result.get("documentJson")
-    if not isinstance(document, dict) or not (document.get("paragraphs") or document.get("tables") or document.get("meta")):
+    if not isinstance(document, dict) or not (
+        isinstance(document.get("paragraphs"), list) or isinstance(document.get("tables"), list)
+    ):
         writer({"type": "status", "content": "⚠️ 文档为空"})
-        return ""
+        return "", None
+    # Document identity is internal evidence for follow-up tools, not body content.
+    legacy_meta = document.get("meta")
+    actual_id = _parse_int_like(result.get("documentId"))
+    if actual_id is None and isinstance(legacy_meta, dict):
+        actual_id = _parse_int_like(legacy_meta.get("documentId"))
+    if actual_id is not None and resolved_doc_id not in (0, actual_id):
+        writer({"type": "status", "content": "⚠️ 读取文档失败: 编辑器返回了不同的文档"})
+        return "", None
     writer({"type": "read_complete", "content": f"📑 文档读取完成（{range_desc}）", "docId": resolved_doc_id})
-    return _compact_doc_json(document)
+    return _compact_doc_json(document), {"documentId": actual_id} if actual_id is not None else None
 
 
 def _generate_document_impl(document: DocumentOutput, docId: DocIdInput, insertParaID: RequiredParaIdInput) -> dict:
@@ -852,7 +901,9 @@ def _delete_document_impl(startParaID: ParaIdInput, endParaID: ParaIdInput = Non
         )
         frontend_result = _wait_for_frontend_response(request_id)
 
-    logger.debug(f"[delete_document] 请求前端删除范围 (startParaID={start_id}, endParaID={end_id}, docId={resolved_doc_id})")
+    logger.debug(
+        f"[delete_document] 请求前端删除范围 (startParaID={start_id}, endParaID={end_id}, docId={resolved_doc_id})"
+    )
     stopped = bool(frontend_result) and (
         frontend_result.get("type") == "stop" or frontend_result.get("error") == "stopped_by_user"
     )
@@ -876,7 +927,9 @@ def _delete_document_impl(startParaID: ParaIdInput, endParaID: ParaIdInput = Non
         "docId": resolved_doc_id,
         "startParaID": start_id,
         "endParaID": end_id,
-        "requestedCount": _parse_int_like(frontend_result.get("requestedCount")) if isinstance(frontend_result, dict) else None,
+        "requestedCount": _parse_int_like(frontend_result.get("requestedCount"))
+        if isinstance(frontend_result, dict)
+        else None,
         "deletedCount": max(0, deleted_count) if deleted_count is not None else None,
         "missingParaIDs": missing_para_ids,
         "failedParaIDs": failed_para_ids,
@@ -916,15 +969,34 @@ def _delete_document_impl(startParaID: ParaIdInput, endParaID: ParaIdInput = Non
     return result
 
 
+def _read_result_document_id(message: ToolMessage, data: dict) -> int | None:
+    if isinstance(message.artifact, dict):
+        actual = _parse_int_like(message.artifact.get("documentId"))
+        if actual is not None:
+            return actual
+    # Older checkpoint histories stored this in the model-facing JSON.
+    legacy = data.get("meta")
+    return _parse_int_like(legacy.get("documentId")) if isinstance(legacy, dict) else None
+
+
 def _document_character_styles(state: dict, doc_id: DocIdInput) -> dict:
     """Look up the latest style dictionary for this document in the tool's state."""
     meta = (state.get("request_context") or {}).get("document_meta") or []
     if isinstance(meta, dict):
         meta = [meta]
     active_id = _normalize_doc_id(meta[0].get("documentId")) if meta else 0
-    target_id = _normalize_doc_id(doc_id) or active_id
     messages = state.get("messages", [])
     turn_start = max((index for index, message in enumerate(messages) if isinstance(message, HumanMessage)), default=0)
+    for message in reversed(messages[turn_start:]):
+        if isinstance(message, ToolMessage) and message.name == "list_document" and message.status != "error":
+            try:
+                listing = json.loads(message.content) if isinstance(message.content, str) else message.content
+            except (TypeError, ValueError):
+                continue
+            if isinstance(listing, dict) and listing.get("success"):
+                active_id = _parse_int_like(listing.get("activeDocumentId")) or 0
+                break
+    target_id = _normalize_doc_id(doc_id) or active_id
     calls = {
         call["id"]: (call, index)
         for index, message in enumerate(messages)
@@ -939,13 +1011,19 @@ def _document_character_styles(state: dict, doc_id: DocIdInput) -> dict:
             continue
         call, index = matched
         previous_id = _normalize_doc_id(call.get("args", {}).get("docId"))
-        if (previous_id == 0 and index < turn_start) or (previous_id or active_id) != target_id:
-            continue
         try:
             data = json.loads(message.content) if isinstance(message.content, str) else message.content
         except (TypeError, ValueError):
             continue
         if not isinstance(data, dict) or data.get("error"):
+            continue
+        actual_id = _read_result_document_id(message, data) if call["name"] == "read_document" else None
+        if actual_id is not None:
+            # Word's ID 0 is pane-relative, so it is not a stable document
+            # identity across separate user turns.
+            if (actual_id == 0 and index < turn_start) or actual_id != target_id or previous_id not in (0, actual_id):
+                continue
+        elif (previous_id == 0 and index < turn_start) or (previous_id or active_id) != target_id:
             continue
         if call["name"] == "read_document" and isinstance(data.get("styles"), dict):
             return data["styles"]
@@ -1170,18 +1248,24 @@ def _insert_break_impl(paraID: RequiredParaIdInput, breakType: BreakType | str, 
 def _create_document_impl() -> str:
     """请求前端创建并打开一个新的空白 DOCX 文档。"""
     request_id = str(uuid.uuid4())
-    get_stream_writer()({
-        "type": "create_document", "requestId": request_id, "format": "docx",
-        "content": "📄 正在创建新的空白 DOCX 文档",
-    })
+    get_stream_writer()(
+        {
+            "type": "create_document",
+            "requestId": request_id,
+            "format": "docx",
+            "content": "📄 正在创建新的空白 DOCX 文档",
+        }
+    )
     result = _wait_for_frontend_response(request_id)
     if not result:
         return "The editor has not confirmed the new blank DOCX. Verify the destination before writing."
     if result.get("success") is not True:
         return f"Failed to create a new blank DOCX document: {result.get('error') or 'unconfirmed'}"
     if result.get("requiresNewTaskPane"):
-        return ("New blank DOCX opened in a separate Word window. This chat is attached to the original "
-                "document. Continue from the new window's task pane before writing.")
+        return (
+            "New blank DOCX opened in a separate Word window. This chat is attached to the original "
+            "document. Continue from the new window's task pane before writing."
+        )
     document_id = _parse_int_like(result.get("documentId"))
     if document_id is None or document_id == 0:
         return "New blank DOCX opened without a stable target ID. Verify the destination before writing."
@@ -1197,7 +1281,7 @@ def _create_document_impl() -> str:
 def build_read_document(description: str):
     """根据传入的 description 构造 read_document 工具实例。"""
 
-    @tool(description=description)
+    @tool(description=description, response_format="content_and_artifact")
     def read_document(
         docId: RequiredDocIdInput,
         startParaIndex: int | None = None,
@@ -1205,7 +1289,7 @@ def build_read_document(description: str):
         startParaID: ParaIdInput = None,
         endParaID: ParaIdInput = None,
         mode: str = "full",
-    ) -> str:
+    ) -> tuple[str, dict | None]:
         """Read document content. Requests the frontend to parse and return the specified paragraph range via WebSocket.
 
         Args:
@@ -1313,12 +1397,14 @@ def build_insert_break(description: str):
     return insert_break
 
 
-@tool(description=(
-    "Set page margins in centimeters on all sections of the target document. "
-    "Pass docId and pageMarginsCm with at least one of top, bottom, left, right. "
-    "Omitted sides keep their values in each section. Use docId=0 for the current document. "
-    "Read meta.pageMarginsCm with read_document to check the result."
-))
+@tool(
+    description=(
+        "Set page margins in centimeters on all sections of the target document. "
+        "Pass docId and pageMarginsCm with at least one of top, bottom, left, right. "
+        "Omitted sides keep their values in each section. Use docId=0 for the current document. "
+        "Use list_document to check the current pageMarginsCm."
+    )
+)
 def adjust_document(docId: RequiredDocIdInput, pageMarginsCm: PageMarginsCm) -> dict:
     doc_id = _normalize_required_doc_id(docId)
     chat_id = _current_chat_id.get(None)
@@ -1327,16 +1413,22 @@ def adjust_document(docId: RequiredDocIdInput, pageMarginsCm: PageMarginsCm) -> 
 
     request_id = str(uuid.uuid4())
     writer = get_stream_writer()
-    writer({
-        "type": "adjust_document",
-        "content": "正在调整页边距",
-        "docId": doc_id,
-        "pageMarginsCm": pageMarginsCm.model_dump(exclude_none=True),
-        "requestId": request_id,
-    })
+    writer(
+        {
+            "type": "adjust_document",
+            "content": "📐 正在调整页边距",
+            "docId": doc_id,
+            "pageMarginsCm": pageMarginsCm.model_dump(exclude_none=True),
+            "requestId": request_id,
+        }
+    )
     result = _wait_for_frontend_response(request_id)
     if result is None:
-        return {"success": None, "requiresRead": True, "error": "Page margin update was not confirmed. Use read_document to check the actual margins."}
+        return {
+            "success": None,
+            "requiresRead": True,
+            "error": "Page margin update was not confirmed. Use list_document to check the actual margins.",
+        }
     if result.get("type") == "stop" or result.get("error") == "stopped_by_user":
         return {"success": False, "error": "stopped_by_user"}
     return {key: result[key] for key in ("success", "docId", "pageMarginsCm", "error", "requiresRead") if key in result}
@@ -1361,9 +1453,12 @@ def _summary_source(messages: list) -> int | None:
             if result is None or result.status == "error" or not result.content:
                 return None
             try:
-                doc_id = _parse_int_like(json.loads(result.content)["meta"]["documentId"])
-            except (KeyError, TypeError, ValueError):
+                data = json.loads(result.content)
+            except (TypeError, ValueError):
                 return None
+            if not isinstance(data, dict):
+                return None
+            doc_id = _read_result_document_id(result, data)
             requested_id = _parse_int_like(call["args"].get("docId"))
             if doc_id is None or requested_id not in (0, doc_id):
                 return None
@@ -1389,10 +1484,15 @@ def summary_document(
     if not chat_id or is_stop_requested(chat_id):
         return {"success": False, "error": "An active Word or WPS chat is required"}
     request_id = str(uuid.uuid4())
-    get_stream_writer()({
-        "type": "summary_document", "requestId": request_id, "docId": doc_id,
-        "name": name, "instructions": instructions,
-    })
+    get_stream_writer()(
+        {
+            "type": "summary_document",
+            "requestId": request_id,
+            "docId": doc_id,
+            "name": name,
+            "instructions": instructions,
+        }
+    )
     response = _wait_for_frontend_response(request_id, timeout=120)
     if not response or not response.get("success"):
         return {"success": False, "error": (response or {}).get("error") or "The editor did not confirm the archive"}
@@ -1404,12 +1504,14 @@ def _live_layout_request(kind, doc_id, **payload):
     if not chat_id or is_stop_requested(chat_id):
         return {"success": False, "error": "An active Word or WPS chat is required"}
     request_id = str(uuid.uuid4())
-    get_stream_writer()({"type": kind, "requestId": request_id,
-                         "docId": _normalize_required_doc_id(doc_id), **payload})
+    get_stream_writer()({"type": kind, "requestId": request_id, "docId": _normalize_required_doc_id(doc_id), **payload})
     response = _wait_for_frontend_response(request_id, timeout=90)
     if not response or not response.get("success"):
-        return {"success": False, "requiresRead": kind == "set_section_layout",
-                "error": (response or {}).get("error") or "The editor did not confirm the operation"}
+        return {
+            "success": False,
+            "requiresRead": kind == "set_section_layout",
+            "error": (response or {}).get("error") or "The editor did not confirm the operation",
+        }
     return response["layoutResult"]
 
 
@@ -1426,7 +1528,9 @@ def set_section_layout(docId: RequiredDocIdInput, settings: list[SectionEdit]) -
     linked sections inherit changes. WPS edits in place. Word opens a copy for advanced section
     settings unavailable in Office.js; report the returned destination to the user.
     """
-    return _live_layout_request("set_section_layout", docId, settings=[s.model_dump(exclude_none=True) for s in settings])
+    return _live_layout_request(
+        "set_section_layout", docId, settings=[s.model_dump(exclude_none=True) for s in settings]
+    )
 
 
 def build_create_document(description: str):
@@ -1454,7 +1558,10 @@ def copy_document(
     end_id = _normalize_para_id(end_paraID)
     insert_id = _normalize_para_id(insertID)
     if not start_id or not end_id or insert_id is None:
-        return {"success": False, "error": "Use source paragraph IDs for both endpoints and a target paragraph ID or 0 for insertID."}
+        return {
+            "success": False,
+            "error": "Use source paragraph IDs for both endpoints and a target paragraph ID or 0 for insertID.",
+        }
     chat_id = _current_chat_id.get()
     if not chat_id or is_stop_requested(chat_id):
         return {"success": False, "error": "An active Word or WPS chat is required to copy a document range."}
@@ -1462,18 +1569,24 @@ def copy_document(
     request_id = str(uuid.uuid4())
     writer = get_stream_writer()
     writer({"type": "status", "content": "📄 正在复制文档段落"})
-    writer({
-        "type": "copy_document",
-        "sourceDocID": source_id,
-        "start_paraID": start_id,
-        "end_paraID": end_id,
-        "targetDocID": target_id,
-        "insertID": insert_id,
-        "requestId": request_id,
-    })
+    writer(
+        {
+            "type": "copy_document",
+            "sourceDocID": source_id,
+            "start_paraID": start_id,
+            "end_paraID": end_id,
+            "targetDocID": target_id,
+            "insertID": insert_id,
+            "requestId": request_id,
+        }
+    )
     response = _wait_for_frontend_response(request_id, timeout=120)
     if response is None:
-        return {"success": None, "requiresRead": True, "error": "Insertion was not confirmed. Read the target before retrying."}
+        return {
+            "success": None,
+            "requiresRead": True,
+            "error": "Insertion was not confirmed. Read the target before retrying.",
+        }
     if not response.get("success"):
         return {
             "success": False,
@@ -1482,7 +1595,11 @@ def copy_document(
         }
     inserted_doc_id = _parse_int_like(response.get("documentId"))
     if inserted_doc_id is None or (target_id != 0 and inserted_doc_id != target_id):
-        return {"success": None, "requiresRead": True, "error": "The editor did not confirm the requested target document."}
+        return {
+            "success": None,
+            "requiresRead": True,
+            "error": "The editor did not confirm the requested target document.",
+        }
     return {
         "success": True,
         "targetDocID": inserted_doc_id,
@@ -1497,8 +1614,12 @@ def copy_document(
 def view_document(
     page_start: Annotated[int, Field(ge=1, description="First physical page number (1-based, inclusive)")],
     page_end: Annotated[int, Field(ge=1, description="Last physical page number (1-based, inclusive)")],
-    mode: Annotated[ViewMode, Field(description="single produces one PNG per page, combine stacks pages top to bottom")],
-    docId: Annotated[RequiredDocIdInput, Field(description="Document ID; 0 means the current document at render time")] = 0,
+    mode: Annotated[
+        ViewMode, Field(description="single produces one PNG per page, combine stacks pages top to bottom")
+    ],
+    docId: Annotated[
+        RequiredDocIdInput, Field(description="Document ID; 0 means the current document at render time")
+    ] = 0,
 ) -> tuple[str, dict | None]:
     if page_end < page_start:
         return "The last page must be greater than or equal to the first page.", None
@@ -1510,14 +1631,16 @@ def view_document(
     doc_id = _normalize_required_doc_id(docId)
     writer = get_stream_writer()
     writer({"type": "status", "content": f"🖼️ 正在检查渲染文档第 {page_start}–{page_end} 页"})
-    writer({
-        "type": "view_document",
-        "requestId": str(request_id),
-        "docId": doc_id,
-        "page_start": page_start,
-        "page_end": page_end,
-        "mode": mode,
-    })
+    writer(
+        {
+            "type": "view_document",
+            "requestId": str(request_id),
+            "docId": doc_id,
+            "page_start": page_start,
+            "page_end": page_end,
+            "mode": mode,
+        }
+    )
     response = _wait_for_frontend_response(str(request_id), timeout=120)
     if not response or not response.get("success"):
         detail = (response or {}).get("error") or "The add-in did not confirm the render."
@@ -1542,6 +1665,7 @@ def view_document(
 
 
 __all__ = [
+    "list_document",
     "build_read_document",
     "build_generate_document",
     "build_search_document",

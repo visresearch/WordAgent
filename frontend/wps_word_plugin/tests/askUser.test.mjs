@@ -109,6 +109,30 @@ function chatPane(t, apiOverrides = {}) {
   return { vm, streams, container };
 }
 
+test('list_document reports loading, then replaces only the correlated status', async t => {
+  const sent = [];
+  const { vm } = chatPane(t, {
+    listDocuments: async () => ({ count: 2, activeDocumentId: 42, documents: [] }),
+    wsManager: { _activeChat: { chatId: 'chat-a' }, send: async data => sent.push(data) }
+  });
+  const msg = { contentParts: [{ type: 'status', content: 'Reading', loading: true }] };
+  const request = { type: 'list_document', requestId: 'list-1', chatId: 'chat-a', sessionId: 'session-a', content: 'Listing' };
+  const work = vm._handleStreamMessage(request, msg, 'session-a');
+  assert.equal(msg.contentParts[1].loading, true);
+  assert.equal(msg.contentParts[1].content, 'Listing');
+  vm._handleStreamMessage({ type: 'read_complete', content: 'Read complete' }, msg, 'session-a');
+  assert.equal(msg.contentParts[0].content, 'Read complete');
+  assert.equal(msg.contentParts[1].loading, true);
+  await work;
+  assert.equal(sent[0].type, 'list_document_response');
+  assert.equal(sent[0].requestId, 'list-1');
+  assert.equal(sent[0].count, 2);
+  vm._handleStreamMessage({ type: 'list_document_complete', requestId: 'list-1', content: 'List complete' }, msg, 'session-a');
+  assert.equal(msg.contentParts.length, 2);
+  assert.equal(msg.contentParts[1].content, 'List complete');
+  assert.equal(msg.contentParts[1].loading, false);
+});
+
 test('a running pane cannot switch or create sessions, including while stopping', async t => {
   const { vm, streams } = chatPane(t);
   vm._sendStreamRequest('work', null);

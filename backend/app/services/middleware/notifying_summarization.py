@@ -10,7 +10,10 @@ from langchain_core.messages.utils import count_tokens_approximately
 from langgraph.config import get_stream_writer
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
+from app.core.logging import get_logger
 from app.services.utils import _get_env_float, _get_env_int
+
+logger = get_logger(__name__)
 
 MAX_CONTEXT_TOKENS = _get_env_int("WORDAGENT_MAX_CONTEXT_TOKENS", 258000)
 SUMMARIZATION_TRIGGER_PCT = _get_env_float("WORDAGENT_HEAVY_COMPACT_TRIGGER_PCT", 93.0)
@@ -58,6 +61,14 @@ class NotifyingSummarizationMiddleware(SummarizationMiddleware):
         current_tokens: int | None = None,
         max_tokens: int | None = None,
     ) -> None:
+        if status == "failed":
+            logger.warning("上下文压缩失败")
+        elif current_tokens is not None and max_tokens is not None:
+            if status == "started":
+                logger.info("开始自动压缩上下文，当前约 %s / %s Token", f"{current_tokens:,}", f"{max_tokens:,}")
+            elif status == "completed":
+                log = logger.warning if current_tokens > max_tokens else logger.info
+                log("上下文压缩完成，当前约 %s / %s Token", f"{current_tokens:,}", f"{max_tokens:,}")
         try:
             writer = get_stream_writer()
         except RuntimeError:

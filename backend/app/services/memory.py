@@ -497,8 +497,5 @@ def extract_and_save_memory(
         return {"added": added_count > 0}
 
     except Exception as e:
-        logger.error(f"[Memory] 记忆提取失败: {e}")
-        import traceback
-
-        traceback.print_exc()
+        logger.exception("长期记忆提取失败：%s", e)
         return {"added": False}

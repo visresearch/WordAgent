@@ -111,7 +111,9 @@ def test_install_click_sends_native_request_and_waits_for_wps(monkeypatch, confi
         raise AssertionError(path)
 
     http_client = httpx.Client
-    monkeypatch.setattr(interface.httpx, "Client", lambda **kwargs: http_client(transport=httpx.MockTransport(handler), **kwargs))
+    monkeypatch.setattr(
+        interface.httpx, "Client", lambda **kwargs: http_client(transport=httpx.MockTransport(handler), **kwargs)
+    )
     monkeypatch.setattr(gui_main, "ensure_wps_cloud_service", start_service)
     if interface.sys.platform == "win32":
         monkeypatch.setattr(interface.os, "startfile", open_protocol)
@@ -134,15 +136,19 @@ def test_install_click_sends_native_request_and_waits_for_wps(monkeypatch, confi
         widget._buttons[0].click()
         _wait_until(waiting.is_set)
         assert widget._busy and not widget._buttons[0].isEnabled()
-        assert requests == [{
-            "cmd": "enable",
-            "name": "wence_word_plugin",
-            "url": "http://127.0.0.1:3880/jsplugindir/",
-            "addonType": "wps",
-            "online": "true",
-        }]
+        assert requests == [
+            {
+                "cmd": "enable",
+                "name": "wence_word_plugin",
+                "url": "http://127.0.0.1:3880/jsplugindir/",
+                "addonType": "wps",
+                "online": "true",
+            }
+        ]
         assert bool(starts) == (startup in ("launcher", "protocol"))
-        assert protocol_calls == (["ksoWPSCloudSvr://start=RelayHttpServer"] if startup in ("protocol", "subserver") else [])
+        assert protocol_calls == (
+            ["ksoWPSCloudSvr://start=RelayHttpServer"] if startup in ("protocol", "subserver") else []
+        )
         confirmation.set()
         _wait_until(lambda: not widget._busy)
         assert widget._buttons[0].text() == ("Uninstall" if confirm else "Install")

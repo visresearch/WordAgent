@@ -46,6 +46,7 @@ from .document_tools import (
     build_read_document,
     build_search_document,
     copy_document,
+    list_document,
     view_document,
 )
 from .file_tools import build_edit_file, build_list_file, build_read_file
@@ -107,6 +108,7 @@ __all__ = [
     "build_create_document",
     "adjust_document",
     "copy_document",
+    "list_document",
     "view_document",
     "build_list_file",
     "build_read_file",

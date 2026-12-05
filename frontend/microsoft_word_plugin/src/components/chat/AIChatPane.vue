@@ -1105,6 +1105,39 @@ export default {
     _handleStreamMessage(data, aiMsg, streamSessionId) {
       const msg = aiMsg;
       if (msg._streamStopped) return;
+
+      if (data.type === 'list_document' || data.type === 'list_document_complete') {
+        const loading = data.type === 'list_document';
+        const part = {
+          type: 'status',
+          content: data.content,
+          documentListRequestId: data.requestId,
+          loading
+        };
+        const index = msg.contentParts.findIndex(item => data.requestId && item.documentListRequestId === data.requestId);
+        if (index >= 0) msg.contentParts.splice(index, 1, part);
+        else msg.contentParts.push(part);
+        this.scrollToBottom();
+        if (!loading) return;
+
+        const execute = async () => {
+          if (msg._streamStopped) return;
+          const result = await api.listDocuments();
+          if (msg._streamStopped) return;
+          return api.wsManager.send({
+            ...result,
+            type: 'list_document_response',
+            chatId: data.chatId,
+            sessionId: data.sessionId,
+            requestId: data.requestId,
+            success: true
+          });
+        };
+        const operation = this._insertQueue.then(execute);
+        this._insertQueue = operation.catch(() => {});
+        return operation;
+      }
+
       if (['read_document', 'search_document', 'edit_document', 'delete_document', 'insert_break', 'json'].includes(data.type)) {
         assertRevisionDocumentTarget(data.docId);
       }
@@ -1288,7 +1321,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || t('chat.searchComplete'),
@@ -1310,7 +1343,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || t('chat.documentReadComplete'),
@@ -1365,7 +1398,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || t('chat.deleteComplete'),
@@ -1418,7 +1451,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || `段落 ${data.paraID ?? ''} 已更新`,
@@ -1537,7 +1570,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || t('chat.documentGenerated'),

@@ -91,8 +91,8 @@ def start_api_server():
         from app.main import app
 
         logger = get_logger("api")
-        logger.info("启动 WenCe AI Writing Assistant API 服务")
-        logger.info("访问地址: http://%s:%s", settings.HOST, settings.PORT)
+        logger.info("正在启动文策 AI 后端服务")
+        logger.debug("服务配置地址：http://%s:%s", settings.HOST, settings.PORT)
 
         # 打包后直接使用 app 对象，而不是字符串导入
         # ws_ping_interval/timeout：默认是 (20s, 20s)，对长 LLM 思考过于激进。
@@ -157,8 +157,7 @@ if __name__ == "__main__":
 ██║ █╗ ██║█████╗  ██╔██╗ ██║██║     █████╗      ███████║██║
 ██║███╗██║██╔══╝  ██║╚██╗██║██║     ██╔══╝      ██╔══██║██║
 ╚███╔███╔╝███████╗██║ ╚████║╚██████╗███████╗    ██║  ██║██║
- ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝ ╚═════╝╚══════╝    ╚═╝  ╚═╝╚═╝
-    """)
+ ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝ ╚═════╝╚══════╝    ╚═╝  ╚═╝╚═╝""")
 
     gui_proc = None
     try:
@@ -170,11 +169,11 @@ if __name__ == "__main__":
         time.sleep(1)
 
         # 在主线程启动 GUI（Qt 必须在主线程运行）
-        logger.info("启动 GUI 桌面程序")
+        logger.info("正在启动桌面程序")
         start_gui()
 
         # GUI 关闭后退出
-        logger.info("GUI 已关闭，正在退出")
+        logger.info("桌面程序已关闭，正在退出")
         os._exit(0)
 
     except KeyboardInterrupt:

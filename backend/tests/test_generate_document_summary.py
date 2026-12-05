@@ -2,7 +2,11 @@ import json
 import unittest
 from unittest.mock import patch
 
-from app.services.tools.document_tools import _compact_doc_json, _format_generated_document_message, _generate_document_impl
+from app.services.tools.document_tools import (
+    _compact_doc_json,
+    _format_generated_document_message,
+    _generate_document_impl,
+)
 from app.services.tools.schemas import DocumentOutput
 
 
@@ -81,10 +85,12 @@ class GenerateDocumentSummaryTests(unittest.TestCase):
     def test_formula_run_is_forwarded_without_counting_it_as_an_image(self):
         events = []
         latex = r"\sqrt{x}"
-        document = DocumentOutput.model_validate({
-            "paragraphs": [{"pStyle": "pS_1", "runs": [{"formula": latex}]}],
-            "styles": {"pS_1": ["left", 0, 0, 0, 0, 0, 0, "", 0]},
-        })
+        document = DocumentOutput.model_validate(
+            {
+                "paragraphs": [{"pStyle": "pS_1", "runs": [{"formula": latex}]}],
+                "styles": {"pS_1": ["left", 0, 0, 0, 0, 0, 0, "", 0]},
+            }
+        )
         with (
             patch("app.services.tools.document_tools.get_stream_writer", return_value=events.append),
             patch("app.services.tools.document_tools._wait_for_frontend_response", return_value={"success": True}),
@@ -99,10 +105,12 @@ class GenerateDocumentSummaryTests(unittest.TestCase):
     def test_long_read_preserves_formula_runs_in_body_and_table(self):
         body_formula = {"formula": r"\frac{a}{b}"}
         cell_formula = {"formula": "x^{2}"}
-        doc = {"paragraphs": [
-            {"paraID": 1, "runs": [{"text": "before"}, body_formula]},
-            {"tables": [{"cells": [[{"paragraphs": [{"paraID": 2, "runs": [cell_formula]}]}]]}]},
-        ]}
+        doc = {
+            "paragraphs": [
+                {"paraID": 1, "runs": [{"text": "before"}, body_formula]},
+                {"tables": [{"cells": [[{"paragraphs": [{"paraID": 2, "runs": [cell_formula]}]}]]}]},
+            ]
+        }
         with patch("app.services.tools.document_tools._MAX_DOC_JSON_CHARS", 1):
             result = json.loads(_compact_doc_json(doc))
 

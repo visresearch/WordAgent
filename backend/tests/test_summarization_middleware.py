@@ -47,7 +47,8 @@ def _notifying_middleware() -> NotifyingSummarizationMiddleware:
     )
 
 
-def test_full_context_overhead_triggers_summary_and_reports_new_tokens(monkeypatch) -> None:
+def test_full_context_overhead_triggers_summary_and_reports_new_tokens(monkeypatch, caplog) -> None:
+    caplog.set_level("INFO")
     events: list[dict] = []
     monkeypatch.setattr(middleware_module, "get_stream_writer", lambda: events.append)
     middleware = _notifying_middleware()
@@ -59,9 +60,11 @@ def test_full_context_overhead_triggers_summary_and_reports_new_tokens(monkeypat
     assert [event["status"] for event in events] == ["started", "completed"]
     assert events[-1]["current_tokens"] > 0
     assert events[-1]["max_tokens"] == 200
+    assert "开始自动压缩上下文" in caplog.text
+    assert "上下文压缩完成" in caplog.text
 
 
-def test_failed_summary_never_reports_completed(monkeypatch) -> None:
+def test_failed_summary_never_reports_completed(monkeypatch, caplog) -> None:
     events: list[dict] = []
     monkeypatch.setattr(middleware_module, "get_stream_writer", lambda: events.append)
     middleware = _notifying_middleware()
@@ -76,3 +79,4 @@ def test_failed_summary_never_reports_completed(monkeypatch) -> None:
         middleware.before_model({"messages": messages}, None)
 
     assert [event["status"] for event in events] == ["started", "failed"]
+    assert "上下文压缩失败" in caplog.text

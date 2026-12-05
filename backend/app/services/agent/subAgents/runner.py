@@ -3,7 +3,6 @@
 """
 
 import time
-import traceback
 from pathlib import Path
 from typing import Any, Literal
 
@@ -38,11 +37,11 @@ SUB_AGENT_PROMPT_FILES: dict[str, list[str]] = {
 
 # 子智能体类型到工具的映射
 SUB_AGENT_TOOLS: dict[str, list[str]] = {
-    "reviewer": ["read_document", "search_document"],
-    "explore": ["read_document", "search_document"],
-    "plan": ["read_document", "search_document"],
+    "reviewer": ["list_document", "read_document", "search_document"],
+    "explore": ["list_document", "read_document", "search_document"],
+    "plan": ["list_document", "read_document", "search_document"],
     # Sub-agents analyze and report; document mutations stay in the main agent.
-    "general-purpose": ["read_document", "search_document"],
+    "general-purpose": ["list_document", "read_document", "search_document"],
 }
 
 
@@ -54,11 +53,13 @@ SUB_AGENT_TOOLS: dict[str, list[str]] = {
 def _get_all_tools() -> dict[str, Any]:
     """获取所有可用工具。"""
     from app.services.agent.tools import (
+        list_document,
         read_document,
         search_document,
     )
 
     return {
+        "list_document": list_document,
         "read_document": read_document,
         "search_document": search_document,
     }
@@ -132,7 +133,7 @@ def run_sub_agent_task(
     # 状态消息
     emojis = {"reviewer": "🔍", "explore": "🗺️", "plan": "📋", "general-purpose": "🤖"}
     writer({"type": "status", "content": f"{emojis.get(agent_type, '🤖')} 启动 {agent_type}: {description}"})
-    logger.debug(f"[SubAgent] 启动 {agent_type}: {description}")
+    logger.info("启动子智能体：%s", agent_type)
 
     # 解析工具
     tools, _ = resolve_sub_agent_tools(agent_type)
@@ -198,11 +199,10 @@ def run_sub_agent_task(
         writer(
             {"type": "status", "content": f"✅ {agent_type} 完成，耗时 {duration:.1f}s，工具调用 {tool_call_count} 次"}
         )
-        logger.debug(f"[SubAgent] ✅ {agent_type} 完成")
+        logger.info("子智能体 %s 执行结束，耗时 %.1f 秒", agent_type, duration)
 
     except Exception as e:
-        logger.error(f"[SubAgent] ❌ 失败: {e}")
-        traceback.print_exc()
+        logger.exception("子智能体执行失败：%s", e)
         return f"Sub-agent failed: {e}"
 
     if final_text:

@@ -30,6 +30,7 @@ function setup(overrides = {}) {
     setTimeout(callback, delay) { const id = nextTimer++; timers.set(id, { callback, delay }); return id; },
     clearTimeout(id) { timers.delete(id); },
     parseDocumentRange: record('parse'),
+    listDocuments: async () => ({ count: 1, activeDocumentId: 0, documents: [{ documentId: 0, pageCount: 3 }] }),
     executeStyleQuery(doc, query) { calls.push(['search', doc, query]); return { matches: [], matchCount: 0 }; },
     deleteDocxPara: record('delete'), editDocxParagraph: record('edit'),
     insertBreakAfterParagraph: record('break'), generateDocxFromJSON: record('generate'),
@@ -58,6 +59,7 @@ test('Word dispatches document tools with Office signatures and returns matching
   socket.request('generate_document', { document: { paragraphs: [], styles: {} }, insertParaID: 123 });
   socket.request('create_document');
   socket.request('adjust_document', { pageMarginsCm: { left: 3 } });
+  socket.request('list_document');
   await h.flush();
   const calls = h.plain(h.calls);
   assert.deepEqual(calls[0], ['parse', 2, 4, 0, 123, 456, 'lightweight']);
@@ -68,11 +70,12 @@ test('Word dispatches document tools with Office signatures and returns matching
   assert.deepEqual(calls.find(c => c[0] === 'generate'), ['generate', { paragraphs: [], styles: {} }, 123]);
   assert.equal(calls.filter(c => c[0] === 'clear').length, 4);
   assert.deepEqual(calls.find(c => c[0] === 'adjust'), ['adjust', 0, { left: 3 }]);
-  assert.equal(socket.sent.length, 8);
+  assert.equal(socket.sent.length, 9);
   assert.ok(socket.sent.every(r => r.result && !r.error));
   assert.equal(socket.sent[0].requestId, 'read_document');
   assert.equal(socket.sent[0].result.docId, 0);
   assert.match(socket.sent[6].result.message, /新文档/);
+  assert.deepEqual(socket.sent[8].result, { count: 1, activeDocumentId: 0, documents: [{ documentId: 0, pageCount: 3 }] });
 });
 
 test('nonzero docId is rejected before accessing any document; errors do not stop later calls', async () => {

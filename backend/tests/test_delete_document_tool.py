@@ -87,6 +87,7 @@ def test_unknown_delete_result_is_not_reported_as_zero_deletions():
 
 def test_range_schema_has_explicit_endpoints_and_no_independent_id_list():
     from app.services.tools.document_tools import build_delete_document
+
     tool = build_delete_document("Delete a range")
     schema = tool.args_schema.model_json_schema()
     assert "startParaID" in schema["required"]
@@ -97,10 +98,17 @@ def test_range_schema_has_explicit_endpoints_and_no_independent_id_list():
 def test_table_count_and_actual_ids_are_forwarded_without_confusing_endpoints_with_count():
     with (
         patch("app.services.tools.document_tools.get_stream_writer", return_value=Mock()),
-        patch("app.services.tools.document_tools._wait_for_frontend_response", return_value={
-            "success": True, "requestedCount": 5, "deletedCount": 5, "deletedTableCount": 1,
-            "deletedParaIDs": [900, 10, 500, -30, 200], "replacementInsertParaID": 0,
-        }),
+        patch(
+            "app.services.tools.document_tools._wait_for_frontend_response",
+            return_value={
+                "success": True,
+                "requestedCount": 5,
+                "deletedCount": 5,
+                "deletedTableCount": 1,
+                "deletedParaIDs": [900, 10, 500, -30, 200],
+                "replacementInsertParaID": 0,
+            },
+        ),
     ):
         result = _delete_document_impl(900, 200, 9)
     assert result["startParaID"] == 900

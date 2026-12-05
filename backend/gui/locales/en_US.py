@@ -73,7 +73,12 @@ STRINGS = {
             "cachedTokens": "Cached input",
             "cacheHitRate": "Cache Hit Rate",
         },
-        "chart": {"dailyTotal": "Daily total", "daily": "Tokens · Daily", "hourly": "Tokens · Hourly", "empty": "No Token Usage Data"},
+        "chart": {
+            "dailyTotal": "Daily total",
+            "daily": "Tokens · Daily",
+            "hourly": "Tokens · Hourly",
+            "empty": "No Token Usage Data",
+        },
         "status": {
             "loading": "Loading...",
             "hover": "Hover chart for details",
@@ -96,7 +101,13 @@ STRINGS = {
         "refresh": "Refresh",
         "columns": {"name": "Add-in name", "manage": "Manage", "status": "Status"},
         "actions": {"enable": "Install", "disable": "Uninstall", "choose": "Update / Uninstall", "update": "Update"},
-        "status": {"checking": "Checking", "valid": "Valid", "invalid": "Invalid", "timeout": "Timeout", "disconnected": "Offline"},
+        "status": {
+            "checking": "Checking",
+            "valid": "Valid",
+            "invalid": "Invalid",
+            "timeout": "Timeout",
+            "disconnected": "Offline",
+        },
         "messages": {
             "checking": "Reading WPS add-ins…",
             "waiting": "Contacting WPS. Please confirm the operation in the native WPS dialog.",

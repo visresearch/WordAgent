@@ -7,9 +7,22 @@ import json
 from langchain.agents.middleware import ToolRetryMiddleware
 from langchain_core.messages import ToolMessage
 
+from app.core.logging import get_logger
 from app.services.utils import _get_env_float, _get_env_int
 
-_DOCUMENT_MUTATIONS = {"create_document", "summary_document", "set_section_layout", "adjust_document", "copy_document", "edit_document", "delete_document", "generate_document", "insert_break"}
+logger = get_logger(__name__)
+
+_DOCUMENT_MUTATIONS = {
+    "create_document",
+    "summary_document",
+    "set_section_layout",
+    "adjust_document",
+    "copy_document",
+    "edit_document",
+    "delete_document",
+    "generate_document",
+    "insert_break",
+}
 TOOL_MAX_RETRIES = _get_env_int("WORDAGENT_TOOL_MAX_RETRIES", 2)
 TOOL_RETRY_ON_FAILURE = "continue"
 TOOL_RETRY_BACKOFF_FACTOR = _get_env_float("WORDAGENT_TOOL_RETRY_BACKOFF_FACTOR", 2.0)
@@ -40,7 +53,16 @@ class MutationSafeToolRetryMiddleware(ToolRetryMiddleware):
 
     def wrap_tool_call(self, request, handler):
         if request.tool_call["name"] not in _DOCUMENT_MUTATIONS:
-            return super().wrap_tool_call(request, handler)
+            attempts = 0
+
+            def run_attempt(req):
+                nonlocal attempts
+                attempts += 1
+                if attempts > 1:
+                    logger.warning("重试工具：%s（第 %d 次调用）", req.tool_call["name"], attempts)
+                return handler(req)
+
+            return super().wrap_tool_call(request, run_attempt)
         try:
             return handler(request)
         except Exception as exc:
@@ -48,7 +70,16 @@ class MutationSafeToolRetryMiddleware(ToolRetryMiddleware):
 
     async def awrap_tool_call(self, request, handler):
         if request.tool_call["name"] not in _DOCUMENT_MUTATIONS:
-            return await super().awrap_tool_call(request, handler)
+            attempts = 0
+
+            async def run_attempt(req):
+                nonlocal attempts
+                attempts += 1
+                if attempts > 1:
+                    logger.warning("重试工具：%s（第 %d 次调用）", req.tool_call["name"], attempts)
+                return await handler(req)
+
+            return await super().awrap_tool_call(request, run_attempt)
         try:
             return await handler(request)
         except Exception as exc:

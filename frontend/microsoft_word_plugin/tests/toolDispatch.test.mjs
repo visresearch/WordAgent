@@ -39,9 +39,9 @@ test('an edit dispatch exception is returned with its requestId instead of silen
   assert.match(result.error, /Native API unavailable/);
 });
 
-test('read and search dispatch failures return the correct response type', async t => {
+test('list, read and search dispatch failures return the correct response type', async t => {
   const ws = await socket(t, () => { throw new Error('UI handler failed'); });
-  for (const [type, response] of [['read_document', 'document_response'], ['search_document', 'query_response']]) {
+  for (const [type, response] of [['list_document', 'list_document_response'], ['read_document', 'document_response'], ['search_document', 'query_response']]) {
     ws.onmessage({ data: JSON.stringify({ type, docId: 9 }) });
     assert.equal(ws.sent.at(-1).type, response);
     assert.match(ws.sent.at(-1).error, /UI handler failed/);

@@ -55,9 +55,18 @@ def initialize_tool_registry() -> None:
         create_document,
         generate_document,
         insert_break,
+        list_document,
         read_document,
         search_document,
     )
 
-    for tool in [read_document, search_document, create_document, generate_document, delete_document, insert_break]:
+    for tool in [
+        list_document,
+        read_document,
+        search_document,
+        create_document,
+        generate_document,
+        delete_document,
+        insert_break,
+    ]:
         register_tool(tool)

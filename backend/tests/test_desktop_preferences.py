@@ -60,8 +60,10 @@ def test_sidebar_and_svg_icons_follow_the_active_theme(monkeypatch, tmp_path):
         window.show()
         window._nav.widget("settingsInterface").clicked.emit(True)
         picker = window._settingsInterface._theme_picker
-        items = [window._nav.widget(route + "Interface") for route in
-                 ("dashboard", "install", "officeInstall", "mcpServer", "settings")]
+        items = [
+            window._nav.widget(route + "Interface")
+            for route in ("dashboard", "install", "officeInstall", "mcpServer", "settings")
+        ]
         items.extend(picker.widget(mode) for mode in ("system", "light", "dark"))
         for mode in ("dark", "light", "system"):
             picker.setCurrentItem(mode)

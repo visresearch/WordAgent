@@ -117,10 +117,10 @@ def ensure_wps_cloud_service():
     svr_path = _find_wpscloudsvr()
     if not svr_path:
         # WPS not installed — skip silently, no protocol wakeup, no waiting.
-        logger.debug("WPS not installed, skipping wpscloudsvr startup")
+        logger.debug("未安装 WPS Office，跳过 WPS 本地服务启动")
         return False
 
-    logger.info("58890 端口未监听，正在启动 wpscloudsvr")
+    logger.info("正在启动 WPS 本地服务（端口 58890）")
     logger.debug("找到 wpscloudsvr: %s", svr_path)
     try:
         if IS_WINDOWS:
@@ -146,9 +146,9 @@ def ensure_wps_cloud_service():
     for i in range(10):
         time.sleep(1)
         if is_port_listening(58890):
-            logger.info("wpscloudsvr 已启动 (等待了 %s 秒)", i + 1)
+            logger.info("WPS 本地服务已启动，耗时 %s 秒", i + 1)
             return True
-    logger.error("wpscloudsvr 启动超时")
+    logger.error("WPS 本地服务启动超时")
     return False
 
 
@@ -189,6 +189,7 @@ def start_gui(base_path=None):
                 else None
             )
         )
+
         def retranslate_tray(_locale):
             show_action.setText(t("tray.show"))
             quit_action.setText(t("tray.quit"))

@@ -12,6 +12,7 @@ from typing import Any
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
+langsmith_logger = get_logger("langsmith")
 
 
 def generate_uuid7() -> str:
@@ -81,10 +82,11 @@ def try_init_langsmith() -> bool:
                 continue
             seen.add(resolved)
             if resolved.exists():
-                logger.debug(f"[LangSmith] 加载 .env: {resolved}")
+                langsmith_logger.debug("加载环境配置：%s", resolved)
                 load_dotenv(resolved, override=False)
 
         if os.environ.get("LANGSMITH_TRACING", "").lower() == "false":
+            langsmith_logger.info("追踪已关闭")
             return False
 
         api_key = os.environ.get("LANGSMITH_API_KEY") or ""
@@ -96,12 +98,12 @@ def try_init_langsmith() -> bool:
             os.environ["LANGCHAIN_ENDPOINT"] = endpoint
             os.environ["LANGCHAIN_PROJECT"] = project
             os.environ["LANGCHAIN_TRACING_V2"] = "true"
-            logger.info(f"[LangSmith] ✅ 已启用 tracing，project = {project}")
+            langsmith_logger.info("已启用运行追踪，项目：%s", project)
             return True
 
-        logger.warning(f"[LangSmith] ⚠️ 未启用 - API_KEY: {'已设置' if api_key else '未设置'}, PROJECT: {project}")
+        langsmith_logger.warning("未启用运行追踪，API 密钥：%s，项目：%s", "已设置" if api_key else "未设置", project)
     except Exception as exc:
-        logger.error(f"[LangSmith] ⚠️ 初始化失败: {exc}")
+        langsmith_logger.exception("追踪服务初始化失败：%s", exc)
     return False
 
 

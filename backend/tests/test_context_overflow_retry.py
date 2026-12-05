@@ -36,6 +36,16 @@ class ContextOverflowRetryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("工具参数格式无效", message)
         self.assertIn("拆分", message)
 
+    def test_responses_api_premature_stream_disconnect_is_retryable(self):
+        error = RuntimeError(
+            "stream error: stream disconnected before completion: stream closed before response.completed"
+        )
+        self.assertTrue(single_agent._is_transient_stream_error(error))
+        message = single_agent._friendly_agent_error_message(error)
+        self.assertIn("流式连接中途断开", message)
+        self.assertIn("确认已执行的文档操作后重试", message)
+        self.assertFalse(single_agent._is_transient_stream_error(RuntimeError("invalid API key")))
+
     def test_agent_generators_rethrow_context_overflow_before_generic_errors(self):
         stream_fn = single_agent.process_writing_request_stream
         tree = ast.parse(inspect.getsource(stream_fn))

@@ -1,5 +1,5 @@
 /** Microsoft Word 页面侧的 MCP 工具执行与后端桥接。 */
-import { adjustDocument, createDocument, parseDocumentRange, wsManager } from './api.js';
+import { adjustDocument, createDocument, listDocuments, parseDocumentRange, wsManager } from './api.js';
 import { handleSectionLayout } from './sectionLayout.js';
 import { executeStyleQuery } from './docxQuery.js';
 import {
@@ -30,6 +30,8 @@ async function executeTool(tool, args) {
     throw new Error('Microsoft Word 仅支持 docId=0（当前加载项所属文档）');
   }
   switch (tool) {
+    case 'list_document':
+      return await listDocuments();
     case 'read_document': {
       const documentJson = checked(await parseDocumentRange(
         args.startParaIndex ?? 0, args.endParaIndex ?? -1, 0,

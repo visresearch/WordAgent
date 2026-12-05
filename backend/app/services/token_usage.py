@@ -159,11 +159,14 @@ def _usage_rows(connection, tables, *, hourly, cutoff):
     )
     for timestamp, total_input, cached, output in rows:
         cached = _safe_int(cached)
-        yield datetime.fromisoformat(timestamp), {
-            "inputTokens": max(0, _safe_int(total_input) - cached),
-            "cachedTokens": cached,
-            "outputTokens": _safe_int(output),
-        }
+        yield (
+            datetime.fromisoformat(timestamp),
+            {
+                "inputTokens": max(0, _safe_int(total_input) - cached),
+                "cachedTokens": cached,
+                "outputTokens": _safe_int(output),
+            },
+        )
 
 
 def query_token_usage_sync(period: str, *, full_day: bool = False) -> dict:

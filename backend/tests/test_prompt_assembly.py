@@ -59,7 +59,7 @@ class PromptAssemblyTests(unittest.TestCase):
         self.assertNotIn("Call read_document first", assembled)
 
     def test_all_sub_agents_are_read_only(self) -> None:
-        allowed = {"read_document", "search_document"}
+        allowed = {"list_document", "read_document", "search_document"}
         for tools in SUB_AGENT_TOOLS.values():
             self.assertLessEqual(set(tools), allowed)
         for sub_agent in SUB_AGENTS.values():

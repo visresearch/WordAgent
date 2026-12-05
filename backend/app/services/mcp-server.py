@@ -165,6 +165,12 @@ mcp_app = ControlledMcpApp(mcp.streamable_http_app())
 
 
 @mcp.tool()
+async def list_document(host: Host | None = None) -> dict:
+    """List accessible open documents and their current metadata, including page margins."""
+    return await bridge.call("list_document", {"host": host})
+
+
+@mcp.tool()
 async def read_document(
     startParaIndex: int = 0,
     endParaIndex: int = -1,
@@ -175,7 +181,10 @@ async def read_document(
     host: Host | None = None,
 ) -> dict:
     """Read a paragraph range. Use endParaIndex=-1 to read to the end. WPS returns native equations as LaTeX formula runs."""
-    return await bridge.call("read_document", locals())
+    result = await bridge.call("read_document", locals())
+    if isinstance(result.get("documentJson"), dict):
+        result["documentJson"].pop("meta", None)
+    return result
 
 
 @mcp.tool()
@@ -196,9 +205,9 @@ async def delete_document(
     Omit endParaID for one paragraph. Table deletion is only supported through
     this range operation; a partial-table boundary is rejected without mutation.
     """
-    return await bridge.call("delete_document", {
-        "startParaID": startParaID, "endParaID": endParaID, "docId": docId, "host": host
-    })
+    return await bridge.call(
+        "delete_document", {"startParaID": startParaID, "endParaID": endParaID, "docId": docId, "host": host}
+    )
 
 
 @mcp.tool()
@@ -251,16 +260,23 @@ async def read_section_layout(docId: int = 0, host: Host | None = None) -> dict:
 @mcp.tool()
 async def set_section_layout(settings: list[SectionEdit], docId: int = 0, host: Host | None = None) -> dict:
     """Update native headers, footers and numbering. Word opens a copy for advanced settings."""
-    return await bridge.call("set_section_layout", {"docId": docId, "host": host,
-                             "settings": [s.model_dump(exclude_none=True) for s in settings]})
+    return await bridge.call(
+        "set_section_layout",
+        {"docId": docId, "host": host, "settings": [s.model_dump(exclude_none=True) for s in settings]},
+    )
 
 
 @mcp.tool()
 async def adjust_document(pageMarginsCm: PageMarginsCm, docId: int = 0, host: Host | None = None) -> dict:
     """Set the supplied page margins (cm) on every section of the document."""
-    return await bridge.call("adjust_document", {
-        "docId": docId, "pageMarginsCm": pageMarginsCm.model_dump(exclude_none=True), "host": host,
-    })
+    return await bridge.call(
+        "adjust_document",
+        {
+            "docId": docId,
+            "pageMarginsCm": pageMarginsCm.model_dump(exclude_none=True),
+            "host": host,
+        },
+    )
 
 
 @mcp.tool()

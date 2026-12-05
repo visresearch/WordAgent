@@ -121,8 +121,11 @@ async def submit_tool_response(chat_id: str, data: dict):
         data = await asyncio.to_thread(persist_inline_images, data)
     except (ValueError, OSError) as exc:
         data = {
-            "type": data.get("type"), "requestId": data.get("requestId"),
-            "success": False, "requiresRead": True, "error": f"保存文档图片失败: {exc}",
+            "type": data.get("type"),
+            "requestId": data.get("requestId"),
+            "success": False,
+            "requiresRead": True,
+            "error": f"保存文档图片失败: {exc}",
         }
     if chat_id not in _pending_tool_requests or is_stop_requested(chat_id):
         return

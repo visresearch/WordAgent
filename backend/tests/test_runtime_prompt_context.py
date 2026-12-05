@@ -147,9 +147,10 @@ def test_document_context_and_attachment_references_are_preserved(runtime, mode)
     content = runtime.inputs[0][-1].content
     assert "《当前文档》docId=7" in content
     assert "selected paraID 20 to 40" in content
-    assert content.index('"documentId":7') < content.index('"documentId":8')
-    assert '"isEmpty":true' in content
-    assert "insertParaID=0" in content
+    assert "[Document Global Metadata]" not in content
+    assert '"documentId":7' not in content
+    assert '"documentId":8' not in content
+    assert '"isEmpty":true' not in content
     assert "project_path=uploads/a.txt" in content
     assert "[Attached Files]" in content
     assert content.endswith("[User Request]\n整理这段内容")

@@ -80,7 +80,7 @@ class ToolHistoryMiddleware(AgentMiddleware):
         if not interrupted:
             return None
         logger.warning(
-            "[ToolHistory] 补齐中断工具的未确认记录: count=%s tools=%s",
+            "补齐中断工具的未确认记录：共 %s 条，工具 %s",
             len(interrupted),
             [call.get("name") for call in interrupted],
         )

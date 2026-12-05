@@ -11,7 +11,7 @@ Read the selected folder's current `instructions.md` (or the Markdown guide the 
 
 # Choose the destination
 
-1. Match a user-named destination to open-document metadata and use its explicit `docId`, even if another document is active or blank. Read the target range to find the insertion or replacement point. Follow the requested scope and preserve surrounding content. If the named document is missing, read-only, or ambiguous, resolve that with the user before writing.
+1. Call `list_document` to match a user-named destination to current open-document metadata and use its explicit `docId`, even if another document is active or blank. Read the target range to find the insertion or replacement point unless the target is confirmed empty. Follow the requested scope and preserve surrounding content. If the named document is missing, read-only, or ambiguous, resolve that with the user before writing.
 2. When the user wants a new draft and leaves the destination open, reuse a writable blank document, preferring the active one. Check that a candidate is empty, including tables and pictures. Keep the reference available for reading. If there is no suitable blank, call `create_document()` and wait for confirmation. Use the returned document ID. If Word opens a separate window and reports that its task pane is required, tell the user where to continue.
 3. A saved guide may describe opening a template copy. The user’s choice of destination takes precedence. Keep that destination ID for every document operation, including page breaks and verification. Paragraph IDs in a saved snapshot describe the reference. Obtain insertion anchors from the live destination.
 

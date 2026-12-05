@@ -9,9 +9,14 @@ from app.core.config import get_temp_dir
 
 MAX_IMAGE_BYTES = 50 * 1024 * 1024
 _IMAGE_EXTENSIONS = {
-    "image/png": ".png", "image/jpeg": ".jpg", "image/jpg": ".jpg",
-    "image/gif": ".gif", "image/webp": ".webp", "image/bmp": ".bmp",
-    "image/svg+xml": ".svg", "image/tiff": ".tiff",
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+    "image/bmp": ".bmp",
+    "image/svg+xml": ".svg",
+    "image/tiff": ".tiff",
 }
 _DATA_IMAGE = re.compile(r"data:(image/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)", re.IGNORECASE)
 

@@ -19,6 +19,7 @@ def read_tool_prompt(file_name: str) -> str:
 
 _TOOL_DESCRIPTION_FILES: dict[str, str] = {
     "ask_user": "tool-description-ask-user.md",
+    "list_document": "tool-description-list-document.md",
     "read_document": "tool-description-read-document.md",
     "view_document": "tool-description-view-document.md",
     "generate_document": "tool-description-generate-document.md",

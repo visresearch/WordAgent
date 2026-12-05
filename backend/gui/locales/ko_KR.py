@@ -73,7 +73,12 @@ STRINGS = {
             "cachedTokens": "캐시 적중 입력",
             "cacheHitRate": "캐시 히트율",
         },
-        "chart": {"dailyTotal": "일일 합계", "daily": "토큰 · 일별", "hourly": "토큰 · 시간별", "empty": "토큰 사용량 데이터가 없습니다"},
+        "chart": {
+            "dailyTotal": "일일 합계",
+            "daily": "토큰 · 일별",
+            "hourly": "토큰 · 시간별",
+            "empty": "토큰 사용량 데이터가 없습니다",
+        },
         "status": {
             "loading": "로딩 중...",
             "hover": "자세한 내용은 차트에 호버하세요",
@@ -96,7 +101,13 @@ STRINGS = {
         "refresh": "새로 고침",
         "columns": {"name": "애드인 이름", "manage": "관리", "status": "상태"},
         "actions": {"enable": "설치", "disable": "제거", "choose": "업데이트 / 제거", "update": "업데이트"},
-        "status": {"checking": "확인 중", "valid": "정상", "invalid": "무효", "timeout": "시간 초과", "disconnected": "미연결"},
+        "status": {
+            "checking": "확인 중",
+            "valid": "정상",
+            "invalid": "무효",
+            "timeout": "시간 초과",
+            "disconnected": "미연결",
+        },
         "messages": {
             "checking": "WPS 애드인을 확인하는 중…",
             "waiting": "WPS에 연결 중입니다. WPS 확인 창에서 작업을 확인하세요.",

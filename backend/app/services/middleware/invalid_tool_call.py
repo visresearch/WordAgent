@@ -95,7 +95,7 @@ class InvalidToolCallMiddleware(AgentMiddleware):
 
             names = ", ".join(sorted({str(call.get("name") or "unknown") for call in invalid_calls}))
             logger.warning(
-                "[InvalidToolCall] 模型生成非法工具调用: tools=%s attempt=%d args_lengths=%s",
+                "模型生成的工具参数格式无效：工具 %s，第 %d 次，参数长度 %s",
                 names,
                 attempt + 1,
                 [len(str(call.get("args") or "")) for call in invalid_calls],
@@ -117,7 +117,7 @@ class InvalidToolCallMiddleware(AgentMiddleware):
 
             names = ", ".join(sorted({str(call.get("name") or "unknown") for call in invalid_calls}))
             logger.warning(
-                "[InvalidToolCall] 模型生成非法工具调用: tools=%s attempt=%d args_lengths=%s",
+                "模型生成的工具参数格式无效：工具 %s，第 %d 次，参数长度 %s",
                 names,
                 attempt + 1,
                 [len(str(call.get("args") or "")) for call in invalid_calls],

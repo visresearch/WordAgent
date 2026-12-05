@@ -8,8 +8,25 @@ from math import ceil, floor, log10
 from PySide6.QtCharts import QBarSet, QCategoryAxis, QChart, QChartView, QStackedBarSeries
 from PySide6.QtCore import QMargins, QObject, QPointF, QRectF, QRunnable, QThreadPool, QTimer, Signal, Slot, Qt
 from PySide6.QtGui import QColor, QCursor, QFontMetricsF, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QGraphicsDropShadowEffect, QGraphicsRectItem, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
-from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, SegmentedWidget, StrongBodyLabel, TitleLabel, isDarkTheme, qconfig
+from PySide6.QtWidgets import (
+    QGraphicsDropShadowEffect,
+    QGraphicsRectItem,
+    QHBoxLayout,
+    QLabel,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
+from qfluentwidgets import (
+    BodyLabel,
+    CaptionLabel,
+    CardWidget,
+    SegmentedWidget,
+    StrongBodyLabel,
+    TitleLabel,
+    isDarkTheme,
+    qconfig,
+)
 from gui.i18n import get_locale, t
 from gui.preferences import ERROR_TEXT, SECONDARY_TEXT
 

@@ -18,7 +18,9 @@ PLUGIN_SOURCE = BACKEND / "resources/plugins/wordagent-plugin-pdf"
 
 @pytest.fixture
 def pdf_plugin():
-    spec = importlib.util.spec_from_file_location("pdf_plugin_test", PLUGIN_SOURCE / "src/wordagent_plugin_pdf/plugin.py")
+    spec = importlib.util.spec_from_file_location(
+        "pdf_plugin_test", PLUGIN_SOURCE / "src/wordagent_plugin_pdf/plugin.py"
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.Plugin
@@ -50,7 +52,9 @@ def test_pdf_plugin_is_optional_in_catalog_dependencies_and_bundle(monkeypatch):
     assert any(dependency.startswith("pymupdf") for dependency in metadata["dependencies"])
 
     spec = ast.parse((BACKEND.parent / "packaging/pyinstaller/package.spec").read_text(encoding="utf-8"))
-    analysis = next(node for node in ast.walk(spec) if isinstance(node, ast.Call) and ast.unparse(node.func) == "Analysis")
+    analysis = next(
+        node for node in ast.walk(spec) if isinstance(node, ast.Call) and ast.unparse(node.func) == "Analysis"
+    )
     exclusions = ast.literal_eval(next(keyword.value for keyword in analysis.keywords if keyword.arg == "excludes"))
     assert {"wordagent_plugin_pdf", "pymupdf", "fitz", "pymupdf4llm", "pymupdf_layout"} <= set(exclusions)
 
@@ -78,9 +82,9 @@ def test_reading_pdf_invokes_isolated_plugin_and_uninstall_restores_installation
     python = manager._python(plugin_id)
     python.parent.mkdir(parents=True)
     python.touch()
-    (manager._plugin_dir(plugin_id) / "plugin.json").write_text(json.dumps({
-        "id": plugin_id, "capabilities": ["pdf"]
-    }), encoding="utf-8")
+    (manager._plugin_dir(plugin_id) / "plugin.json").write_text(
+        json.dumps({"id": plugin_id, "capabilities": ["pdf"]}), encoding="utf-8"
+    )
     commands = []
 
     def run(command, **kwargs):
@@ -135,7 +139,9 @@ class Document:
         return iter(self.pages)
 
 
-@pytest.mark.parametrize(("pages", "expected"), [(["First page\n", "Second page\n"], "First page\n\nSecond page"), (["\n", ""], "")])
+@pytest.mark.parametrize(
+    ("pages", "expected"), [(["First page\n", "Second page\n"], "First page\n\nSecond page"), (["\n", ""], "")]
+)
 def test_pdf_plugin_extracts_pages_in_order_and_closes_document(pdf_plugin, monkeypatch, pages, expected):
     document = Document(pages)
     monkeypatch.setitem(sys.modules, "pymupdf", SimpleNamespace(open=lambda path: document))

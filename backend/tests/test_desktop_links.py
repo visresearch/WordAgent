@@ -21,14 +21,19 @@ def test_open_project_link_preserves_chinese_fragment(client, monkeypatch):
     url = "https://visresearch.github.io/WordAgent/guide/about.html#qq-交流群"
     response = client.post("/api/desktop/open-project-link", json={"url": url})
     assert response.status_code == 200
-    launch.assert_called_once_with("https://visresearch.github.io/WordAgent/guide/about.html#qq-%E4%BA%A4%E6%B5%81%E7%BE%A4")
+    launch.assert_called_once_with(
+        "https://visresearch.github.io/WordAgent/guide/about.html#qq-%E4%BA%A4%E6%B5%81%E7%BE%A4"
+    )
 
 
-@pytest.mark.parametrize(("origin", "url", "status"), [
-    ("https://other.test", "https://github.com/visresearch/WordAgent", 403),
-    ("http://localhost:3889", "file:///tmp/example", 400),
-    ("http://localhost:3889", "https://other.test", 400),
-])
+@pytest.mark.parametrize(
+    ("origin", "url", "status"),
+    [
+        ("https://other.test", "https://github.com/visresearch/WordAgent", 403),
+        ("http://localhost:3889", "file:///tmp/example", 400),
+        ("http://localhost:3889", "https://other.test", 400),
+    ],
+)
 def test_only_local_project_links_can_launch(client, monkeypatch, origin, url, status):
     launch = Mock()
     monkeypatch.setattr(desktop.webbrowser, "open_new_tab", launch)

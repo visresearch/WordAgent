@@ -72,7 +72,9 @@ def test_document_view_endpoint_renders_inclusive_range_at_fixed_dpi(pdf_bytes, 
 
 
 @pytest.mark.parametrize(("async_model", "doc_id"), [(False, None), (True, 83)])
-def test_view_document_sends_image_and_saved_path_only_to_next_model_request(pdf_bytes, monkeypatch, async_model, doc_id):
+def test_view_document_sends_image_and_saved_path_only_to_next_model_request(
+    pdf_bytes, monkeypatch, async_model, doc_id
+):
     events = []
     received = []
     monkeypatch.setattr(document_tools, "get_stream_writer", lambda: events.append)
@@ -83,7 +85,11 @@ def test_view_document_sends_image_and_saved_path_only_to_next_model_request(pdf
         assert pending["requestId"] == request_id
         assert pending["docId"] == (doc_id or 0)
         document_view.render_document_view(
-            pdf_bytes, UUID(request_id), pending["page_start"], pending["page_end"], pending["mode"],
+            pdf_bytes,
+            UUID(request_id),
+            pending["page_start"],
+            pending["page_end"],
+            pending["mode"],
         )
         return {"success": True, "documentId": 83, "documentName": "Copy.docx"}
 
@@ -101,13 +107,21 @@ def test_view_document_sends_image_and_saved_path_only_to_next_model_request(pdf
     if doc_id is not None:
         args["docId"] = doc_id
     graph = create_agent(
-        VisionRecorder(responses=[
-            AIMessage(content="", tool_calls=[{
-                "name": "view_document", "id": "view-call",
-                "args": args,
-            }]),
-            AIMessage(content="Viewed the page images."),
-        ]),
+        VisionRecorder(
+            responses=[
+                AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "view_document",
+                            "id": "view-call",
+                            "args": args,
+                        }
+                    ],
+                ),
+                AIMessage(content="Viewed the page images."),
+            ]
+        ),
         tools=[document_tools.view_document],
         middleware=[ImagePathMiddleware(), DocumentViewMiddleware()],
         checkpointer=InMemorySaver(),
@@ -139,14 +153,19 @@ def test_view_document_sends_image_and_saved_path_only_to_next_model_request(pdf
 
 def test_view_document_rejects_render_from_a_different_document(monkeypatch):
     monkeypatch.setattr(document_tools, "get_stream_writer", lambda: lambda event: None)
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_response",
-                         lambda *args, **kwargs: {"success": True, "documentId": 14})
+    monkeypatch.setattr(
+        document_tools, "_wait_for_frontend_response", lambda *args, **kwargs: {"success": True, "documentId": 14}
+    )
     token = document_tools._current_chat_id.set("verify-render-target")
     try:
-        result = document_tools.view_document.invoke({
-            "name": "view_document", "id": "render-call", "type": "tool_call",
-            "args": {"page_start": 1, "page_end": 1, "mode": "single", "docId": -10},
-        })
+        result = document_tools.view_document.invoke(
+            {
+                "name": "view_document",
+                "id": "render-call",
+                "type": "tool_call",
+                "args": {"page_start": 1, "page_end": 1, "mode": "single", "docId": -10},
+            }
+        )
     finally:
         document_tools._current_chat_id.reset(token)
     assert "did not confirm the requested document" in result.content

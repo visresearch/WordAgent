@@ -113,10 +113,9 @@ async function request(url, options = {}) {
 /**
  * 获取单个文档的元信息
  * @param {Object} doc - WPS Document 对象
- * @param {number} docIndex - 文档在 Documents 集合中的索引（1-based）
  * @returns {Object|null}
  */
-function getDocumentMeta(doc, docIndex) {
+function getDocumentMeta(doc) {
   if (!doc) {
     return null;
   }
@@ -140,12 +139,13 @@ function getDocumentMeta(doc, docIndex) {
     }
 
     return {
-      documentId: doc.DocID || `doc_${docIndex}`,
+      documentId: doc.DocID ?? null,
       documentName: doc.Name || '未命名',
       totalParas,
-      pageCount,
+      ...(pageCount > 0 ? { pageCount } : {}),
       isReadOnly: !!doc.ReadOnly,
-      isEmpty
+      isEmpty,
+      pageMarginsCm: readPageMargins(doc)
     };
   } catch (error) {
     console.warn('[Meta] 获取文档元信息失败:', error);
@@ -154,64 +154,33 @@ function getDocumentMeta(doc, docIndex) {
 }
 
 /**
- * 获取所有打开文档的全局元信息（随用户 chat 请求发送给后端）
+ * 实时获取所有打开文档的全局元信息。
  * 第一个文档是当前活动文档，其余按打开顺序排列
- * @returns {Array|null} 文档元信息数组
+ * @returns {Object} 文档元信息列表
  */
-function getCurrentDocumentMeta() {
-  try {
-    const app = window.Application;
-    if (!app) {
-      return null;
-    }
+function listDocuments() {
+  const app = window.Application;
+  if (!app?.Documents) throw new Error('无法访问 WPS 文档列表');
+  const docs = app.Documents;
+  const documents = [];
+  if (!docs.Count) return { count: 0, activeDocumentId: null, documents };
 
-    const allDocuments = [];
-    const activeDoc = app.ActiveDocument;
-    let activeDocIndex = -1;
-    let activeMeta = null;
-
-    // 获取所有打开的文档
-    try {
-      const docs = app.Documents;
-      if (docs && docs.Count > 0) {
-        for (let i = 1; i <= docs.Count; i++) {
-          const doc = docs.Item(i);
-          if (doc) {
-            // 判断是否是活动文档
-            const isActive = doc === activeDoc || (activeDoc && doc.Name === activeDoc.Name && doc.Path === activeDoc.Path);
-            if (isActive) {
-              activeDocIndex = i;
-            }
-            const meta = getDocumentMeta(doc, i);
-            if (meta) {
-              if (isActive) {
-                activeMeta = meta;
-              }
-              allDocuments.push({ meta, isActive });
-            }
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('[Meta] 获取所有文档列表失败:', e);
+  const activeDoc = app.ActiveDocument;
+  let activeMeta = null;
+  for (let i = 1; i <= docs.Count; i++) {
+    const doc = docs.Item(i);
+    const meta = getDocumentMeta(doc);
+    if (!meta) throw new Error('无法读取已打开文档的元信息');
+    const isActive = doc === activeDoc || (activeDoc && meta.documentId != null && Number(meta.documentId) === Number(activeDoc.DocID));
+    if (isActive) {
+      if (meta.documentId == null) meta.documentId = 0;
+      activeMeta = meta;
+    } else {
+      documents.push(meta);
     }
-
-    // 将活动文档放到第一位
-    const documents = [];
-    if (activeMeta) {
-      documents.push(activeMeta);
-    }
-    for (const item of allDocuments) {
-      if (!item.isActive) {
-        documents.push(item.meta);
-      }
-    }
-
-    return documents.length > 0 ? documents : null;
-  } catch (error) {
-    console.warn('[Meta] 获取文档元信息失败:', error);
-    return null;
   }
+  if (activeMeta) documents.unshift(activeMeta);
+  return { count: documents.length, activeDocumentId: activeMeta?.documentId ?? null, documents };
 }
 
 // ============== API 方法 ==============
@@ -223,6 +192,7 @@ function getCurrentDocumentMeta() {
  * 维护一个持久的 WebSocket 连接，支持自动重连
  */
 const DOCUMENT_TOOL_RESPONSES = {
+  list_document: 'list_document_response',
   read_document: 'document_response',
   search_document: 'query_response',
   edit_document: 'edit_document_response',
@@ -567,7 +537,10 @@ const wsManager = {
       });
 
       progress('parse_start');
-      const docData = await parseDocumentRange(startParaIndex, endParaIndex, docId, startParaID, endParaID, mode);
+      const target = getDocumentById(docId);
+      if (!target) throw new Error('没有找到指定文档');
+      const resolvedDocId = target.DocID ?? null;
+      const docData = await parseDocumentRange(startParaIndex, endParaIndex, resolvedDocId ?? docId ?? 0, startParaID, endParaID, mode);
       if (params.chatId !== this._activeChat?.chatId || this._completeCalled) return;
       progress('parse_finish');
 
@@ -584,7 +557,7 @@ const wsManager = {
       // 通过 WebSocket 回传文档给后端
       await this.send({
         type: 'document_response', requestId: params.requestId, chatId: params.chatId, sessionId: params.sessionId,
-        documentJson: docData
+        documentId: resolvedDocId, documentJson: docData
       });
       progress('response_sent');
 
@@ -666,7 +639,7 @@ const wsManager = {
       if (!docData) {
         console.log('[WebSocket] 文档缓存未命中或文档不匹配，解析全文...', docId ? `docId=${docId}` : '(active)');
         // 先解析全文文档 JSON
-        docData = await parseDocumentRange(0, -1, docId, null, null, 'full', false);
+        docData = await parseDocumentRange(0, -1, docId, null, null, 'full');
         if (scope?.chatId !== this._activeChat?.chatId || this._completeCalled) return;
 
         if (docData.error) {
@@ -800,9 +773,6 @@ function chatStream(message, options = {}) {
       // 真正空闲到阈值才会触发，正常长 LLM 思考期间因为有 ping 不会被误杀
       wsManager._armIdleTimeout();
 
-      // 文档全局元信息：随用户提问发送，不放在 read_document 回包里
-      const documentMeta = getCurrentDocumentMeta();
-
       // 发送聊天请求
       await wsManager.send({
         type: 'chat',
@@ -815,7 +785,6 @@ function chatStream(message, options = {}) {
         userResponse,
         documentRange,
         selectionContext,
-        documentMeta,
         files,
         timestamp: Date.now()
       });
@@ -1014,7 +983,7 @@ function resolveParaIDRangeToIndices(doc, startParaID, endParaID) {
   return { startIndex, endIndex };
 }
 
-async function parseDocumentRange(startParaIndex = 0, endParaIndex = -1, docId = 0, startParaID = null, endParaID = null, mode = 'full', includeMeta = true) {
+async function parseDocumentRange(startParaIndex = 0, endParaIndex = -1, docId = 0, startParaID = null, endParaID = null, mode = 'full') {
   return new Promise((resolve) => {
     // 使用 setTimeout 将任务推迟到下一个事件循环
     // 这样可以让 UI 有时间响应，避免卡顿
@@ -1061,11 +1030,6 @@ async function parseDocumentRange(startParaIndex = 0, endParaIndex = -1, docId =
           result = parseDocxToJSON(null, startParaIndex, endParaIndex, doc, startParaID, endParaID);
         }
 
-        const pageMarginsCm = includeMeta && result && !result.error ? readPageMargins(doc) : null;
-        if (includeMeta && result && !result.error) {
-          result.meta = { ...result.meta, documentId: doc.DocID };
-          if (pageMarginsCm) result.meta.pageMarginsCm = pageMarginsCm;
-        }
         resolve(result);
       } catch (error) {
         resolve({ error: '解析文档失败: ' + error.message });
@@ -1286,6 +1250,7 @@ export default {
 
   // 文档处理
   parseDocumentRange,
+  listDocuments,
   adjustDocument,
 
   // WebSocket 管理
@@ -1347,6 +1312,7 @@ export {
   fetchAvailableModels,
   testModelConnection,
   parseDocumentRange,
+  listDocuments,
   adjustDocument,
   getDocumentById,
 

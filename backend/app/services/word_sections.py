@@ -12,8 +12,11 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 KINDS = ("header", "footer")
-VARIANTS = {"default": WD_HEADER_FOOTER.PRIMARY, "first": WD_HEADER_FOOTER.FIRST_PAGE,
-            "even": WD_HEADER_FOOTER.EVEN_PAGE}
+VARIANTS = {
+    "default": WD_HEADER_FOOTER.PRIMARY,
+    "first": WD_HEADER_FOOTER.FIRST_PAGE,
+    "even": WD_HEADER_FOOTER.EVEN_PAGE,
+}
 
 
 class LayoutInput(BaseModel):
@@ -25,16 +28,20 @@ class StoryEdit(LayoutInput):
     variant: Literal["default", "first", "even"] = "default"
     linkedToPrevious: bool | None = None
     alignment: Literal["left", "center", "right"] | None = None
-    text: str | None = Field(default=None, max_length=4096, description=(
-        "Replace the complete story with this single paragraph. Tokens {PAGE}, {NUMPAGES}, "
-        "{SECTIONPAGES}, {TITLE} insert native fields. Empty string clears. Omit to retain all contents."
-    ))
+    text: str | None = Field(
+        default=None,
+        max_length=4096,
+        description=(
+            "Replace the complete story with this single paragraph. Tokens {PAGE}, {NUMPAGES}, "
+            "{SECTIONPAGES}, {TITLE} insert native fields. Empty string clears. Omit to retain all contents."
+        ),
+    )
 
     @model_validator(mode="after")
     def check_edit(self):
         if self.linkedToPrevious and (self.text is not None or self.alignment):
             raise ValueError("An inherited story cannot have local edits")
-        if self.text is not None and any(x in self.text for x in ('\r', '\n', '\x00')):
+        if self.text is not None and any(x in self.text for x in ("\r", "\n", "\x00")):
             raise ValueError("Header/footer text must be a single paragraph")
         return self
 
@@ -44,7 +51,9 @@ class SectionEdit(LayoutInput):
     differentFirstPage: bool | None = None
     evenAndOddHeaders: bool | None = Field(None, description="Document-wide odd/even switch.")
     pageFormat: Literal["decimal", "upperRoman", "lowerRoman", "upperLetter", "lowerLetter"] | None = None
-    pageStart: int | Literal["continue"] | None = Field(None, description="Start at this number, or continue numbering.")
+    pageStart: int | Literal["continue"] | None = Field(
+        None, description="Start at this number, or continue numbering."
+    )
     stories: list[StoryEdit] = Field(default_factory=list, max_length=6)
 
     @model_validator(mode="after")
@@ -104,8 +113,11 @@ def section_sources(doc):
 
 
 def references(sect):
-    return {(kind, el.get(qn("w:type"))): el.get(qn("r:id")) for kind in KINDS
-            for el in sect.findall(qn(f"w:{kind}Reference"))}
+    return {
+        (kind, el.get(qn("w:type"))): el.get(qn("r:id"))
+        for kind in KINDS
+        for el in sect.findall(qn(f"w:{kind}Reference"))
+    }
 
 
 def effective_references(sects):
@@ -142,11 +154,13 @@ def story_description(part):
         fields, _ = paragraph_fields(p)
         nodes = list(local_nodes(p))
         alignment = p.find(f"{qn('w:pPr')}/{qn('w:jc')}")
-        paragraphs.append({
-            "text": "".join(n.text or "" for n in nodes if n.tag == qn("w:t")),
-            "fields": [f["code"] for f in fields],
-            "alignment": alignment.get(qn("w:val")) if alignment is not None else None,
-        })
+        paragraphs.append(
+            {
+                "text": "".join(n.text or "" for n in nodes if n.tag == qn("w:t")),
+                "fields": [f["code"] for f in fields],
+                "alignment": alignment.get(qn("w:val")) if alignment is not None else None,
+            }
+        )
     return {"paragraphs": paragraphs, "images": [r.target_ref for r in part.rels.values() if r.reltype == RT.IMAGE]}
 
 
@@ -161,9 +175,13 @@ def describe_sections(doc):
         sect = section._sectPr
         direct = references(sect)
         page = sect.find(qn("w:pgNumType"))
-        entry = {"section": number, **bounds.get(number - 1, {}), "differentFirstPage": section.different_first_page_header_footer,
-                 "pageFormat": page.get(qn("w:fmt"), "decimal") if page is not None else "decimal",
-                 "pageStart": int(page.get(qn("w:start"))) if page is not None and page.get(qn("w:start")) else "continue"}
+        entry = {
+            "section": number,
+            **bounds.get(number - 1, {}),
+            "differentFirstPage": section.different_first_page_header_footer,
+            "pageFormat": page.get(qn("w:fmt"), "decimal") if page is not None else "decimal",
+            "pageStart": int(page.get(qn("w:start"))) if page is not None and page.get(qn("w:start")) else "continue",
+        }
         for kind in KINDS:
             variants = entry[kind] = {}
             for variant in VARIANTS:
@@ -173,8 +191,11 @@ def describe_sections(doc):
                 owner, rid = owners.get(key, (None, None))
                 if rid and rid not in parts:
                     parts[rid] = story_description(doc.part.related_parts[rid])
-                variants[variant] = {"linkedToPrevious": number > 1 and key not in direct, "definedIn": owner,
-                                     **parts.get(rid, {"paragraphs": [], "images": []})}
+                variants[variant] = {
+                    "linkedToPrevious": number > 1 and key not in direct,
+                    "definedIn": owner,
+                    **parts.get(rid, {"paragraphs": [], "images": []}),
+                }
         entries.append(entry)
     return {"version": 1, "evenAndOddHeaders": doc.settings.odd_and_even_pages_header_footer, "sections": entries}
 
@@ -197,9 +218,20 @@ def apply_section_edits(doc, edits, title=""):
             page = sect.find(qn("w:pgNumType"))
             if page is None:
                 page = OxmlElement("w:pgNumType")
-                sect.insert_element_before(page, "w:cols", "w:formProt", "w:vAlign", "w:noEndnote", "w:titlePg",
-                                           "w:textDirection", "w:bidi", "w:rtlGutter", "w:docGrid", "w:printerSettings",
-                                           "w:sectPrChange")
+                sect.insert_element_before(
+                    page,
+                    "w:cols",
+                    "w:formProt",
+                    "w:vAlign",
+                    "w:noEndnote",
+                    "w:titlePg",
+                    "w:textDirection",
+                    "w:bidi",
+                    "w:rtlGutter",
+                    "w:docGrid",
+                    "w:printerSettings",
+                    "w:sectPrChange",
+                )
             if edit.pageFormat:
                 page.set(qn("w:fmt"), edit.pageFormat)
             if edit.pageStart == "continue":
@@ -230,7 +262,9 @@ def _replace_story(part, text, title):
     # Use the paragraph and character formatting of the original text, including text boxes.
     sample = next(part.element.iter(qn("w:t")), None)
     run = next(sample.iterancestors(qn("w:r")), None) if sample is not None else None
-    old_p = next(sample.iterancestors(qn("w:p")), None) if sample is not None else next(part.element.iter(qn("w:p")), None)
+    old_p = (
+        next(sample.iterancestors(qn("w:p")), None) if sample is not None else next(part.element.iter(qn("w:p")), None)
+    )
     p = OxmlElement("w:p")
     if old_p is not None and old_p.pPr is not None:
         p.append(deepcopy(old_p.pPr))

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { parseDocxToJSONLightweight } from "../src/components/js/docxJsonConverter.js";
-import { parseDocumentRange } from "../src/components/js/api.js";
+import { listDocuments, parseDocumentRange } from "../src/components/js/api.js";
 
 function mockParagraph(text, bookmarkName) {
   const contentControl = { isNullObject: true, load() {} };
@@ -41,6 +41,11 @@ test("轻量读取仅返回段落文本、位置和 paraID", async t => {
         load() {},
       },
       body: {
+        text: "第一段",
+        load() {},
+        tables: { items: [], load() {} },
+        inlinePictures: { items: [], load() {} },
+        getRange() { return { pages: { load() {}, items: [1, 2, 3] } }; },
         paragraphs: {
           items,
           load() {},
@@ -50,12 +55,14 @@ test("轻量读取仅返回段落文本、位置和 paraID", async t => {
     async sync() {},
   };
   const previous = globalThis.Word;
+  const previousOffice = globalThis.Office;
+  globalThis.Office = { context: { document: { fileName: "report.docx", mode: "readOnly" }, requirements: { isSetSupported: () => true } } };
   globalThis.Word = {
     async run(callback) {
       return callback(context);
     },
   };
-  t.after(() => { globalThis.Word = previous; });
+  t.after(() => { globalThis.Word = previous; globalThis.Office = previousOffice; });
 
   const result = await parseDocxToJSONLightweight(0, -1);
 
@@ -79,5 +86,11 @@ test("轻量读取仅返回段落文本、位置和 paraID", async t => {
   assert.deepEqual(tail.paragraphs, [result.paragraphs[1]]);
 
   const read = await parseDocumentRange(0, -1, 0, null, null, "lightweight");
-  assert.deepEqual(read.meta.pageMarginsCm, { top: 2.54, bottom: 2.54, left: 3, right: 2 });
+  assert.equal(Object.hasOwn(read, "meta"), false);
+  assert.deepEqual(await listDocuments(), {
+    count: 1, activeDocumentId: 0, documents: [{
+      documentId: 0, documentName: "report.docx", totalParas: 2, pageCount: 3, isReadOnly: true,
+      isEmpty: false, pageMarginsCm: { top: 2.54, bottom: 2.54, left: 3, right: 2 },
+    }],
+  });
 });

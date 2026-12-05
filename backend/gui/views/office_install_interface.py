@@ -60,9 +60,9 @@ class OfficeStaticRequestHandler(SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
         message = format % args
         if " 200 " in f" {message} " or " 304 " in f" {message} ":
-            logger.debug("Office static server: %s - %s", self.address_string(), message)
+            logger.debug("Office 静态资源服务：%s - %s", self.address_string(), message)
         else:
-            logger.warning("Office static server: %s - %s", self.address_string(), message)
+            logger.warning("Office 静态资源服务：%s - %s", self.address_string(), message)
 
 
 def _get_runtime_base() -> Path:
