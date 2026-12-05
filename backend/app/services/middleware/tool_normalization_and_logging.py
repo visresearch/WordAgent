@@ -13,6 +13,8 @@ from app.services.utils import normalize_tool_args
 
 _BUILTIN_TOOL_NAMES = {
     "adjust_document",
+    "read_section_layout",
+    "set_section_layout",
     "ask_user",
     "copy_document",
     "create_document",

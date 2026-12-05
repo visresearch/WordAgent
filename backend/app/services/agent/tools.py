@@ -53,7 +53,9 @@ from app.services.tools import (
     wait_for_tool_response,
 )
 from app.services.tools.prompts import get_tool_description
-from app.services.tools.template_tools import save_document_template
+from app.services.tools.template_tools import (
+    list_document_templates, read_section_layout, save_document_template, set_section_layout, write_from_template,
+)
 
 # ---------------------------------------------------------------------------
 # 用本模式的 prompt 装配出工具实例
@@ -85,13 +87,17 @@ AGENT_BASE_TOOLS = [
     ask_user,
     load_skill_context,
     save_document_template,
+    list_document_templates,
+    write_from_template,
     read_document,
     view_document,
+    read_section_layout,
     search_document,
     generate_document,
     delete_document,
     edit_document,
     adjust_document,
+    set_section_layout,
     create_document,
     copy_document,
     insert_break,
@@ -107,6 +113,7 @@ ASK_BASE_TOOLS = [
     save_document_template,
     read_document,
     view_document,
+    read_section_layout,
     search_document,
     list_file,
     read_file,

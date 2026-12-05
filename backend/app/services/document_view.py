@@ -120,11 +120,16 @@ def document_view_image_block(path: Path) -> dict:
     resolved = path.resolve(strict=True)
     if resolved.parent.parent != root or resolved != path or resolved.suffix != ".png":
         raise ValueError("Invalid rendered document image path.")
+    return vision_image_block(resolved)
+
+
+def vision_image_block(resolved: Path) -> dict:
+    """Encode a caller-validated image as a model input."""
     image = QImage(str(resolved))
     if image.isNull():
         raise ValueError("Unable to open the rendered document image.")
 
-    if max(image.width(), image.height()) <= _VISION_MAX_EDGE and resolved.stat().st_size <= _VISION_PNG_BYTES:
+    if resolved.suffix.lower() == ".png" and max(image.width(), image.height()) <= _VISION_MAX_EDGE and resolved.stat().st_size <= _VISION_PNG_BYTES:
         payload = resolved.read_bytes()
         mime = "image/png"
     else:

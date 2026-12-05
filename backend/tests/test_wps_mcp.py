@@ -68,6 +68,8 @@ def test_mcp_lists_tools_and_roundtrips_through_wps_bridge(monkeypatch):
             "delete_document",
             "edit_document",
             "adjust_document",
+            "read_section_layout",
+            "set_section_layout",
             "create_document",
             "insert_break",
             "generate_document",

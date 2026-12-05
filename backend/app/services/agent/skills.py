@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -35,6 +36,46 @@ def _builtin_skill_folders() -> set[str]:
     }
 
 
+# Only retire unmodified releases. The installed directory also accepts custom skills.
+_RETIRED_FORMAT_SKILL = "document-format-replication"
+_RELEASED_FORMAT_SKILL_HASHES = {
+    "033b60d636484cfc9221a36d1dd5d4488a4bff82475611c5f62f26965c9b9227",
+    "8748bbcfe5629adeb02e71c117b7d9e963138ca2738fa3f51c8e492674f8f70d",
+    "0671c005d861d578493ea9e78ab3962a47cddedcfb6dd3a3b8eb8557eba93fed",
+    "8bee69d59fd90aaaa8e39c41b87f894a346f02e04f16ad11daeedd820aba4d6a",
+    "3461e221b87dd9f18cfc5ecd8520a3b5f70334ca39550583c1a35581d8ea4bb9",
+    "1f80aa4bab92d15d20f632f4d99c05b7c47541dccb2f5e3e325bc8652f6dc8d4",
+}
+_RELEASED_FORMAT_METADATA_HASH = "c7eeb60396762cf9fefbb6d926cd40010adc0e54df044555144d4c16fa3042fe"
+
+
+def _remove_retired_format_skill(folder: Path) -> None:
+    if folder.is_symlink() or not folder.is_dir():
+        return
+    instructions = folder / "SKILL.md"
+    agents = folder / "agents"
+    metadata = agents / "openai.yaml"
+    if set(folder.iterdir()) != {instructions, agents} or agents.is_symlink() or not agents.is_dir():
+        return
+    if set(agents.iterdir()) != {metadata}:
+        return
+
+    def file_hash(path: Path) -> str:
+        if path.is_symlink() or not path.is_file():
+            return ""
+        return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+    if file_hash(instructions) not in _RELEASED_FORMAT_SKILL_HASHES:
+        return
+    if file_hash(metadata) != _RELEASED_FORMAT_METADATA_HASH:
+        return
+    metadata.unlink()
+    agents.rmdir()
+    instructions.unlink()
+    folder.rmdir()
+    remove_skill_state(folder.name)
+
+
 def sync_builtin_skills() -> dict[str, list[str]]:
     """Copy missing bundled skills into the shared user skills directory."""
     source_root = get_builtin_skills_dir()
@@ -42,6 +83,8 @@ def sync_builtin_skills() -> dict[str, list[str]]:
         raise FileNotFoundError(f"Builtin skills directory not found: {source_root}")
 
     skills_root = _skills_root()
+    if not (source_root / _RETIRED_FORMAT_SKILL).exists():
+        _remove_retired_format_skill(skills_root / _RETIRED_FORMAT_SKILL)
     existing_folders = {child.name.casefold(): child for child in skills_root.iterdir() if child.is_dir()}
     existing_names = {
         str(skill.get("name", "")).strip().casefold()

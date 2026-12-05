@@ -1,20 +1,33 @@
 """Persist reusable document templates and create editable copies."""
 
+import base64
 import json
 import re
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Lock
 from uuid import UUID, uuid4
 from zipfile import BadZipFile, ZipFile
 
+from docx import Document
+from lxml.etree import XMLSyntaxError
+
+from app.services.word_sections import describe_sections
 from app.core.config import get_wence_project_dir
 
 MAX_TEMPLATE_BYTES = 50 * 1024 * 1024
 MAX_INSTRUCTIONS_LENGTH = 50_000
 _SUPPORTED_SUFFIXES = {".doc", ".docx"}
 _IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".svg", ".emf", ".wmf"}
+
+
+_prompt_lock = Lock()
+
+
+class TemplateConflictError(ValueError):
+    pass
 
 
 def get_template_root() -> Path:
@@ -59,6 +72,94 @@ def get_template(template_id: UUID) -> dict:
     return {**_read_metadata(folder), "instructions": instructions}
 
 
+def update_instructions(template_id: UUID, instructions: str, previous: str) -> dict:
+    if not instructions.strip() or len(instructions) > MAX_INSTRUCTIONS_LENGTH:
+        raise ValueError("Markdown instructions must contain 1–50,000 characters")
+    with _prompt_lock:
+        path = _get_file(_get_folder(template_id), "instructions.md")
+        if path.read_text(encoding="utf-8") != previous:
+            raise TemplateConflictError("模板提示词已被修改，请重新打开模板后再保存。")
+        with TemporaryDirectory(dir=path.parent) as stage:
+            temporary = Path(stage) / "instructions.md"
+            temporary.write_text(instructions, encoding="utf-8")
+            temporary.replace(path)
+        return get_template(template_id)
+
+
+def open_native_document(source):
+    try:
+        with ZipFile(source) as package:
+            if sum(member.file_size for member in package.infolist()) > 4 * MAX_TEMPLATE_BYTES:
+                raise ValueError("Word document exceeds the unpacked size limit")
+        document = Document(source)
+        # A valid minimal DOCX may omit the trailing, default section properties.
+        document.element.body.get_or_add_sectPr()
+        return document
+    except (BadZipFile, KeyError, XMLSyntaxError) as exc:
+        raise ValueError("Invalid DOCX package") from exc
+
+
+def read_snapshot(template_id: UUID) -> dict:
+    path = _get_file(_get_folder(template_id), "document.json")
+    snapshot = json.loads(path.read_bytes())
+    if (snapshot.get("sectionLayout") or {}).get("version") != 1:
+        source = get_template_original(template_id)
+        if source.suffix == ".docx":
+            snapshot["sectionLayout"] = describe_sections(open_native_document(source))
+            # Upgrade the immutable legacy snapshot atomically; concurrent readers see a complete file.
+            with TemporaryDirectory(dir=path.parent) as stage:
+                prepared = Path(stage) / path.name
+                prepared.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
+                prepared.replace(path)
+    return snapshot
+
+
+def _extract_original_images(source: Path, folder: Path) -> None:
+    """Keep the original embedded media, including header/footer and floating images."""
+    with ZipFile(source) as package:
+        total = 0
+        for member in package.infolist():
+            path = Path(member.filename)
+            if path.parent.as_posix() != "word/media" or path.suffix.lower() not in _IMAGE_SUFFIXES:
+                continue
+            total += member.file_size
+            if total > 4 * MAX_TEMPLATE_BYTES or member.file_size > MAX_TEMPLATE_BYTES:
+                raise ValueError("Template media exceeds the unpacked size limit")
+            if "\\" in path.name or (folder / path.name).exists():
+                raise ValueError("Invalid or duplicate embedded image name")
+            with package.open(member) as data, (folder / path.name).open("xb") as out:
+                shutil.copyfileobj(data, out)
+
+
+def template_images(template_id: UUID) -> list[str]:
+    folder = _get_folder(template_id)
+    assets = folder / "assets"
+    if assets.is_symlink():
+        raise ValueError("Invalid template asset directory")
+    assets.mkdir(exist_ok=True)
+    originals = assets / "original"
+    source = get_template_original(template_id)
+    if source.suffix == ".docx" and not originals.exists():
+        # Upgrade previous captures on first use, keeping their JSON URLs valid.
+        with TemporaryDirectory(dir=folder) as staging:
+            prepared = Path(staging) / "original"
+            prepared.mkdir()
+            _extract_original_images(source, prepared)
+            try:
+                prepared.rename(originals)
+            except OSError:
+                if not originals.is_dir():
+                    raise
+    return sorted(p.relative_to(assets).as_posix() for p in assets.rglob("*")
+                  if p.suffix.lower() in _IMAGE_SUFFIXES and p.is_file() and p.resolve() == p)
+
+
+def get_template_image(template_id: UUID, name: str) -> Path:
+    if name not in template_images(template_id):
+        raise FileNotFoundError("Template image not found")
+    return _get_folder(template_id) / "assets" / name
+
+
 def get_template_original(template_id: UUID) -> Path:
     folder = _get_folder(template_id)
     for suffix in (".docx", ".doc"):
@@ -66,6 +167,11 @@ def get_template_original(template_id: UUID) -> Path:
         if path.is_file() and not path.is_symlink():
             return path
     raise FileNotFoundError("Template original not found")
+
+
+def get_preview_page(template_id: UUID, page: int) -> bytes:
+    from app.services.template_preview import preview_page
+    return preview_page(_get_file(_get_folder(template_id), "preview.pdf"), page)
 
 
 def get_template_cover(template_id: UUID) -> Path:
@@ -145,7 +251,25 @@ def _archive_images(document: dict, folder: Path, destination: Path) -> None:
     """Keep converter-exported images alongside the JSON across cache cleanup."""
     project = get_wence_project_dir().resolve()
     cache_dirs = {project / "temp", project / "uploads"}
-    archived: dict[Path, str] = {}
+    archived: dict[Path | str, str] = {}
+    image_types = {"jpeg": ".jpg", "svg+xml": ".svg", "tiff": ".tif"}
+    assets = folder / "assets"
+
+    def archive_data(url: str) -> str:
+        if url in archived:
+            return archived[url]
+        header, separator, payload = url.partition(",")
+        media = re.fullmatch(r"data:image/([a-z0-9.+-]+);base64", header, re.I)
+        if not media or not separator:
+            raise ValueError("Invalid embedded template image")
+        subtype = media[1].lower()
+        suffix = image_types.get(subtype, "." + subtype)
+        if suffix not in _IMAGE_SUFFIXES:
+            raise ValueError("Unsupported embedded template image")
+        name = f"{len(archived) + 1}{suffix}"
+        (assets / name).write_bytes(base64.b64decode(payload, validate=True))
+        archived[url] = (destination / "assets" / name).relative_to(project).as_posix()
+        return archived[url]
 
     def visit(value):
         if isinstance(value, list):
@@ -153,13 +277,13 @@ def _archive_images(document: dict, folder: Path, destination: Path) -> None:
                 visit(item)
         elif isinstance(value, dict):
             for key, item in value.items():
-                if key == "url" and isinstance(item, str) and not item.startswith(("data:", "http:", "https:", "file:")):
+                if key == "url" and isinstance(item, str) and item.lower().startswith("data:image/"):
+                    value[key] = archive_data(item)
+                elif key == "url" and isinstance(item, str) and not item.startswith(("data:", "http:", "https:", "file:")):
                     source = (project / item).resolve()
                     if source.parent in cache_dirs and source.suffix.lower() in _IMAGE_SUFFIXES and source.is_file():
                         if source not in archived:
                             name = f"{len(archived) + 1}{source.suffix.lower()}"
-                            assets = folder / "assets"
-                            assets.mkdir(exist_ok=True)
                             shutil.copyfile(source, assets / name)
                             archived[source] = (destination / "assets" / name).relative_to(project).as_posix()
                         value[key] = archived[source]
@@ -169,7 +293,8 @@ def _archive_images(document: dict, folder: Path, destination: Path) -> None:
     visit(document)
 
 
-def save_template(template_id: UUID, name: str, instructions: str, original_name: str, original: bytes, raw_json: bytes) -> dict:
+def save_template(template_id: UUID, name: str, instructions: str, original_name: str, original: bytes, raw_json: bytes,
+                  preview: bytes | None = None) -> dict:
     name = name.strip()
     instructions = instructions.strip()
     if not name or len(name) > 120 or not instructions or len(instructions) > MAX_INSTRUCTIONS_LENGTH:
@@ -198,8 +323,24 @@ def save_template(template_id: UUID, name: str, instructions: str, original_name
         source = folder / f"original{suffix}"
         source.write_bytes(original)
         has_thumbnail = _extract_thumbnail(source, folder)
+        assets = folder / "assets"
+        assets.mkdir()
+        if suffix == ".docx":
+            originals = assets / "original"
+            originals.mkdir()
+            _extract_original_images(source, originals)
+            document["sectionLayout"] = describe_sections(open_native_document(source))
         _archive_images(document, folder, destination)
+        preview_pages = 0
+        if preview:
+            from app.services.template_preview import preview_page
+            if len(preview) > MAX_TEMPLATE_BYTES:
+                raise ValueError("Template preview exceeds 50 MB")
+            pdf = folder / "preview.pdf"
+            pdf.write_bytes(preview)
+            preview_pages = preview_page(pdf)
         metadata = {
+            "previewPages": preview_pages,
             "id": str(template_id),
             "name": name,
             "originalName": original_name,
@@ -209,7 +350,7 @@ def save_template(template_id: UUID, name: str, instructions: str, original_name
             "coverLines": _cover_lines(document),
         }
         (folder / "metadata.json").write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
-        (folder / "document.json").write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        (folder / "document.json").write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
         (folder / "instructions.md").write_text(instructions + "\n", encoding="utf-8")
         try:
             folder.rename(destination)

@@ -51,6 +51,8 @@ def test_word_tool_discovery_and_all_seven_roundtrips(monkeypatch):
             "delete_document": {"startParaID": 123, "endParaID": 456},
             "edit_document": {"paraID": 123, "runs": [{"text": "new", "rStyle": "rS_1"}], "styles": {"rS_1": style}},
             "insert_break": {"paraID": 123, "breakType": "wdPageBreak"},
+            "read_section_layout": {},
+            "set_section_layout": {"settings": [{"section": 2, "pageStart": 1}]},
             "adjust_document": {"pageMarginsCm": {"left": 3}},
             "generate_document": {"document": {"paragraphs": [], "styles": {}}, "insertParaID": 123},
             "create_document": {},

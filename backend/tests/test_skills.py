@@ -1,3 +1,4 @@
+import hashlib
 import tempfile
 import unittest
 import zipfile
@@ -42,8 +43,8 @@ class LoadSkillContextTests(unittest.TestCase):
         )
         discovered = [
             {
-                "name": "document-format-replication",
-                "folder": "document-format-replication",
+                "name": "word-template-writing",
+                "folder": "word-template-writing",
                 "description": description,
                 "enabled": True,
             }
@@ -140,6 +141,42 @@ class SyncBuiltinSkillsTests(unittest.TestCase):
                 "reference",
             )
             set_enabled.assert_called_once_with("doc-helper", True)
+
+    def test_sync_retires_only_unmodified_bundled_copies(self) -> None:
+        for variant in ("stock", "custom instructions", "custom metadata", "extra file"):
+            with self.subTest(variant=variant), tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp) / "builtin"
+                source.mkdir()
+                installed = Path(tmp) / "skills"
+                old = installed / skills._RETIRED_FORMAT_SKILL
+                (old / "agents").mkdir(parents=True)
+                body = b"bundled instructions\n"
+                metadata = b"bundled metadata\n"
+                (old / "SKILL.md").write_bytes(
+                    b"custom" if variant == "custom instructions" else body.replace(b"\n", b"\r\n")
+                )
+                (old / "agents/openai.yaml").write_bytes(b"custom" if variant == "custom metadata" else metadata)
+                if variant == "extra file":
+                    (old / "notes.md").write_text("user notes", encoding="utf-8")
+
+                with (
+                    patch.object(skills, "get_builtin_skills_dir", return_value=source),
+                    patch.object(skills, "_skills_root", return_value=installed),
+                    patch.object(skills, "_RELEASED_FORMAT_SKILL_HASHES", {hashlib.sha256(body).hexdigest()}),
+                    patch.object(skills, "_RELEASED_FORMAT_METADATA_HASH", hashlib.sha256(metadata).hexdigest()),
+                    patch.object(skills, "_load_skill_enable_map", return_value={}),
+                    patch.object(skills, "remove_skill_state") as clear_state,
+                ):
+                    skills.sync_builtin_skills()
+                    skills.sync_builtin_skills()
+
+                if variant == "stock":
+                    self.assertFalse(old.exists())
+                    clear_state.assert_called_once_with(old.name)
+                else:
+                    self.assertTrue((old / "SKILL.md").is_file())
+                    self.assertTrue((old / "agents/openai.yaml").is_file())
+                    clear_state.assert_not_called()
 
     def test_refreshes_existing_builtin_files_without_resetting_state(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir_str:

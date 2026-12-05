@@ -76,6 +76,7 @@ import {
 import api, { getDocumentById } from '../js/api.js';
 import { copyDocument } from '../js/documentCopy.js';
 import { renderDocumentView } from '../js/documentView.js';
+import { handleSectionLayout } from '../js/sectionLayout.js';
 import { saveDocumentTemplate } from '../js/templateDocuments.js';
 import ChatMessages from './ChatMessages.vue';
 import ChatInput from './ChatInput.vue';
@@ -1478,15 +1479,23 @@ export default {
         return execute();
       }
 
-      if (['copy_document', 'save_document_template', 'view_document'].includes(data.type)) {
+      if (['copy_document', 'save_document_template', 'view_document', 'read_section_layout', 'set_section_layout'].includes(data.type)) {
         const isCurrent = () => api.wsManager._activeChat?.chatId === data.chatId
           && !api.wsManager._stopping && !api.wsManager._completeCalled;
         const capture = {
+          read_section_layout: handleSectionLayout,
+          set_section_layout: handleSectionLayout,
           copy_document: copyDocument,
           save_document_template: saveDocumentTemplate,
           view_document: renderDocumentView
         }[data.type];
-        const execute = () => capture(data, isCurrent);
+        const execute = async () => {
+          try {
+            return await capture(data, isCurrent);
+          } finally {
+            if (data.type === 'set_section_layout') api.wsManager.clearDocumentCache();
+          }
+        };
         const operation = Promise.resolve(execute());
         return operation.then((result) => {
           if (data.type === 'copy_document') this._refreshAIRevisionPreview();
@@ -1496,6 +1505,7 @@ export default {
             chatId: data.chatId,
             sessionId: data.sessionId,
             requestId: data.requestId,
+            layoutResult: result?.layoutResult,
             documentId: result?.documentId,
             documentName: result?.documentName,
             lastParagraph: result?.lastParagraph,

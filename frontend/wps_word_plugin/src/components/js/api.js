@@ -232,6 +232,8 @@ const DOCUMENT_TOOL_RESPONSES = {
   delete_document: 'delete_response',
   insert_break: 'insert_break_response',
   adjust_document: 'adjust_document_response',
+  read_section_layout: 'read_section_layout_response',
+  set_section_layout: 'set_section_layout_response',
   create_document: 'create_document_response',
   save_document_template: 'save_document_template_response',
   view_document: 'view_document_response',

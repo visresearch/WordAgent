@@ -1,5 +1,6 @@
 /** WPS 页面侧的 MCP 文档工具执行与后端连接。 */
 import { adjustDocument, createDocument, getDocumentById, parseDocumentRange, wsManager } from './api.js';
+import { handleSectionLayout } from './sectionLayout.js';
 import { executeStyleQuery } from './docxQuery.js';
 import {
   deleteDocxPara,
@@ -46,6 +47,14 @@ async function executeTool(tool, args) {
       ), '读取文档失败');
       return { documentJson, docId };
     }
+    case 'read_section_layout':
+      return (await handleSectionLayout({ ...args, type: tool })).layoutResult;
+    case 'set_section_layout':
+      try {
+        return (await handleSectionLayout({ ...args, type: tool })).layoutResult;
+      } finally {
+        wsManager.clearDocumentCache();
+      }
     case 'adjust_document':
       return { ...await adjustDocument(docId, args.pageMarginsCm), docId };
     case 'search_document': {

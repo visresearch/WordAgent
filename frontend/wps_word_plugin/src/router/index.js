@@ -19,7 +19,7 @@ const router = createRouter({
       path: '/templates',
       name: '文档模板',
       component: () => import('../../../shared/components/TemplatesPane.vue'),
-      props: () => ({ baseUrl: api.getConfig().baseURL, createDocument: createDocumentFromTemplate })
+      props: () => ({ baseUrl: api.getConfig().baseURL, createDocument: createDocumentFromTemplate, nativeOpen: !!window.Application?.Documents?.Open })
     },
     {
       path: '/setting',

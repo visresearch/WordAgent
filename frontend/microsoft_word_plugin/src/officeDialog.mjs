@@ -92,7 +92,7 @@ export function handleDialogMessage(
 export function createTemplateDialogRequester(office = globalThis.Office) {
   let pending;
   let subscribed = false;
-  return async (id) => {
+  return async (id, output = false) => {
     if (!TEMPLATE_ID.test(id)) throw new Error("Invalid template ID.");
     await office?.onReady?.();
     const ui = office?.context?.ui;
@@ -125,7 +125,7 @@ export function createTemplateDialogRequester(office = globalThis.Office) {
       const timer = setTimeout(() => finish(new Error("Word did not confirm creation of the copy.")), 60_000);
       pending = { id, finish };
       try {
-        ui.messageParent(JSON.stringify({ type: CREATE_TEMPLATE_MESSAGE, id }));
+        ui.messageParent(JSON.stringify({ type: CREATE_TEMPLATE_MESSAGE, id, ...(output ? { output: true } : {}) }));
       } catch (error) {
         finish(error);
       }
@@ -140,7 +140,8 @@ async function openTemplateDocument(event, dialog, createDocumentFromTemplate) {
 
   const result = { type: TEMPLATE_RESULT_MESSAGE, id: message.id };
   try {
-    await createDocumentFromTemplate(message.id);
+    if (message.output === true) await createDocumentFromTemplate(message.id, true);
+    else await createDocumentFromTemplate(message.id);
   } catch (error) {
     result.error = error?.message || String(error);
   }

@@ -33,7 +33,7 @@ export default defineConfig({
     vue()
   ],
   resolve: {
-    dedupe: ['markdown-it'],
+    dedupe: ['markdown-it', 'docx-preview'],
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))
     }

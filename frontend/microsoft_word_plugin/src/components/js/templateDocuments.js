@@ -13,12 +13,17 @@ export async function saveDocumentTemplate(request, isCurrent) {
   const file = await readOfficeDocumentFile(globalThis.Office?.FileType?.Compressed ?? 'compressed');
   const parsed = await api.parseDocumentRange(0, -1, request.docId);
   if (!parsed || parsed.error) throw new Error(parsed?.error || 'Word could not parse the template.');
+  let preview;
+  try { preview = await readOfficeDocumentFile(globalThis.Office?.FileType?.Pdf ?? 'pdf'); }
+  catch (error) { console.warn('[templates] Native preview unavailable:', error); }
   if (!isCurrent()) throw new Error('Template archive cancelled.');
-  return archiveDocumentTemplate(api.getConfig().baseURL, request, { file, name, document: parsed });
+  return archiveDocumentTemplate(api.getConfig().baseURL, request, { file, name, document: parsed, preview });
 }
 
-export async function createDocumentFromTemplate(id) {
-  const response = await templateRequest(templateEndpoint(api.getConfig().baseURL, id, 'file'));
+export async function createDocumentFromTemplate(id, output = false) {
+  const base = api.getConfig().baseURL;
+  const url = output ? templateEndpoint(base, 'output', encodeURIComponent(id) + '/file') : templateEndpoint(base, id, 'file');
+  const response = await templateRequest(url);
   const result = await api.createDocument(await encodeOfficeDocument(await response.blob()));
   if (!result.success) throw new Error(result.error);
 }

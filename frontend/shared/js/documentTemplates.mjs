@@ -17,6 +17,7 @@ export async function archiveDocumentTemplate(baseURL, request, snapshot) {
   form.append('template_id', request.requestId);
   form.append('name', request.name);
   form.append('instructions', request.instructions);
+  if (snapshot.preview?.size && snapshot.preview.size <= 50 * 1024 * 1024) form.append('preview', snapshot.preview, 'preview.pdf');
   form.append('original', snapshot.file, snapshot.name);
   form.append('document_json', new Blob([JSON.stringify(snapshot.document)], { type: 'application/json' }), 'document.json');
   const response = await templateRequest(templateEndpoint(baseURL), { method: 'POST', body: form });

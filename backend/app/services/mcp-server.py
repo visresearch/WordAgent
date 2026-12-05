@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from mcp.server.fastmcp import FastMCP
 
+from app.services.word_sections import SectionEdit
 from app.services.mcp_runtime import ControlledMcpApp
 from app.services.tools.schemas import DocumentOutput, DocumentQuery, PageMarginsCm, Run
 
@@ -239,6 +240,19 @@ async def insert_break(
 ) -> dict:
     """Insert a line break, page break or next-page section break after a paragraph."""
     return await bridge.call("insert_break", locals())
+
+
+@mcp.tool()
+async def read_section_layout(docId: int = 0, host: Host | None = None) -> dict:
+    """Inspect native section headers, footers, numbering and links."""
+    return await bridge.call("read_section_layout", {"docId": docId, "host": host})
+
+
+@mcp.tool()
+async def set_section_layout(settings: list[SectionEdit], docId: int = 0, host: Host | None = None) -> dict:
+    """Update native headers, footers and numbering. Word opens a copy for advanced settings."""
+    return await bridge.call("set_section_layout", {"docId": docId, "host": host,
+                             "settings": [s.model_dump(exclude_none=True) for s in settings]})
 
 
 @mcp.tool()

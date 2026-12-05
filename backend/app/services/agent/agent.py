@@ -598,6 +598,7 @@ async def process_writing_request_stream(
                         "chat_id": chat_id,
                         "session_id": session_id,
                         "document_meta": document_meta_for_context,
+                        "provider": provider or "",
                         "document_range": document_range,
                     }
                 )
