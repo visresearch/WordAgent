@@ -2175,7 +2175,8 @@ export default {
       await sendResult({
         success: true,
         docId: normalizedDocId,
-        lastParagraph
+        lastParagraph,
+        nextInsertScope: result.nextInsertScope
       });
       return true;
     },

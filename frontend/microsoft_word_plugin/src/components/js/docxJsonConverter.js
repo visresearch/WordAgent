@@ -3351,6 +3351,41 @@ function applyGeneratedParagraphStyle(paragraph, pStyle) {
   if (lineSpacing) paragraph.lineSpacing = lineSpacing;
 }
 
+async function getGenerationCell(context, paragraph) {
+  const cell = paragraph.parentTableCellOrNullObject;
+  if (!cell) return null;
+  cell.load("isNullObject");
+  await context.sync();
+  return cell.isNullObject ? null : cell;
+}
+
+async function outermostGenerationTable(context, cell) {
+  let table = cell.parentTable;
+  if (!table) throw new Error("无法确认锚点所属表格，尚未插入");
+  for (let depth = 0; depth < 32; depth++) {
+    const parent = table.parentTableOrNullObject;
+    if (!parent) return table;
+    parent.load("isNullObject");
+    await context.sync();
+    if (parent.isNullObject) return table;
+    table = parent;
+  }
+  throw new Error("无法确认外层表格边界，尚未插入");
+}
+
+async function verifyGenerationParagraphInCell(context, paragraph, cellBody) {
+  const relation = paragraph.getRange("Whole").compareLocationWith(cellBody.getRange("Whole"));
+  await context.sync();
+  if (["inside", "insidestart", "insideend", "equal"].includes(String(relation.value).toLowerCase())) return;
+  // Do not write any text or styles to a paragraph that Word placed outside
+  // the intended cell. Best-effort cleanup of the empty inserted paragraph.
+  try {
+    paragraph.delete();
+    await context.sync();
+  } catch (error) {}
+  throw new Error("Word 未将新段落插入目标单元格，已停止写入；请重新读取文档核对");
+}
+
 /**
  * 从 JSON 数据生成 Word 文档（异步，基于 Office.js API）
  *
@@ -3359,6 +3394,7 @@ function applyGeneratedParagraphStyle(paragraph, pStyle) {
  * @returns {Promise<Object>} - 成功返回 {success: true}，失败返回 {error: string}
  */
 async function generateDocxFromJSON(jsonData, insertParaID) {
+  let cellInsertionStarted = false;
   try {
     if (!jsonData || !Array.isArray(jsonData.paragraphs)) {
       return { error: "JSON数据格式不正确" };
@@ -3367,8 +3403,16 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
       return { error: "顶层 tables 已停用，请将表格块放入 paragraphs 数组的目标位置" };
     }
 
+    const elements = expandOrderedDocumentBlocks(jsonData.paragraphs);
+    const insertScope = jsonData.insertScope ?? "after_paragraph";
+    if (!["after_paragraph", "after_table"].includes(insertScope)) {
+      return { error: "insertScope 必须为 after_paragraph 或 after_table" };
+    }
+    if (isDocumentStartInsertParaID(insertParaID) && insertScope === "after_table") {
+      return { error: "after_table 需要表格内的真实段落 ID，不能使用 insertParaID=0" };
+    }
     const containsFormula = (runs) => runs?.some(run => run?.formula != null || run?.formulaError != null);
-    if (expandOrderedDocumentBlocks(jsonData.paragraphs).some(({ type, data }) =>
+    if (elements.some(({ type, data }) =>
       type === "paragraph" ? containsFormula(data.runs) :
         data.cells?.some(row => row.some(cell => cell?.paragraphs?.some(para => containsFormula(para.runs))))
     )) {
@@ -3384,7 +3428,7 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
 
     const styles = jsonData.styles || {};
 
-    if (!supportsRequirementSet("WordApiDesktop", "1.4") && expandOrderedDocumentBlocks(jsonData.paragraphs).some(element =>
+    if (!supportsRequirementSet("WordApiDesktop", "1.4") && elements.some(element =>
       element.type === "table" && element.data.rowHeights?.some((height, index) =>
         (element.data.rowHeightRules?.[index] ?? (Array.isArray(height) ? height[1] : 1)) === 2
       )
@@ -3396,6 +3440,8 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
       let targetRange;
       let startAnchorParagraph = null;
       let emptyDocumentPlaceholder = null;
+      let targetCellBody = null;
+      let appendToCellEnd = false;
       const insertedParaIDs = [];
 
       if (isDocumentStartInsertParaID(insertParaID)) {
@@ -3426,17 +3472,47 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
           return { error };
         } else {
           targetRange = allParagraphs.items[targetParaIndex];
+          const cell = await getGenerationCell(context, targetRange);
+          if (insertScope === "after_table") {
+            if (!cell) return { error: "after_table 需要表格内的段落 ID，尚未插入" };
+            const table = await outermostGenerationTable(context, cell);
+            startAnchorParagraph = table.insertParagraph("", Word.InsertLocation.after);
+            targetRange = startAnchorParagraph;
+          } else if (cell) {
+            if (elements.some(element => element.type === "table")) {
+              return { error: "表格内生成仅支持段落和图片；如需在表格外生成新表格，请使用 insertScope=after_table，尚未插入" };
+            }
+            if (elements.some(element => (element.data.runs || []).some(run =>
+              typeof run.text === "string" && /[\r\n\f\u0007]/.test(run.text)
+            ))) {
+              return { error: "表格内生成必须以独立 paragraphs 分段，run.text 不得包含段落或单元格结束符，尚未插入" };
+            }
+            targetCellBody = cell.body;
+            const cellParagraphs = targetCellBody.paragraphs;
+            cellParagraphs.load("items");
+            await context.sync();
+            const cellAnchorIndex = await findParagraphIndexByParaID(context, cellParagraphs.items, normalizedInsertParaID);
+            if (cellAnchorIndex < 0) {
+              return { error: "无法确认锚点所属的表格单元格，尚未插入" };
+            }
+            targetRange = cellParagraphs.items[cellAnchorIndex];
+            appendToCellEnd = cellAnchorIndex === cellParagraphs.items.length - 1;
+          }
         }
       }
 
       const existingParaIDs = new Set(await ensureAllParagraphsHaveHiddenBookmarks(context));
 
-      // paragraphs 是唯一的有序内容流：普通项是段落，{tables:[...]} 项是表格块。
-      // 严格按数组顺序展开，不再为表格猜测 position 或默认位置。
-      const elements = expandOrderedDocumentBlocks(jsonData.paragraphs);
-
       // 不压缩空白段落：有序块中的每一项都必须保留其精确位置。
       const processedElements = elements;
+      const insertNewParagraph = async () => {
+        if (targetCellBody) cellInsertionStarted = true;
+        const inserted = targetCellBody && appendToCellEnd
+          ? targetCellBody.insertParagraph("", Word.InsertLocation.end)
+          : targetRange.insertParagraph("", Word.InsertLocation.after);
+        if (targetCellBody) await verifyGenerationParagraphInCell(context, inserted, targetCellBody);
+        return inserted;
+      };
 
       // 插入内容
       for (let i = 0; i < processedElements.length; i++) {
@@ -3448,7 +3524,7 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
 
           // 空段落（无 runs）
           if (isEmptyParagraph(para)) {
-            const inserted = targetRange.insertParagraph("", Word.InsertLocation.after);
+            const inserted = await insertNewParagraph();
             applyGeneratedParagraphStyle(inserted, pStyle);
             targetRange = inserted;
             const paraID = assignParagraphBookmarkID(inserted, existingParaIDs, para.paraID);
@@ -3465,7 +3541,7 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
             continue;
           }
 
-          const newParagraph = targetRange.insertParagraph("", Word.InsertLocation.after);
+          const newParagraph = await insertNewParagraph();
           applyGeneratedParagraphStyle(newParagraph, pStyle);
           const paraID = assignParagraphBookmarkID(newParagraph, existingParaIDs, para.paraID);
           if (paraID) {
@@ -3479,7 +3555,7 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
               if (!b64) {
                 continue;
               }
-              const endR = newParagraph.getRange("End");
+              const endR = newParagraph.getRange(targetCellBody ? "Content" : "End");
               const pic = endR.insertInlinePictureFromBase64(b64, Word.InsertLocation.end);
               await context.sync();
               if (run.width) {
@@ -3500,7 +3576,7 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
             if (isExplicitLatexRun) {
               runText = run.text || normalizeFormulaTextToLatex(run.text);
             }
-            const endR = newParagraph.getRange("End");
+            const endR = newParagraph.getRange(targetCellBody ? "Content" : "End");
             endR.insertText(runText, Word.InsertLocation.end);
           }
 
@@ -3792,6 +3868,7 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
         success: true,
         message: `文档生成成功！${paraCount} 段落 / ${tableCount} 表格`,
         insertedParaIDs,
+        nextInsertScope: "after_paragraph",
       };
     });
   } catch (error) {
@@ -3805,7 +3882,8 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
     }
     const errorCode = error && error.code ? `(${error.code}) ` : "";
     const errorMessage = error && error.message ? error.message : "Unknown";
-    return { error: `生成文档失败: ${errorCode}${errorMessage}${debugInfo}` };
+    return { error: `生成文档失败: ${errorCode}${errorMessage}${debugInfo}${cellInsertionStarted
+      ? "。可能已写入部分内容，请重新读取目标单元格后再操作。" : ""}` };
   }
 }
 

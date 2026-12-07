@@ -22,7 +22,7 @@ from pydantic import Field
 from app.core.config import get_temp_dir, get_wence_data_dir, get_wence_project_dir
 from app.core.logging import get_logger
 from app.services.document import normalize_document_meta
-from app.services.document_view import RENDER_DPI, ViewMode, view_images
+from app.services.document_view import MAX_VIEW_PAGES, RENDER_DPI, ViewMode, view_images
 from app.services.templates import MAX_INSTRUCTIONS_LENGTH
 from app.services.word_sections import SectionEdit
 
@@ -34,7 +34,7 @@ from .callback import (
     wait_for_tool_response,
 )
 from .prompts import get_tool_description
-from .schemas import DocumentOutput, DocumentQuery, PageMarginsCm, Run
+from .schemas import DocumentOutput, DocumentQuery, GenerationInsertScope, PageMarginsCm, Run
 
 logger = get_logger(__name__)
 
@@ -619,30 +619,47 @@ def _read_document_impl(
             "mode": read_mode,
         }
     )
+
+    def read_failed(error: str) -> tuple[str, None]:
+        writer({"type": "status", "content": f"⚠️ 读取文档失败: {error}"})
+        return json.dumps(
+            {
+                "success": False,
+                "docId": resolved_doc_id,
+                "error": error,
+                "recovery": (
+                    "Call list_document to verify the intended document's current ID before retrying. "
+                    "If it is still open, use its current docId and verify the requested range."
+                ),
+            },
+            ensure_ascii=False,
+        ), None
+
     result = _wait_for_frontend_response(request_id)
     if not result or result.get("error") or result.get("success") is False:
-        error = (result or {}).get("error") or "编辑器未确认读取结果"
-        writer({"type": "status", "content": f"⚠️ 读取文档失败: {error}"})
-        return "", None
+        return read_failed((result or {}).get("error") or "编辑器未确认读取结果")
     document = result.get("documentJson")
     if not isinstance(document, dict) or not (
         isinstance(document.get("paragraphs"), list) or isinstance(document.get("tables"), list)
     ):
-        writer({"type": "status", "content": "⚠️ 文档为空"})
-        return "", None
+        return read_failed("编辑器未返回有效的文档内容")
     # Document identity is internal evidence for follow-up tools, not body content.
     legacy_meta = document.get("meta")
     actual_id = _parse_int_like(result.get("documentId"))
     if actual_id is None and isinstance(legacy_meta, dict):
         actual_id = _parse_int_like(legacy_meta.get("documentId"))
     if actual_id is not None and resolved_doc_id not in (0, actual_id):
-        writer({"type": "status", "content": "⚠️ 读取文档失败: 编辑器返回了不同的文档"})
-        return "", None
+        return read_failed("编辑器返回了不同的文档")
     writer({"type": "read_complete", "content": f"📑 文档读取完成（{range_desc}）", "docId": resolved_doc_id})
     return _compact_doc_json(document), {"documentId": actual_id} if actual_id is not None else None
 
 
-def _generate_document_impl(document: DocumentOutput, docId: DocIdInput, insertParaID: RequiredParaIdInput) -> dict:
+def _generate_document_impl(
+    document: DocumentOutput,
+    docId: DocIdInput,
+    insertParaID: RequiredParaIdInput,
+    insertScope: GenerationInsertScope = "after_paragraph",
+) -> dict:
     """generate_document 的核心逻辑。"""
     resolved_doc_id = _normalize_doc_id(docId)
     normalized_insert_para_id = _normalize_para_id(insertParaID)
@@ -650,6 +667,10 @@ def _generate_document_impl(document: DocumentOutput, docId: DocIdInput, insertP
         raise ValueError(
             "generate_document requires insertParaID. Use 0 to insert at the document start, or use a real paraID from read_document/search_document to insert after that paragraph."
         )
+    if insertScope not in ("after_paragraph", "after_table"):
+        raise ValueError("insertScope must be after_paragraph or after_table")
+    if normalized_insert_para_id == 0 and insertScope == "after_table":
+        raise ValueError("after_table requires a paragraph ID in the containing table, not 0")
 
     doc_dict = document.model_dump()
     _ensure_image_payload_shape(doc_dict)
@@ -667,6 +688,7 @@ def _generate_document_impl(document: DocumentOutput, docId: DocIdInput, insertP
     generated_message = _format_generated_document_message(para_count, table_count, image_count)
 
     doc_dict["insertParaID"] = normalized_insert_para_id
+    doc_dict["insertScope"] = insertScope
     doc_dict["docId"] = resolved_doc_id
 
     writer = get_stream_writer()
@@ -698,6 +720,7 @@ def _generate_document_impl(document: DocumentOutput, docId: DocIdInput, insertP
         else (True if frontend_success is True else None),
         "docId": resolved_doc_id,
         "insertParaID": normalized_insert_para_id,
+        "insertScope": insertScope,
         "generated": {
             "paragraphCount": para_count,
             "tableCount": table_count,
@@ -716,16 +739,23 @@ def _generate_document_impl(document: DocumentOutput, docId: DocIdInput, insertP
             "use read_document to locate the actual ending paragraph."
         )
     elif last_paragraph:
+        next_scope = frontend_result.get("nextInsertScope", "after_paragraph")
+        if next_scope not in ("after_paragraph", "after_table"):
+            next_scope = "after_paragraph"
+        result["nextInsertScope"] = next_scope
         result["meaning"] = (
             "lastParagraph is the final physical paragraph created by this generate_document call. "
-            "Use lastParagraph.paraID as the next insertParaID when appending immediately after this generated block."
+            f"Use lastParagraph.paraID and insertScope={next_scope} when appending immediately after this generated block."
         )
 
     if writer:
         writer(
             {
                 "type": "generate_complete",
-                "content": generated_message,
+                "content": generated_message if result["success"] is True else (
+                    f"⚠️ 文档生成失败：{result.get('error')}" if result.get("error")
+                    else "⚠️ 文档生成结果未确认，请重新读取文档核对"
+                ),
                 "docId": resolved_doc_id,
                 "insertParaID": normalized_insert_para_id,
                 "requestId": request_id,
@@ -1313,6 +1343,7 @@ def build_generate_document(description: str):
         document: DocumentOutput,
         insertParaID: RequiredParaIdInput,
         docId: DocIdInput = 0,
+        insertScope: GenerationInsertScope = "after_paragraph",
     ) -> dict:
         """Generate a formatted document JSON for insertion into the Word document.
 
@@ -1321,8 +1352,10 @@ def build_generate_document(description: str):
             insertParaID: Required insertion anchor. Use 0 to insert at the document start;
                 a nonzero value inserts after the paragraph whose paraID equals that value.
             docId: Document ID (int-like). Positive/negative are both allowed. 0 means current active document.
+            insertScope: after_paragraph inserts in the same cell for a table paragraph;
+                after_table explicitly inserts outside the containing table.
         """
-        return _generate_document_impl(document, docId, insertParaID)
+        return _generate_document_impl(document, docId, insertParaID, insertScope)
 
     return generate_document
 
@@ -1456,7 +1489,7 @@ def _summary_source(messages: list) -> int | None:
                 data = json.loads(result.content)
             except (TypeError, ValueError):
                 return None
-            if not isinstance(data, dict):
+            if not isinstance(data, dict) or data.get("success") is False or data.get("error"):
                 return None
             doc_id = _read_result_document_id(result, data)
             requested_id = _parse_int_like(call["args"].get("docId"))
@@ -1473,13 +1506,23 @@ def summary_document(
     instructions: Annotated[str, Field(min_length=1, max_length=MAX_INSTRUCTIONS_LENGTH)],
     runtime: ToolRuntime,
 ) -> dict:
-    """Save a reusable template from the source inspected with read_document in this turn.
+    """Save a reusable template from the source successfully inspected with read_document in this turn.
+    Resolve its current docId with list_document before reading; a read from a previous
+    user turn does not establish the current source identity.
     Follow word-template-summary. Supply the gallery name and complete Markdown writing
     instructions. The editor archives the inspected original, its layout, and assets.
     """
     doc_id = _summary_source(runtime.state.get("messages", []))
     if doc_id is None:
-        return {"success": False, "error": "Read the source with read_document in a separate call before archiving."}
+        return {
+            "success": False,
+            "error": "No successful single-source read in this user turn; archive not started.",
+            "recovery": (
+                "Call list_document now, identify the intended open source, then read a representative range "
+                "with its current docId in a separate read_document call. After that succeeds, retry "
+                "summary_document with the already prepared instructions."
+            ),
+        }
     chat_id = _current_chat_id.get()
     if not chat_id or is_stop_requested(chat_id):
         return {"success": False, "error": "An active Word or WPS chat is required"}
@@ -1623,6 +1666,13 @@ def view_document(
 ) -> tuple[str, dict | None]:
     if page_end < page_start:
         return "The last page must be greater than or equal to the first page.", None
+    if page_end - page_start + 1 > MAX_VIEW_PAGES:
+        return (
+            f"View at most {MAX_VIEW_PAGES} pages per call to avoid overwhelming the vision model. "
+            "Choose the most representative pages; use read_document and read_section_layout for other pages. "
+            "Do not launch multiple view_document calls in parallel.",
+            None,
+        )
     chat_id = _current_chat_id.get()
     if not chat_id or is_stop_requested(chat_id):
         return "An active Word or WPS chat is required to view document pages.", None

@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
@@ -86,6 +87,60 @@ def test_read_document_keeps_identity_internal_and_strips_old_metadata(monkeypat
     assert json.loads(result.content) == body
     assert result.artifact == {"documentId": -31}
     assert document_tools._summary_source([AIMessage(content="", tool_calls=[request]), result]) == -31
+
+
+def test_template_archive_recovers_from_a_stale_document_id(monkeypatch):
+    events = []
+    old_id, new_id = 1906124055, -72
+
+    def wait(request_id, **_kwargs):
+        event = events[-1]
+        assert event["requestId"] == request_id
+        if event["type"] == "list_document":
+            return {"activeDocumentId": new_id, "documents": [{"documentId": new_id, "documentName": "source.docx"}]}
+        if event["type"] == "read_document":
+            if event["docId"] == old_id:
+                return {"success": False, "error": "没有找到指定文档"}
+            return {"documentId": new_id, "documentJson": {"paragraphs": [{"runs": [{"text": "source"}]}]}}
+        assert event["type"] == "summary_document"
+        assert event["docId"] == new_id
+        return {"success": True}
+
+    monkeypatch.setattr(document_tools, "get_stream_writer", lambda: events.append)
+    monkeypatch.setattr(document_tools, "_wait_for_frontend_response", wait)
+    previous_call = {"name": "read_document", "args": {"docId": old_id}, "id": "previous", "type": "tool_call"}
+    messages = [
+        AIMessage(content="", tool_calls=[previous_call]),
+        ToolMessage(name="read_document", tool_call_id="previous", content='{"paragraphs":[]}', artifact={"documentId": old_id}),
+        HumanMessage(content="Save the template"),
+    ]
+    runtime = SimpleNamespace(state={"messages": messages})
+    token = document_tools._current_chat_id.set("template-recovery")
+    try:
+        rejected = document_tools.summary_document.func("Template", "Prepared instructions", runtime)
+        assert rejected["success"] is False
+        assert "list_document" in rejected["recovery"]
+        assert not events
+
+        stale_call = {"name": "read_document", "args": {"docId": old_id}, "id": "stale", "type": "tool_call"}
+        failed = read_document.invoke(stale_call)
+        assert failed.artifact is None
+        failure = json.loads(failed.content)
+        assert failure["success"] is False
+        assert failure["error"] == "没有找到指定文档"
+        assert "list_document" in failure["recovery"]
+        messages.extend([AIMessage(content="", tool_calls=[stale_call]), failed])
+
+        listing = list_document.invoke({})
+        assert listing["activeDocumentId"] == new_id
+        fresh_call = {"name": "read_document", "args": {"docId": new_id}, "id": "fresh", "type": "tool_call"}
+        fresh = read_document.invoke(fresh_call)
+        messages.extend([AIMessage(content="", tool_calls=[fresh_call]), fresh])
+        archived = document_tools.summary_document.func("Template", "Prepared instructions", runtime)
+        assert archived["success"] is True
+        assert events[-1]["instructions"] == "Prepared instructions"
+    finally:
+        document_tools._current_chat_id.reset(token)
 
 
 def test_list_document_does_not_reuse_previous_state_on_failure(monkeypatch):

@@ -80,7 +80,8 @@ async function executeTool(tool, args) {
       return { ...result, docId };
     }
     case 'generate_document': {
-      const result = generateDocxFromJSON(args.document, targetDocument(docId), args.insertParaID);
+      const document = args.insertScope == null ? args.document : { ...args.document, insertScope: args.insertScope };
+      const result = generateDocxFromJSON(document, targetDocument(docId), args.insertParaID);
       wsManager.clearDocumentCache();
       return { ...result, docId };
     }

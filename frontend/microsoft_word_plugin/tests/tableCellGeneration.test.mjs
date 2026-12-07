@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { generateDocxFromJSON } from "../src/components/js/docxJsonConverter.js";
+
+function fixture(t, { middle = false, misplaced = false } = {}) {
+  const previousWord = globalThis.Word;
+  t.after(() => { globalThis.Word = previousWord; });
+  const items = [];
+  const nullObject = { isNullObject: true, load() {} };
+  let nextId = 111111110;
+  let cellAppends = 0;
+  const collection = (cell) => ({
+    get items() { return items.filter(p => p.cell === cell); },
+    load() {}
+  });
+  const table = {
+    parentTableOrNullObject: nullObject,
+    insertParagraph(value, location) {
+      assert.equal(location, "After");
+      const p = paragraph(value, null, false);
+      const last = items.findLastIndex(p => p.cell);
+      items.splice(last + 1, 0, p);
+      return p;
+    }
+  };
+  function createCell() {
+    const cell = { isNullObject: false, load() {}, parentTable: table };
+    cell.body = {
+      paragraphs: collection(cell),
+      getRange(location) {
+        assert.equal(location, "Whole");
+        return { cell };
+      },
+      insertParagraph(value, location) {
+        assert.equal(location, "End");
+        cellAppends++;
+        const p = paragraph(value, misplaced ? null : cell, false);
+        const index = items.findLastIndex(p => p.cell === cell);
+        items.splice(index + 1, 0, p);
+        return p;
+      }
+    };
+    return cell;
+  }
+  const a = createCell(), b = createCell();
+  function paragraph(text, cell, original = true) {
+    const p = {
+      text, cell, style: "original", font: {}, firstLineIndent: 12,
+      bookmarks: original ? [`_${++nextId}_p`] : [],
+      parentTableCellOrNullObject: cell || nullObject,
+      getRange(location) {
+        return {
+          parentContentControlOrNullObject: nullObject,
+          getBookmarks: () => ({ value: p.bookmarks }),
+          insertBookmark: name => p.bookmarks.push(name),
+          insertText(value, insertLocation) {
+            assert.equal(location, p.cell ? "Content" : "End");
+            assert.equal(insertLocation, "End");
+            p.text += value;
+          },
+          compareLocationWith(range) {
+            assert.equal(location, "Whole");
+            return { value: p.cell === range.cell ? "Inside" : "After" };
+          }
+        };
+      },
+      insertParagraph(value, location) {
+        assert.equal(location, "After");
+        const index = items.indexOf(p);
+        // Model the host's ambiguous "After" at the last cell paragraph:
+        // the caller must use cell.body.insertParagraph instead.
+        const sameCell = items[index + 1]?.cell === p.cell ? p.cell : null;
+        const inserted = paragraph(value, sameCell, false);
+        items.splice(index + 1, 0, inserted);
+        return inserted;
+      },
+      delete() { items.splice(items.indexOf(p), 1); },
+      search() { return { items: [{ font: {} }], load() {} }; }
+    };
+    return p;
+  }
+  const before = paragraph("before", null);
+  const anchor = paragraph("anchor", a);
+  const existing = middle ? paragraph("existing", a) : null;
+  const neighbor = paragraph("neighbor", b);
+  const after = paragraph("after", null);
+  items.push(before, anchor, ...(existing ? [existing] : []), neighbor, after);
+  globalThis.Word = {
+    InsertLocation: { after: "After", end: "End" },
+    run: callback => callback({
+      document: { body: { paragraphs: { items, load() {} } } },
+      async sync() {}
+    })
+  };
+  return { items, a, anchor, existing, neighbor, after, get cellAppends() { return cellAppends; } };
+}
+
+const title = ["center", 18, 0, 0, 0, 0, 0, "title", 0];
+const body = ["left", 18, 0, 0, 24, 0, 0, "body", 0];
+const paragraphs = [
+  { pStyle: title, runs: [{ text: "Heading" }] },
+  { pStyle: body, runs: [{ text: "First" }, { text: " sentence" }] },
+  { pStyle: body, runs: [] }
+];
+
+for (const middle of [false, true]) {
+  test(`Word generates styled independent paragraphs inside a cell (middle=${middle})`, async t => {
+    const f = fixture(t, { middle });
+    const result = await generateDocxFromJSON({ paragraphs }, "111111112");
+    assert.equal(result.success, true, result.error);
+    const own = f.items.filter(p => p.cell === f.a);
+    assert.deepEqual(own.map(p => p.text), ["anchor", "Heading", "First sentence", "", ...(middle ? ["existing"] : [])]);
+    assert.deepEqual(own.map(p => p.style), ["original", "title", "body", "body", ...(middle ? ["original"] : [])]);
+    assert.equal(own[2].firstLineIndent, 24);
+    assert.equal(f.cellAppends, middle ? 0 : 3);
+    assert.equal(f.neighbor.text, "neighbor");
+    assert.equal(f.after.text, "after");
+    assert.equal(result.insertedParaIDs.length, 3);
+    assert.equal(result.nextInsertScope, "after_paragraph");
+  });
+}
+
+test("Word explicitly inserts outside the table with after_table", async t => {
+  const f = fixture(t);
+  const r = await generateDocxFromJSON({ paragraphs, insertScope: "after_table" }, "111111112");
+  assert.equal(r.success, true, r.error);
+  assert.deepEqual(f.items.map(p => p.text), ["before", "anchor", "neighbor", "Heading", "First sentence", "", "after"]);
+  assert.equal(f.items.filter(p => p.cell).length, 2);
+});
+
+test("Word refuses to write into a paragraph unexpectedly placed outside the cell", async t => {
+  const f = fixture(t, { misplaced: true });
+  const r = await generateDocxFromJSON({ paragraphs }, "111111112");
+  assert.match(r.error, /目标单元格/);
+  assert.deepEqual(f.items.map(p => p.text), ["before", "anchor", "neighbor", "after"]);
+});
+
+test("Word rejects raw paragraph separators and nested tables before insertion", async t => {
+  const f = fixture(t);
+  for (const data of [
+    { paragraphs: [{ runs: [{ text: "a\rb" }] }] },
+    { paragraphs: [{ tables: [{ rows: 1, columns: 1, cells: [[{ paragraphs: [] }]] }] }] },
+    { paragraphs, insertScope: "invalid" }
+  ]) {
+    const r = await generateDocxFromJSON(data, "111111112");
+    assert.ok(r.error);
+    assert.deepEqual(f.items.map(p => p.text), ["before", "anchor", "neighbor", "after"]);
+  }
+});

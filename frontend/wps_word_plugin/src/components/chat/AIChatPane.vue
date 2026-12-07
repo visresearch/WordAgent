@@ -393,7 +393,7 @@ export default {
           typeof output.document === 'object' &&
           (output.document.paragraphs || output.document.tables || output.document.images)
         ) {
-          return output.document;
+          return { ...output.document, insertScope: output.insertScope ?? output.document.insertScope };
         }
         return null;
       };
@@ -2056,7 +2056,7 @@ export default {
           data.content.document &&
           typeof data.content.document === 'object' &&
           (data.content.document.paragraphs || data.content.document.tables || data.content.document.images)
-            ? data.content.document
+            ? { ...data.content.document, insertScope: data.content.insertScope ?? data.content.document.insertScope }
             : data.content;
         const insItem = {
           documentJson,
@@ -2331,7 +2331,8 @@ export default {
         sendResult({
           success: true,
           docId: insItem.docId,
-          lastParagraph: result.lastParagraph || null
+          lastParagraph: result.lastParagraph || null,
+          nextInsertScope: result.nextInsertScope
         });
         return true;
       } catch (e) {

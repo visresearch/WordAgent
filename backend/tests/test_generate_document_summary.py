@@ -61,6 +61,48 @@ class GenerateDocumentSummaryTests(unittest.TestCase):
         )
         self.assertEqual(events[0]["requestId"], events[1]["requestId"])
         self.assertEqual(events[1]["content"], "📝 文档已生成")
+        self.assertEqual(events[0]["content"]["insertScope"], "after_paragraph")
+        self.assertEqual(result["nextInsertScope"], "after_paragraph")
+
+    def test_explicit_table_scope_roundtrips_and_next_append_uses_returned_scope(self):
+        events = []
+        document = DocumentOutput(paragraphs=[], styles={})
+        with (
+            patch("app.services.tools.document_tools.get_stream_writer", return_value=events.append),
+            patch(
+                "app.services.tools.document_tools._wait_for_frontend_response",
+                return_value={
+                    "success": True,
+                    "lastParagraph": {"paraID": 1234, "paraIndex": 5},
+                    "nextInsertScope": "after_table",
+                },
+            ),
+        ):
+            result = _generate_document_impl(document, 9, 123, "after_table")
+
+        self.assertEqual(events[0]["content"]["insertScope"], "after_table")
+        self.assertEqual(result["insertScope"], "after_table")
+        self.assertEqual(result["nextInsertScope"], "after_table")
+        self.assertIn("insertScope=after_table", result["meaning"])
+
+    def test_after_table_cannot_use_document_start(self):
+        document = DocumentOutput(paragraphs=[], styles={})
+        with self.assertRaisesRegex(ValueError, "after_table"):
+            _generate_document_impl(document, 9, 0, "after_table")
+
+    def test_rejected_generation_does_not_report_success_to_chat(self):
+        events = []
+        document = DocumentOutput(paragraphs=[], styles={})
+        with (
+            patch("app.services.tools.document_tools.get_stream_writer", return_value=events.append),
+            patch(
+                "app.services.tools.document_tools._wait_for_frontend_response",
+                return_value={"success": False, "error": "无法确认锚点所属单元格"},
+            ),
+        ):
+            result = _generate_document_impl(document, 9, 123)
+        self.assertFalse(result["success"])
+        self.assertTrue(events[-1]["content"].startswith("⚠️ 文档生成失败"))
 
     def test_omits_unavailable_page_fields_from_agent_result(self):
         frontend_response = {

@@ -45,6 +45,7 @@ from app.services.llm_client import init_chat_model_with_reasoning, resolve_mode
 from app.services.memory import build_runtime_thread_id
 from app.services.human_input import pending_questions
 from app.services.agent.middleware import build_agent_middleware
+from app.services.middleware.model_stream_retry import is_transient_model_error
 from app.services.middleware.notifying_summarization import MAX_CONTEXT_TOKENS
 from app.services.tools.tool_log import build_tool_json, set_current_tool_log
 from app.services.tools.callback import _current_stop_event
@@ -334,18 +335,7 @@ def _extract_thinking_content(content) -> str:
 
 def _is_transient_stream_error(exc: Exception) -> bool:
     """判断是否是可重试的流式网络错误。"""
-    text = str(exc).lower()
-    transient_signals = [
-        "incomplete chunked read",
-        "peer closed connection",
-        "server disconnected",
-        "stream disconnected before completion",
-        "stream closed before response.completed",
-        "connection reset",
-        "read timeout",
-        "remoteprotocolerror",
-    ]
-    return any(sig in text for sig in transient_signals)
+    return is_transient_model_error(exc)
 
 
 def _is_context_overflow_error(exc: Exception) -> bool:
@@ -551,8 +541,9 @@ async def process_writing_request_stream(
         has_tool_result = bool(resume_tool_log)
         _collected_text_parts: list[str] = []
         _assistant_text_for_memory_parts: list[str] = []
-        _has_streamed_text_chunks = False
         _pending_text_chunks: list[str] = []
+        _completed_model_message_ids: set[str] = set()
+        _streamed_reasoning_ids: set[str] = set()
         _agent_turn_count = 0
         _last_input_tokens = 0
         _request_token_usage = {"input_tokens": 0, "output_tokens": 0, "cached_tokens": 0}
@@ -622,28 +613,14 @@ async def process_writing_request_stream(
                     "config": _config,
                 }
 
-                max_attempts = 2
-                for attempt in range(1, max_attempts + 1):
-                    if stop_event.is_set():
-                        break
-                    has_any_stream_item = False
-                    try:
-                        async with aclosing(app.astream(**stream_kwargs)) as response:
-                            async for stream_item in response:
-                                has_any_stream_item = True
-                                if stop_event.is_set() or is_stop_requested(chat_id):
-                                    break
-                                await queue.put(stream_item)
-                        return
-                    except Exception as e:
-                        if _is_context_overflow_error(e):
-                            logger.error(f"[Agent] ⚠️ 摘要后上下文仍超限（{e}）")
-                            raise
-                        if attempt < max_attempts and (not has_any_stream_item) and _is_transient_stream_error(e):
-                            logger.error(f"[Agent] ⚠️ 流式连接异常（第 {attempt} 次）: {e}，准备重试")
-                            await asyncio.sleep(0.5)
-                            continue
-                        raise
+                # Transport retries are scoped to the model middleware. Never
+                # resubmit the graph input or replay completed tool operations.
+                if not stop_event.is_set():
+                    async with aclosing(app.astream(**stream_kwargs)) as response:
+                        async for stream_item in response:
+                            if stop_event.is_set() or is_stop_requested(chat_id):
+                                break
+                            await queue.put(stream_item)
             except Exception as e:
                 event_type = "context_overflow" if _is_context_overflow_error(e) else "error"
                 await queue.put((event_type, str(e)))
@@ -687,6 +664,22 @@ async def process_writing_request_stream(
                     )
                     yield f"data: {json.dumps(pending, ensure_ascii=False)}\n\n"
 
+            # LangGraph can deduplicate a completed AIMessage against its
+            # earlier chunks in messages mode. The model node update is the
+            # authoritative completed response, even after an LLM retry.
+            if input_type == "updates" and isinstance(chunk, dict):
+                model_update = chunk.get("model")
+                if isinstance(model_update, dict):
+                    completed = next(
+                        (
+                            msg for msg in reversed(model_update.get("messages") or [])
+                            if isinstance(msg, AIMessage) and not isinstance(msg, AIMessageChunk)
+                        ),
+                        None,
+                    )
+                    if completed is not None:
+                        input_type, chunk = "messages", (completed, {"langgraph_node": "model"})
+
             if input_type == "messages":
                 if not chunk or len(chunk) == 0:
                     continue
@@ -700,18 +693,17 @@ async def process_writing_request_stream(
                     continue
                 content = msg.content
 
-                # reasoning_content 透传（OpenAI/DeepSeek）
-                if isinstance(msg, AIMessageChunk):
-                    reasoning_content = getattr(msg, "additional_kwargs", {}).get("reasoning_content")
-                    if show_thinking and reasoning_content:
-                        yield f"data: {json.dumps({'type': 'thinking', 'content': reasoning_content}, ensure_ascii=False)}\n\n"
-
                 # AIMessage：完整响应，追踪历史和 token
-                if isinstance(msg, AIMessage):
+                if isinstance(msg, AIMessage) and not isinstance(msg, AIMessageChunk):
+                    if msg.id and msg.id in _completed_model_message_ids:
+                        continue
+                    if msg.id:
+                        _completed_model_message_ids.add(msg.id)
                     _conversation_history.append(msg)
                     normalized_usage = _message_token_usage(msg)
                     for key in _request_token_usage:
-                        _request_token_usage[key] += normalized_usage[key]
+                        _request_token_usage[key] += normalized_usage[key] or _chunk_token_usage[key]
+                        _chunk_token_usage[key] = 0
                     if normalized_usage["input_tokens"] > 0:
                         _last_input_tokens = normalized_usage["input_tokens"]
                         tokens_k = _last_input_tokens / 1000
@@ -730,19 +722,45 @@ async def process_writing_request_stream(
                     if any(normalized_chunk_usage.values()):
                         for key in _chunk_token_usage:
                             _chunk_token_usage[key] += normalized_chunk_usage[key]
+                        if normalized_chunk_usage["input_tokens"] > 0:
+                            _last_input_tokens = normalized_chunk_usage["input_tokens"]
+                            yield f"data: {json.dumps({'type': 'token_stats', 'current_tokens': _last_input_tokens, 'max_tokens': MAX_CONTEXT_TOKENS}, ensure_ascii=False)}\n\n"
+                    reasoning_content = getattr(msg, "additional_kwargs", {}).get("reasoning_content")
+                    if show_thinking and reasoning_content:
+                        if msg.id:
+                            _streamed_reasoning_ids.add(msg.id)
+                        yield f"data: {json.dumps({'type': 'thinking', 'content': reasoning_content}, ensure_ascii=False)}\n\n"
+                    if show_thinking and isinstance(content, list):
+                        for block in content:
+                            if isinstance(block, dict) and block.get("type") in {
+                                "thinking", "reasoning", "reasoning_content", "summary_text"
+                            }:
+                                thinking_text = _extract_thinking_content(block)
+                                if thinking_text:
+                                    if msg.id:
+                                        _streamed_reasoning_ids.add(msg.id)
+                                    yield f"data: {json.dumps({'type': 'thinking', 'content': thinking_text}, ensure_ascii=False)}\n\n"
                     if getattr(msg, "tool_call_chunks", None) or getattr(msg, "tool_calls", None):
                         _pending_text_chunks.clear()
                         continue
                     tagged_thinking = _extract_tagged_thinking_content(msg.content)
                     if show_thinking and tagged_thinking:
+                        if msg.id:
+                            _streamed_reasoning_ids.add(msg.id)
                         yield f"data: {json.dumps({'type': 'thinking', 'content': tagged_thinking}, ensure_ascii=False)}\n\n"
                     normalized = _extract_text_content(msg.content)
                     if normalized:
                         _pending_text_chunks.append(normalized)
+                    # Do not present an incomplete attempt as a final answer.
+                    # Its text is committed only when the model completes.
+                    continue
 
                 # ToolMessage：工具执行结果
                 if isinstance(msg, ToolMessage):
                     _pending_text_chunks.clear()
+                    for key in _request_token_usage:
+                        _request_token_usage[key] += _chunk_token_usage[key]
+                        _chunk_token_usage[key] = 0
                     _conversation_history.append(msg)
                     _agent_turn_count += 1
                     tool_name = getattr(msg, "name", "")
@@ -765,6 +783,7 @@ async def process_writing_request_stream(
 
                 # AIMessage：处理 content blocks（thinking/reasoning）
                 if isinstance(msg, AIMessage):
+                    emit_final_thinking = show_thinking and msg.id not in _streamed_reasoning_ids
                     if isinstance(content, list):
                         for block in content:
                             if isinstance(block, dict):
@@ -772,27 +791,26 @@ async def process_writing_request_stream(
 
                                 if block_type in {"thinking", "reasoning", "reasoning_content", "summary_text"}:
                                     thinking_text = _extract_thinking_content(block)
-                                    if show_thinking and thinking_text:
+                                    if emit_final_thinking and thinking_text:
                                         yield f"data: {json.dumps({'type': 'thinking', 'content': thinking_text}, ensure_ascii=False)}\n\n"
                                     continue
 
                                 if block_type in {"text", "output_text"}:
                                     raw_text = block.get("text", "") or block.get("content", "")
                                     tagged_thinking = _extract_tagged_thinking_content(raw_text)
-                                    if show_thinking and tagged_thinking:
+                                    if emit_final_thinking and tagged_thinking:
                                         yield f"data: {json.dumps({'type': 'thinking', 'content': tagged_thinking}, ensure_ascii=False)}\n\n"
                                     text = _extract_text_content(raw_text)
                                     if text:
                                         _collected_text_parts.append(text)
-                                        if not _has_streamed_text_chunks:
-                                            _pending_text_chunks.clear()
-                                            _assistant_text_for_memory_parts.append(text)
-                                            yield f"data: {json.dumps({'type': 'text', 'content': text}, ensure_ascii=False)}\n\n"
+                                        _pending_text_chunks.clear()
+                                        _assistant_text_for_memory_parts.append(text)
+                                        yield f"data: {json.dumps({'type': 'text', 'content': text}, ensure_ascii=False)}\n\n"
                         continue
 
                     # 普通文本
                     tagged_thinking = _extract_tagged_thinking_content(content)
-                    if show_thinking and tagged_thinking:
+                    if emit_final_thinking and tagged_thinking:
                         yield f"data: {json.dumps({'type': 'thinking', 'content': tagged_thinking}, ensure_ascii=False)}\n\n"
                     normalized_text = _extract_text_content(content)
                     if not normalized_text and _pending_text_chunks:
@@ -800,9 +818,8 @@ async def process_writing_request_stream(
                     if normalized_text:
                         _pending_text_chunks.clear()
                         _collected_text_parts.append(normalized_text)
-                        if not _has_streamed_text_chunks:
-                            _assistant_text_for_memory_parts.append(normalized_text)
-                            yield f"data: {json.dumps({'type': 'text', 'content': normalized_text}, ensure_ascii=False)}\n\n"
+                        _assistant_text_for_memory_parts.append(normalized_text)
+                        yield f"data: {json.dumps({'type': 'text', 'content': normalized_text}, ensure_ascii=False)}\n\n"
 
             elif input_type == "custom":
                 # stream_writer 输出（工具状态消息）
@@ -810,6 +827,13 @@ async def process_writing_request_stream(
                 logger.debug(f"[Agent] 自定义输出: {chunk}")
                 if chunk:
                     if isinstance(chunk, dict):
+                        if chunk.get("modelRetry"):
+                            # Keep completed tools and answers, but discard
+                            # the failed model attempt's uncommitted text.
+                            _pending_text_chunks.clear()
+                            for key in _request_token_usage:
+                                _request_token_usage[key] += _chunk_token_usage[key]
+                                _chunk_token_usage[key] = 0
                         if show_thinking or chunk.get("type") != "thinking":
                             yield f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n"
                     else:
@@ -852,7 +876,9 @@ async def process_writing_request_stream(
 
         # 返回完整对话（供记忆提取使用）和工具日志（供后端持久化使用）
         conversation_for_memory = {"user": user_content, "assistant": assistant_content}
-        final_token_usage = dict(_request_token_usage if any(_request_token_usage.values()) else _chunk_token_usage)
+        final_token_usage = {
+            key: _request_token_usage[key] + _chunk_token_usage[key] for key in _request_token_usage
+        }
         # A few OpenAI-compatible gateways omit usage in streaming responses.
         # Keep the dashboard useful with a conservative LangChain estimate.
         if final_token_usage["input_tokens"] <= 0:

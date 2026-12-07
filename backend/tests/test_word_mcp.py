@@ -54,7 +54,9 @@ def test_word_tool_discovery_and_all_seven_roundtrips(monkeypatch):
             "read_section_layout": {},
             "set_section_layout": {"settings": [{"section": 2, "pageStart": 1}]},
             "adjust_document": {"pageMarginsCm": {"left": 3}},
-            "generate_document": {"document": {"paragraphs": [], "styles": {}}, "insertParaID": 123},
+            "generate_document": {
+                "document": {"paragraphs": [], "styles": {}}, "insertParaID": 123, "insertScope": "after_table"
+            },
             "create_document": {},
         }
         with client.websocket_connect("/api/mcp/bridge?host=word") as socket:
@@ -62,6 +64,8 @@ def test_word_tool_discovery_and_all_seven_roundtrips(monkeypatch):
                 request = _roundtrip(client, socket, tool, {**args, "host": "word"})
                 assert request["tool"] == tool
                 assert "host" not in request["arguments"]
+                if tool == "generate_document":
+                    assert request["arguments"]["insertScope"] == "after_table"
                 if tool == "edit_document":
                     assert request["arguments"]["runs"][0]["rStyle"] == style
                     assert "styles" not in request["arguments"]

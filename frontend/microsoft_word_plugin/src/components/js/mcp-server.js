@@ -64,7 +64,8 @@ async function executeTool(tool, args) {
         if (tool === 'edit_document') result = await editDocxParagraph(args.paraID, args.runs);
         if (tool === 'insert_break') result = await insertBreakAfterParagraph(args.paraID, args.breakType);
         if (tool === 'generate_document') {
-          result = await generateDocxFromJSON(args.document, args.insertParaID);
+          const document = args.insertScope == null ? args.document : { ...args.document, insertScope: args.insertScope };
+          result = await generateDocxFromJSON(document, args.insertParaID);
         }
         return { ...checked(result, '文档操作失败'), docId: 0 };
       } finally {

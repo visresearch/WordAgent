@@ -17,7 +17,7 @@ from mcp.server.fastmcp import FastMCP
 
 from app.services.word_sections import SectionEdit
 from app.services.mcp_runtime import ControlledMcpApp
-from app.services.tools.schemas import DocumentOutput, DocumentQuery, PageMarginsCm, Run
+from app.services.tools.schemas import DocumentOutput, DocumentQuery, GenerationInsertScope, PageMarginsCm, Run
 
 Host = Literal["wps", "word"]
 
@@ -285,13 +285,17 @@ async def generate_document(
     insertParaID: int,
     docId: int = 0,
     host: Host | None = None,
+    insertScope: GenerationInsertScope = "after_paragraph",
 ) -> dict:
-    """Insert styled blocks after insertParaID (0 inserts at the start), including LaTeX formula runs in WPS."""
+    """Insert styled blocks after insertParaID. Table anchors stay in the same cell unless insertScope=after_table."""
+    if insertParaID == 0 and insertScope == "after_table":
+        raise ValueError("after_table requires a paragraph ID in the table")
     return await bridge.call(
         "generate_document",
         {
             "document": document.model_dump(exclude_none=True),
             "insertParaID": insertParaID,
+            "insertScope": insertScope,
             "docId": docId,
             "host": host,
         },

@@ -16,12 +16,14 @@ from app.core.config import get_temp_dir
 
 ViewMode = Literal["single", "combine"]
 RENDER_DPI = 120
+MAX_VIEW_PAGES = 2
+MAX_VISION_IMAGES = 2
 MAX_PDF_BYTES = 50 * 1024 * 1024
 # A 32-bit canvas with this area can already occupy 160 MB of RAM.
 MAX_RENDER_PIXELS = 40_000_000
-# Keep long images within common model input limits without resizing the saved PNG.
-_VISION_MAX_EDGE = 8_000
-_VISION_PNG_BYTES = 768 * 1024
+# Bound the model-bound payload independently of the original 120 DPI PNG.
+_VISION_MAX_EDGE = 2_000
+_VISION_MAX_BYTES = 160 * 1024
 
 
 def view_images(request_id: UUID, page_start: int, page_end: int, mode: ViewMode) -> list[tuple[str, Path]]:
@@ -151,25 +153,32 @@ def document_view_image_block(path: Path) -> dict:
     if image.isNull():
         raise ValueError("Unable to open the rendered document image.")
 
-    if (
-        resolved.suffix.lower() == ".png"
-        and max(image.width(), image.height()) <= _VISION_MAX_EDGE
-        and resolved.stat().st_size <= _VISION_PNG_BYTES
-    ):
-        payload = resolved.read_bytes()
-        mime = "image/png"
-    else:
-        if max(image.width(), image.height()) > _VISION_MAX_EDGE:
-            image = image.scaled(
-                _VISION_MAX_EDGE,
-                _VISION_MAX_EDGE,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-        encoded = QBuffer()
-        encoded.open(QIODevice.OpenModeFlag.WriteOnly)
-        if not image.save(encoded, "JPEG", 82):
-            raise ValueError("Unable to encode the rendered page for vision.")
-        payload = bytes(encoded.data())
-        mime = "image/jpeg"
-    return {"type": "image", "mime_type": mime, "base64": base64.b64encode(payload).decode("ascii")}
+    if max(image.width(), image.height()) > _VISION_MAX_EDGE:
+        image = image.scaled(
+            _VISION_MAX_EDGE,
+            _VISION_MAX_EDGE,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+
+    # Page layout inspection does not require lossless pixels. Keep the PNG
+    # on disk and produce a bounded JPEG only for the vision request.
+    while True:
+        for quality in (82, 72, 62, 52):
+            encoded = QBuffer()
+            encoded.open(QIODevice.OpenModeFlag.WriteOnly)
+            if not image.save(encoded, "JPEG", quality):
+                raise ValueError("Unable to encode the rendered page for vision.")
+            payload = bytes(encoded.data())
+            if len(payload) <= _VISION_MAX_BYTES:
+                return {"type": "image", "mime_type": "image/jpeg", "base64": base64.b64encode(payload).decode("ascii")}
+        long_edge = max(image.width(), image.height())
+        if long_edge <= 512:
+            raise ValueError("Unable to compress the rendered page within the vision payload limit.")
+        smaller = max(512, int(long_edge * 0.8))
+        image = image.scaled(
+            smaller,
+            smaller,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )

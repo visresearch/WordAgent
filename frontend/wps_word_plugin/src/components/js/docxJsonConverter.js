@@ -364,6 +364,7 @@ function normalizeDocumentJsonInput(jsonData) {
     return {
       ...jsonData.document,
       insertParaID: jsonData.insertParaID ?? jsonData.document.insertParaID,
+      insertScope: jsonData.insertScope ?? jsonData.document.insertScope,
       docId: jsonData.docId ?? jsonData.document.docId
     };
   }
@@ -2459,6 +2460,103 @@ function generateTable(doc, tableData, currentPos, styles, formulas = new Map())
   return table.Range.End;
 }
 
+// Resolve ownership from the anchor paragraph itself, not from its end
+// position: the end of a cell's final paragraph can point to the next cell.
+function resolveInsertionTableContext(doc, anchorRange) {
+  const start = Number(anchorRange.Start);
+  const end = Number(anchorRange.End);
+  const tables = [];
+  const docTables = doc.Content?.Tables ?? doc.Tables;
+  for (let i = 1; i <= (docTables?.Count || 0); i++) {
+    const table = docTables.Item(i);
+    const range = table.Range;
+    tables.push({ table, start: Number(range.Start), end: Number(range.End) });
+  }
+  const containingTables = tables.filter(item => item.start <= start && start < item.end);
+  const cells = [];
+  const collectCells = (collection) => {
+    for (let i = 1; i <= (collection?.Count || 0); i++) {
+      try {
+        const cell = collection.Item(i);
+        const range = cell.Range;
+        const cellStart = Number(range.Start);
+        const cellEnd = Number(range.End);
+        if (cellStart <= start && start < cellEnd && end <= cellEnd) {
+          cells.push({ cell, start: cellStart, end: cellEnd });
+        }
+      } catch (e) {}
+    }
+  };
+  try { collectCells(anchorRange.Cells); } catch (e) {}
+  if (!cells.length && containingTables.length) {
+    // Some WPS versions do not expose Cells on a paragraph Range. Use the
+    // containing table's native cells, never infer a cell from text alone.
+    for (const item of containingTables) {
+      try { collectCells(item.table.Range.Cells ?? item.table.Cells); } catch (e) {}
+    }
+  }
+  cells.sort((a, b) => (a.end - a.start) - (b.end - b.start));
+  containingTables.sort((a, b) => (b.end - b.start) - (a.end - a.start));
+  let inTable = containingTables.length > 0 || cells.length > 0;
+  try { inTable ||= [true, 1, -1].includes(anchorRange.Information?.(12)); } catch (e) {}
+  return { tables, containingTables, cell: cells[0]?.cell ?? null, inTable };
+}
+
+function paragraphContentEndBeforeMark(doc, range) {
+  const start = Number(range.Start);
+  const original = String(range.Text || '');
+  if (!/[\r\u0007]$/.test(original)) {
+    throw new Error('无法确认目标段落的原生结束符，尚未插入');
+  }
+  // WPS may expose two text characters (\r\u0007) for one native range
+  // position. Determine the actual content boundary from native subranges.
+  let end = Math.max(start, Number(range.End) - 1);
+  let text = String(doc.Range(start, end).Text || '');
+  while (end > start && /[\r\u0007]$/.test(text)) {
+    end--;
+    text = String(doc.Range(start, end).Text || '');
+  }
+  if (text !== original.replace(/[\r\u0007]+$/, '')) {
+    throw new Error('无法安全定位段落结束符前的插入位置，尚未插入');
+  }
+  return end;
+}
+
+function isParagraphInNativeCell(paragraph, cell) {
+  if (!paragraph) return false;
+  const range = paragraph.Range;
+  const cellRange = cell.Range;
+  const start = Number(range.Start);
+  const end = Number(range.End);
+  const cellStart = Number(cellRange.Start);
+  const cellEnd = Number(cellRange.End);
+  if (!(start >= cellStart && start < cellEnd && end <= cellEnd)) return false;
+  // An outer cell also geometrically contains nested-table cells. Prefer
+  // the paragraph's innermost native cell when WPS exposes it.
+  try {
+    const matches = [];
+    const cells = range.Cells;
+    for (let i = 1; i <= (cells?.Count || 0); i++) {
+      const candidate = cells.Item(i).Range;
+      const s = Number(candidate.Start), e = Number(candidate.End);
+      if (s <= start && start < e && end <= e) matches.push({ start: s, end: e });
+    }
+    matches.sort((a, b) => (a.end - a.start) - (b.end - b.start));
+    if (matches.length) return matches[0].start === cellStart && matches[0].end === cellEnd;
+  } catch (e) {}
+  return true;
+}
+
+function assertCellInsertionPosition(cell, position, expectedStart = null) {
+  if (!cell) return;
+  const range = cell.Range;
+  const start = Number(range.Start);
+  if ((expectedStart !== null && start !== expectedStart) ||
+      !Number.isInteger(position) || position < start || position >= Number(range.End)) {
+    throw new Error('无法确认插入位置仍位于目标单元格，已停止写入；请重新读取文档核对');
+  }
+}
+
 /**
  * 从 JSON 数据生成 Word 文档
  * @param {Object} jsonData - JSON 数据
@@ -2468,6 +2566,7 @@ function generateTable(doc, tableData, currentPos, styles, formulas = new Map())
  */
 function generateDocxFromJSON(jsonData, doc, insertParaID) {
   let formulaInsertion;
+  let cellInsertionStarted = false;
   try {
     jsonData = normalizeDocumentJsonInput(jsonData);
 
@@ -2479,6 +2578,13 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
     }
 
     const insertAtDocumentStart = isDocumentStartInsertParaID(insertParaID);
+    const insertScope = jsonData.insertScope ?? 'after_paragraph';
+    if (!['after_paragraph', 'after_table'].includes(insertScope)) {
+      return { error: 'insertScope 必须为 after_paragraph 或 after_table' };
+    }
+    if (insertAtDocumentStart && insertScope === 'after_table') {
+      return { error: 'after_table 需要表格内的真实段落 ID，不能使用 insertParaID=0' };
+    }
     const normalizedInsertParaID = insertAtDocumentStart ? 0 : normalizeParagraphParaID(insertParaID);
     if (normalizedInsertParaID === null) {
       return { error: 'generate_document 缺少有效 insertParaID；文档开头请传 0，其他位置请传真实 paraID' };
@@ -2516,6 +2622,9 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
 
     // 确定插入起始位置
     let currentPos;
+    let targetCell = null;
+    let targetCellStart = null;
+    let splitAnchorMark = false;
     if (insertAtDocumentStart) {
       currentPos = doc.Content.Start;
       console.log('[generateDocxFromJSON] 将从文档起点插入');
@@ -2534,45 +2643,61 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
       if (targetIndex < 0) {
         return { error: `insertParaID ${insertParaID} 未找到，请重新读取/搜索当前文档后再插入` };
       }
-      currentPos = doc.Paragraphs.Item(targetIndex).Range.End; // WPS 1-based，插在目标段落后
-    }
-    if (!Number.isInteger(currentPos) || currentPos < 0) {
-      return { error: `无法定位 insertParaID=${insertParaID} 的插入位置` };
-    }
-
-    // 防御：如果插入位置在表格内部，跳转到该表格之后的首个段落
-    // 避免新内容（尤其是新表格）被嵌套到旧表格单元格内
-    // 注意：不能直接用 tblRange.End 作为插入点，WPS 中在该位置插入文本仍可能落入表格
-    try {
-      const docTables = doc.Content.Tables;
-      if (!insertAtDocumentStart && docTables && docTables.Count > 0) {
-        for (let ti = 1; ti <= docTables.Count; ti++) {
-          const tbl = docTables.Item(ti);
-          const tblRange = tbl.Range;
-          if (currentPos >= tblRange.Start && currentPos <= tblRange.End) {
-            console.log(`[generateDocxFromJSON] 插入位置(${currentPos})在表格内部(${tblRange.Start}-${tblRange.End})，寻找表格后安全位置`);
-            // 找到第一个在表格后面的段落；无法定位时停止，不猜测文档末尾。
-            const totalP = doc.Paragraphs.Count;
-            let safePos = null;
-            const scanStart = 1;
-            for (let pi = scanStart; pi <= totalP; pi++) {
-              const pStart = doc.Paragraphs.Item(pi).Range.Start;
-              if (pStart >= tblRange.End) {
-                safePos = pStart;
-                break;
-              }
-            }
-            if (safePos === null) {
-              return { error: '无法定位表格后的插入位置，请使用表格外的段落 ID' };
-            }
-            console.log(`[generateDocxFromJSON] 调整到表格后方: ${safePos}`);
-            currentPos = safePos;
+      const anchor = doc.Paragraphs.Item(targetIndex);
+      const anchorRange = anchor.Range;
+      currentPos = Number(anchorRange.End);
+      const tableContext = resolveInsertionTableContext(doc, anchorRange);
+      if (insertScope === 'after_table') {
+        // Moving outside a table is now explicit, never an automatic
+        // substitution for a paragraph anchor.
+        const outerTable = tableContext.containingTables[0];
+        if (!outerTable) return { error: 'after_table 需要表格内的段落 ID，尚未插入' };
+        let following = null;
+        for (let pi = 1; pi <= totalParas; pi++) {
+          const range = doc.Paragraphs.Item(pi).Range;
+          if (Number(range.Start) >= outerTable.end) {
+            following = range;
             break;
           }
         }
+        if (!following || resolveInsertionTableContext(doc, following).inTable) {
+          return { error: '无法确认表格后存在安全的独立段落，尚未插入' };
+        }
+        currentPos = Number(following.Start);
+      } else if (tableContext.inTable) {
+        targetCell = tableContext.cell;
+        if (!targetCell) return { error: '无法确认锚点所属的表格单元格，尚未插入' };
+        targetCellStart = Number(targetCell.Range.Start);
+        if (processedElements.some(element => element.type === 'table')) {
+          return { error: '表格内生成仅支持段落、图片和公式；如需在表格外生成新表格，请使用 insertScope=after_table，尚未插入' };
+        }
+        if (processedElements.some(element => (element.data.runs || []).some(run =>
+          typeof run.text === 'string' && /[\r\n\f\u0007]/.test(run.text)
+        ))) {
+          return { error: '表格内生成必须以独立 paragraphs 分段，run.text 不得包含段落或单元格结束符，尚未插入' };
+        }
+        const following = targetIndex < totalParas ? doc.Paragraphs.Item(targetIndex + 1) : null;
+        if (!isParagraphInNativeCell(following, targetCell)) {
+          // Last paragraph in this cell: split BEFORE the existing native
+          // cell ending, and let the final generated paragraph own that mark.
+          currentPos = paragraphContentEndBeforeMark(doc, anchorRange);
+          splitAnchorMark = true;
+        } else if (Number(following.Range.Start) !== currentPos) {
+          return { error: '无法确认单元格内相邻段落的边界，尚未插入' };
+        }
+        assertCellInsertionPosition(targetCell, currentPos, targetCellStart);
+      } else if (tableContext.tables.some(item => item.start <= currentPos && currentPos < item.end)) {
+        // A body paragraph ending at the next table's start must not insert
+        // into that table. Split its own mark to stay before the table.
+        if (processedElements.some(element => element.type === 'table')) {
+          return { error: '锚点紧邻表格，无法安全插入新表格；请使用表格外的独立段落，尚未插入' };
+        }
+        currentPos = paragraphContentEndBeforeMark(doc, anchorRange);
+        splitAnchorMark = true;
       }
-    } catch (e) {
-      return { error: '表格位置检测失败: ' + e.message };
+    }
+    if (!Number.isInteger(currentPos) || currentPos < 0) {
+      return { error: `无法定位 insertParaID=${insertParaID} 的插入位置` };
     }
 
     if (formulas.size && !canInsertFormula(doc.Range(currentPos, currentPos))) {
@@ -2583,16 +2708,31 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
     const originalEnd = doc.Content.End;
     // When inserting before an unused final paragraph mark, let the final
     // generated paragraph own that mark rather than leaving a blank behind.
-    const reuseFinalMark = originalEnd - currentPos === 1 &&
-      doc.Range(currentPos, originalEnd).Text === '\r';
+    const reuseFinalMark = splitAnchorMark || (originalEnd - currentPos === 1 &&
+      doc.Range(currentPos, originalEnd).Text === '\r');
     if (formulas.size) formulaInsertion = { start: insertStartPos, endBefore: doc.Content.End };
     const insertedParagraphStyles = [];
-    const docUsableWidth = getDocumentUsableWidth(doc);
+    let docUsableWidth = getDocumentUsableWidth(doc);
+    if (targetCell) {
+      try {
+        const cellWidth = Number(targetCell.Width);
+        const padding = Number(targetCell.LeftPadding || 0) + Number(targetCell.RightPadding || 0);
+        if (cellWidth > padding) docUsableWidth = Math.min(docUsableWidth, cellWidth - padding);
+      } catch (e) {}
+      cellInsertionStarted = processedElements.length > 0;
+    }
+    if (splitAnchorMark && processedElements.length) {
+      assertCellInsertionPosition(targetCell, currentPos, targetCellStart);
+      doc.Range(currentPos, currentPos).Text = '\r';
+      currentPos += 1;
+      assertCellInsertionPosition(targetCell, currentPos, targetCellStart);
+    }
 
     for (let i = 0; i < processedElements.length; i++) {
       const element = processedElements[i];
 
       if (element.type === 'paragraph') {
+        assertCellInsertionPosition(targetCell, currentPos, targetCellStart);
         const para = element.data;
         const insertMark = i < processedElements.length - 1 || !reuseFinalMark;
 
@@ -2605,6 +2745,7 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
         if (isEmptyParagraph(para)) {
           const paraStartPos = currentPos;
           if (insertMark) {
+            assertCellInsertionPosition(targetCell, currentPos, targetCellStart);
             const range = doc.Range(currentPos, currentPos);
             range.Text = '\r';
             currentPos += 1;
@@ -2618,19 +2759,22 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
 
         if (para.runs && para.runs.length > 0) {
           for (const run of para.runs) {
+            assertCellInsertionPosition(targetCell, currentPos, targetCellStart);
             const formula = formulas.get(run);
             if (formula) {
               currentPos = insertFormula(doc, currentPos, formula);
+              assertCellInsertionPosition(targetCell, currentPos, targetCellStart);
               continue;
             }
             // 检查是否是图片 run（没有 text 字段）
             const isImageRun = !run.text && run.url;
             if (isImageRun) {
-              const imageMaxWidth = Math.max(120, docUsableWidth - indentLeft - indentRight);
+              const imageMaxWidth = Math.max(targetCell ? 1 : 120, docUsableWidth - indentLeft - indentRight);
               const charAdded = insertImage(doc, run, currentPos, imageMaxWidth);
               if (charAdded > 0) {
                 currentPos += charAdded;
               }
+              assertCellInsertionPosition(targetCell, currentPos, targetCellStart);
               continue;
             }
 
@@ -2643,6 +2787,7 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
             const rStyle = resolveStyle(styles, run.rStyle, DEFAULT_RSTYLE);
             const range = doc.Range(currentPos, currentPos);
             range.Text = runText;
+            assertCellInsertionPosition(targetCell, currentPos + runText.length, targetCellStart);
 
             const insertedRange = doc.Range(currentPos, currentPos + runText.length);
             const font = insertedRange.Font;
@@ -2710,6 +2855,7 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
 
         // 先建立段落边界，再设置段落格式。
         if (insertMark) {
+          assertCellInsertionPosition(targetCell, currentPos, targetCellStart);
           const range = doc.Range(currentPos, currentPos);
           range.Text = '\r';
           currentPos += 1;
@@ -2743,8 +2889,18 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
     // 段落结束符均已落定后应用 pStyle。尤其是向已有修订内容后继续
     // 写入时，WPS 否则可能用锚点空段落的格式覆盖英文摘要等后续内容。
     for (const item of insertedParagraphStyles) {
-      applyParagraphStyleAtPosition(doc, item.position, item.pStyle);
+      assertCellInsertionPosition(targetCell, item.position, targetCellStart);
+      if (targetCell) {
+        const paragraph = doc.Range(item.position, item.position).Paragraphs.Item(1);
+        if (!isParagraphInNativeCell(paragraph, targetCell) ||
+            Number(paragraph.Range.Start) !== item.position) {
+          throw new Error('新段落的边界无法核对，已停止设置格式');
+        }
+      }
+      const styled = applyParagraphStyleAtPosition(doc, item.position, item.pStyle);
+      if (targetCell && !styled) throw new Error('未能设置单元格内的新段落格式');
     }
+    assertCellInsertionPosition(targetCell, currentPos, targetCellStart);
 
     const lastParagraph = getParagraphLocationAtPosition(
       doc,
@@ -2752,6 +2908,10 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
         ? insertedParagraphStyles.at(-1).position
         : Math.max(insertStartPos, currentPos - 1)
     );
+    if (targetCell && processedElements.length && (!lastParagraph ||
+        !isParagraphInNativeCell(doc.Paragraphs.Item(lastParagraph.paraIndex + 1), targetCell))) {
+      throw new Error('未能确认最后一个生成段落仍位于目标单元格，请重新读取文档');
+    }
 
     revealInsertedRange(doc, insertStartPos, currentPos);
 
@@ -2773,7 +2933,8 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
       doc,
       startPos: insertStartPos,
       endPos: currentPos,
-      lastParagraph
+      lastParagraph,
+      nextInsertScope: processedElements.at(-1)?.type === 'table' ? 'after_table' : 'after_paragraph'
     };
   } catch (error) {
     if (formulaInsertion) {
@@ -2786,7 +2947,8 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
         return { error: `生成文档失败: ${error.message}。请重新读取目标区域，检查是否已写入部分内容。` };
       }
     }
-    return { error: '生成文档失败: ' + error.message };
+    return { error: '生成文档失败: ' + error.message + (cellInsertionStarted
+      ? '。可能已写入部分内容，请重新读取目标单元格后再操作。' : '') };
   }
 }
 

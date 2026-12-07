@@ -57,6 +57,8 @@ def test_mcp_lists_tools_and_roundtrips_through_wps_bridge(monkeypatch):
             tool["inputSchema"] for tool in listed.json()["result"]["tools"] if tool["name"] == "generate_document"
         )
         assert "insertParaID" in generate_schema["required"]
+        assert generate_schema["properties"]["insertScope"]["default"] == "after_paragraph"
+        assert generate_schema["properties"]["insertScope"]["enum"] == ["after_paragraph", "after_table"]
         assert "paraIndex" not in generate_schema["$defs"]["Paragraph"]["properties"]
         missing_anchor = _mcp_request(
             client,

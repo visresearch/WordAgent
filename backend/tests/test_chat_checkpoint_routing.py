@@ -116,7 +116,7 @@ def test_single_agent_summary_tokens_not_forwarded(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize("emitted_before_error", [False, True])
-def test_premature_responses_stream_disconnect_retries_only_before_graph_output(monkeypatch, emitted_before_error):
+def test_premature_responses_stream_disconnect_never_replays_graph(monkeypatch, emitted_before_error):
     calls = 0
 
     class FakeGraph:
@@ -151,13 +151,8 @@ def test_premature_responses_stream_disconnect_retries_only_before_graph_output(
         ]
 
     events = [json.loads(chunk[6:]) for chunk in asyncio.run(collect()) if chunk.startswith("data: {")]
-    if emitted_before_error:
-        assert calls == 1
-        assert any(event.get("type") == "error" and "流式连接中途断开" in event.get("content", "") for event in events)
-    else:
-        assert calls == 2
-        assert any(event.get("type") == "text" and event.get("content") == "重试成功" for event in events)
-        assert not any(event.get("type") == "error" for event in events)
+    assert calls == 1
+    assert any(event.get("type") == "error" and "流式连接中途断开" in event.get("content", "") for event in events)
 
 
 @pytest.mark.parametrize("memory_fails", [False, True])

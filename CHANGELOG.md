@@ -8,6 +8,7 @@
 - 添加模版画廊，完成仿写功能
 - 添加模版summary和模版writing skill
 - QtGUI添加设置界面
+- 添加LLM单次调用断流重试功能
 
 ### Fixed
 - 删除QtwebEngine，使用Qt原生代替，减小安装包体积

@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 MarginCm = Annotated[float, Field(ge=0, allow_inf_nan=False, strict=True)]
+GenerationInsertScope = Literal["after_paragraph", "after_table"]
 
 
 class PageMarginsCm(BaseModel):
