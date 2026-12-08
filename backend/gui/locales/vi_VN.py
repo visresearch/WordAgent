@@ -11,6 +11,9 @@ STRINGS = {
         "console": "Bảng điều khiển",
     },
     "settings": {
+        "updates": "Cập nhật",
+        "checkUpdates": "Kiểm tra cập nhật",
+        "installLatest": "Cập nhật lên phiên bản mới nhất",
         "appearance": "Giao diện",
         "theme": "Chế độ màu",
         "system": "Theo hệ thống",

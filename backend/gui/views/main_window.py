@@ -33,6 +33,7 @@ from .mcp_server_interface import McpServerInterface
 from .console_interface import ConsoleInterface
 from .dashboard_interface import DashboardInterface
 from gui.update.dialog import UpdateDialog
+from gui.update.controller import UpdateController
 from gui.i18n import subscribe_locale_changed, t
 
 
@@ -113,13 +114,14 @@ class MainWindow(QMainWindow):
         # --- 右侧内容区 ---
         self._stack = QStackedWidget()
 
-        self._homeInterface = HomeInterface(self)
-        self._homeInterface.updateActiveChanged.connect(self.updateActiveChanged)
+        self.updates = UpdateController(self)
+        self.updates.updateActiveChanged.connect(self.updateActiveChanged)
+        self._homeInterface = HomeInterface(self.updates, self)
         self._dashboardInterface = DashboardInterface(self)
         self._installInterface = InstallInterface(self)
         self._officeInstallInterface = OfficeInstallInterface(self)
         self._mcpServerInterface = McpServerInterface(self)
-        self._settingsInterface = SettingsInterface(self.preferences, self)
+        self._settingsInterface = SettingsInterface(self.preferences, self.updates, self)
         self._consoleInterface = ConsoleInterface(self)
 
         self._stack.addWidget(self._homeInterface)

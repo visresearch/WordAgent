@@ -10,7 +10,8 @@ from PySide6.QtWidgets import QApplication, QWidget
 from qfluentwidgets import ComboBox
 
 from gui import i18n
-from gui.views import home_interface, main_window
+from gui.views import main_window
+from gui.update import release
 
 
 @pytest.mark.parametrize("compacted", [True, False])
@@ -20,8 +21,8 @@ def test_language_picker_updates_navigation(monkeypatch, compacted):
     monkeypatch.setattr(i18n, "_current", "en-US")
     monkeypatch.setattr(i18n, "_write_to_user_settings", lambda _: None)
     monkeypatch.setattr(i18n, "_write_to_qsettings", lambda _: None)
-    monkeypatch.setattr(home_interface, "_read_local_version", lambda: "v1.0.0")
-    monkeypatch.setattr(home_interface.HomeInterface, "_check_latest_release_async", lambda self: None)
+    monkeypatch.setattr(release, "read_local_version", lambda: "v1.0.0")
+    monkeypatch.setattr(main_window.UpdateController, "check", lambda self: None)
     # Keep the real home page and navigation; other pages need no services here.
     for name in (
         "DashboardInterface",

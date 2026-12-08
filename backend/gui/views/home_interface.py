@@ -2,9 +2,8 @@
 
 import webbrowser
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QApplication,
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
@@ -24,9 +23,6 @@ from qfluentwidgets import (
 )
 from gui.i18n import subscribe_locale_changed, t
 from gui.preferences import DesktopSvg, SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
-from gui.update.dialog import UpdateDialog
-from gui.update.release import check_latest_release_async, has_newer_version
-from gui.update.release import read_local_version as _read_local_version
 
 
 class _InfoCard(CardWidget):
@@ -65,18 +61,13 @@ class _InfoCard(CardWidget):
 class HomeInterface(QWidget):
     """主页界面"""
 
-    updateCheckFinished = Signal(dict)
-    updateActiveChanged = Signal(bool)
-
     GITHUB_URL = "https://github.com/visresearch/WordAgent"
     WEBSITE_URL = "https://visresearch.github.io/WordAgent/"
 
-    def __init__(self, parent=None):
+    def __init__(self, updates, parent=None):
         super().__init__(parent)
         self.setObjectName("homeInterface")
-        self._current_version = _read_local_version()
-        self._update_check_result: dict | None = None
-        self.updateCheckFinished.connect(self._on_update_check_finished)
+        self.updates = updates
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(36, 32, 36, 36)
@@ -133,7 +124,7 @@ class HomeInterface(QWidget):
         sl.addWidget(self._status_label, 1)
 
         self._version_label = CaptionLabel(
-            t("home.version.current", version=self._current_version or t("home.version.unknown")), self
+            t("home.version.current", version=updates.current_version or t("home.version.unknown")), self
         )
         self._version_label.setTextColor(*SECONDARY_TEXT)
         sl.addWidget(self._version_label, alignment=Qt.AlignVCenter)
@@ -143,7 +134,7 @@ class HomeInterface(QWidget):
         sl.addWidget(self._update_label, alignment=Qt.AlignVCenter)
 
         self._download_button = PushButton(t("home.button.updateNow"), self)
-        self._download_button.clicked.connect(self._start_update)
+        self._download_button.clicked.connect(lambda: updates.install_available(self))
         self._download_button.hide()
         sl.addWidget(self._download_button, alignment=Qt.AlignVCenter)
 
@@ -189,7 +180,8 @@ class HomeInterface(QWidget):
 
         layout.addStretch(1)
         subscribe_locale_changed(self._retranslate)
-        QTimer.singleShot(0, self._check_latest_release_async)
+        updates.stateChanged.connect(self._on_update_changed)
+        self._render_update_status()
 
     def _retranslate(self, _locale=""):
         """Update all translatable labels on this page."""
@@ -197,7 +189,7 @@ class HomeInterface(QWidget):
         self._subtitle_label.setText(t("home.subtitle"))
         self._website_button.setText(t("home.button.website"))
         self._version_label.setText(
-            t("home.version.current", version=self._current_version or t("home.version.unknown"))
+            t("home.version.current", version=self.updates.current_version or t("home.version.unknown"))
         )
         self._download_button.setText(t("home.button.updateNow"))
         self._render_update_status()
@@ -209,34 +201,13 @@ class HomeInterface(QWidget):
     def _open_url(self, url: str):
         webbrowser.open(url)
 
-    def _start_update(self):
-        tag = (self._update_check_result or {}).get("latest_tag")
-        if not tag:
-            return
-        dialog = UpdateDialog(tag, self.window())
-        self.updateActiveChanged.emit(True)
-        try:
-            result = dialog.run_update()
-        finally:
-            self.updateActiveChanged.emit(False)
-        if result == dialog.DialogCode.Accepted:
-            # Bypass close-to-tray so the native installer can replace the running build.
-            QApplication.instance().exit(0)
-        elif dialog.job.error:
-            InfoBar.error(title=t("updater.failed"), content=dialog.job.error, parent=self, duration=8000)
-            self._check_latest_release_async()
-        dialog.deleteLater()
-
-    def _check_latest_release_async(self):
-        check_latest_release_async(self.updateCheckFinished.emit)
-
-    def _on_update_check_finished(self, result: dict):
-        self._update_check_result = result
+    def _on_update_changed(self):
         self._render_update_status(show_notification=True)
 
     def _render_update_status(self, *, show_notification: bool = False):
         """Translate the current result without restarting the check or repeating notifications."""
-        result = self._update_check_result
+        result = self.updates.result
+        self._update_label.setToolTip(self.updates.install_error or (result or {}).get("error", ""))
         self._download_button.hide()
         if result is None:
             self._update_label.setText(t("home.update.checking"))
@@ -244,19 +215,19 @@ class HomeInterface(QWidget):
             self._status_label.setText(t("home.status.runningChecking"))
             return
 
-        latest_tag = str(result.get("latest_tag", "")).strip()
         if not result.get("ok"):
             self._update_label.setText(t("home.update.failed"))
             self._update_label.setTextColor(*WARNING_TEXT)
             self._status_label.setText(t("home.status.runningNoUpdateInfo"))
             return
 
-        if has_newer_version(self._current_version, latest_tag):
+        latest_tag = self.updates.available_tag
+        if latest_tag:
             self._status_label.setText(t("home.status.newVersion", tag=latest_tag))
             self._update_label.setText(t("home.update.new", tag=latest_tag))
             self._update_label.setTextColor(*WARNING_TEXT)
             self._download_button.show()
-            if show_notification:
+            if show_notification and not self.updates.install_error:
                 InfoBar.warning(
                     title=t("home.infobar.newVersion.title"),
                     content=t("home.infobar.newVersion.content", tag=latest_tag),

@@ -11,6 +11,9 @@ STRINGS = {
         "console": "콘솔",
     },
     "settings": {
+        "updates": "업데이트",
+        "checkUpdates": "업데이트 확인",
+        "installLatest": "최신 버전으로 업데이트",
         "appearance": "모양",
         "theme": "테마",
         "system": "시스템 설정",

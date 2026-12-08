@@ -11,6 +11,9 @@ STRINGS = {
         "console": "Console",
     },
     "settings": {
+        "updates": "Updates",
+        "checkUpdates": "Check for updates",
+        "installLatest": "Update to latest version",
         "appearance": "Appearance",
         "theme": "Color mode",
         "system": "System",

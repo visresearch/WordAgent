@@ -16,17 +16,17 @@ from urllib.request import Request, urlopen
 from packaging.version import InvalidVersion, Version
 
 REPOSITORY = "https://github.com/visresearch/WordAgent"
-LATEST_API = "https://api.github.com/repos/visresearch/WordAgent/releases/latest"
+RELEASES_API = "https://api.github.com/repos/visresearch/WordAgent/releases?per_page=100"
 MIRROR = "https://gh-proxy.com/"
-PUBLISHED_RELEASE = "https://visresearch.github.io/WordAgent/desktop-release.json"
+PUBLISHED_RELEASES = "https://visresearch.github.io/WordAgent/desktop-releases.json"
 
 
 def _sources(url):
     return url, MIRROR + url
 
 
-CHECK_URLS = _sources(LATEST_API)
-RELEASE_URL = REPOSITORY + "/releases/latest"
+CHECK_URLS = (*_sources(RELEASES_API), PUBLISHED_RELEASES)
+RELEASE_URL = REPOSITORY + "/releases"
 
 
 def read_local_version() -> str:
@@ -51,26 +51,44 @@ def version_key(tag):
         return None
 
 
-def _release(url):
-    request = Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "WenCeAI-Updater"})
-    with urlopen(request, timeout=8) as response:
-        payload = json.load(response)
-    tag = payload.get("tag_name") if isinstance(payload, dict) else None
-    if not isinstance(tag, str) or version_key(tag) is None:
-        raise ValueError("Invalid release version")
-    return tag.strip(), payload
+def _release(url, check_cancel=None):
+    # Releases can be published out of version order (e.g. a backported fix).
+    best_version = None
+    best_release = None
+    page = 1
+    while True:
+        if check_cancel:
+            check_cancel()
+        page_url = url if page == 1 else f"{url}&page={page}"
+        request = Request(page_url, headers={"Accept": "application/vnd.github+json", "User-Agent": "WenCeAI-Updater"})
+        with urlopen(request, timeout=8) as response:
+            payload = json.load(response)
+            links = response.headers.get("Link", "")
+        if not isinstance(payload, list):
+            raise ValueError("Expected a list of published releases")
+        for item in payload:
+            if not isinstance(item, dict) or item.get("draft"):
+                continue
+            tag = item.get("tag_name")
+            version = version_key(tag) if isinstance(tag, str) else None
+            if version is not None and (best_version is None or version > best_version):
+                best_version, best_release = version, item
+        if 'rel="next"' not in links or url not in _sources(RELEASES_API):
+            break
+        page += 1
+    if best_release is None:
+        raise ValueError("No published release has a valid version")
+    return best_release["tag_name"].strip(), best_release
 
 
 def _first_release(urls, check_cancel=None):
     errors = []
     for url in urls:
-        if check_cancel:
-            check_cancel()
         try:
-            return _release(url)
+            return _release(url, check_cancel)
         except (OSError, HTTPException, EOFError, ValueError) as exc:
             errors.append(f"{url}: {exc}")
-    raise ValueError("; ".join(errors))
+    raise ValueError("\n".join(errors))
 
 
 def check_latest_release(api_urls=CHECK_URLS, *, release_url=RELEASE_URL):
@@ -162,8 +180,8 @@ def _download_from_sources(url, out, size, digest, check_cancel, progress):
 def download_asset(tag, name, directory: Path, check_cancel, progress) -> Path:
     # The project publishes the official API digest on its own Pages origin as well.
     # Neither a mirror's metadata nor its browser_download_url can authorize a binary.
-    latest, release = _first_release((LATEST_API, PUBLISHED_RELEASE), check_cancel)
-    if latest != tag or release.get("draft") or release.get("prerelease"):
+    latest, release = _first_release((RELEASES_API, PUBLISHED_RELEASES), check_cancel)
+    if latest != tag or release.get("draft"):
         raise ValueError("The latest release changed. Check for updates again.")
     asset = next((item for item in release.get("assets", []) if item.get("name") == name), None)
     if not asset:

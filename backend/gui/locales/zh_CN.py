@@ -11,6 +11,9 @@ STRINGS = {
         "console": "终端",
     },
     "settings": {
+        "updates": "更新",
+        "checkUpdates": "检查更新",
+        "installLatest": "更新到最新版本",
         "appearance": "外观",
         "theme": "明暗",
         "system": "跟随系统",

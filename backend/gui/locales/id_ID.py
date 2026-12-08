@@ -11,6 +11,9 @@ STRINGS = {
         "console": "Konsol",
     },
     "settings": {
+        "updates": "Pembaruan",
+        "checkUpdates": "Periksa pembaruan",
+        "installLatest": "Perbarui ke versi terbaru",
         "appearance": "Tampilan",
         "theme": "Mode warna",
         "system": "Ikuti sistem",

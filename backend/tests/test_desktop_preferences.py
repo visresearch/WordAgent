@@ -53,7 +53,7 @@ def test_sidebar_and_svg_icons_follow_the_active_theme(monkeypatch, tmp_path):
     store = QSettings(str(tmp_path / "desktop.ini"), QSettings.IniFormat)
     store.setValue("desktop/appearance", "dark")
     monkeypatch.setattr(main_window, "DesktopPreferences", lambda parent: DesktopPreferences(parent, store))
-    monkeypatch.setattr(main_window.HomeInterface, "_check_latest_release_async", lambda self: None)
+    monkeypatch.setattr(main_window.UpdateController, "check", lambda self: None)
     monkeypatch.setattr(main_window.OfficeInstallInterface, "_on_start_service", lambda self: None)
     window = main_window.MainWindow()
     try:

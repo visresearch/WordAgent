@@ -47,12 +47,19 @@ jobs:
           cp -f docs/*.png web/docs/public/ 2>/dev/null || true
 
       - name: Publish desktop release checksums
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api repos/visresearch/WordAgent/releases/latest \
-            --jq '{tag_name, draft, prerelease, assets: [.assets[] | {name, size, digest}]}' \
-            > web/docs/public/desktop-release.json
+          gh api --paginate 'repos/visresearch/WordAgent/releases?per_page=100' |
+            jq -s '[.[][] | select(.draft == false) | {tag_name, draft, prerelease, assets: [.assets[] | {name, size, digest}]}]' \
+            > web/docs/public/desktop-releases.json
+          # Older desktop builds still read the single stable release manifest.
+          if jq -e 'any(.[]; .prerelease == false)' web/docs/public/desktop-releases.json > /dev/null; then
+            gh api repos/visresearch/WordAgent/releases/latest \
+              --jq '{tag_name, draft, prerelease, assets: [.assets[] | {name, size, digest}]}' \
+              > web/docs/public/desktop-release.json
+          fi
 
       - name: Build docs
         working-directory: web

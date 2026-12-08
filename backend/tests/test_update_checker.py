@@ -6,9 +6,13 @@ import pytest
 
 from gui.update import release
 
-API_URLS = ("https://official.example/releases/latest", "https://mirror.example/releases/latest")
-RELEASE_URL = "https://github.com/visresearch/WordAgent/releases/latest"
-RELEASE = json.dumps({"tag_name": " v0.6.2 ", "html_url": "https://mirror.example/download"}).encode()
+API_URLS = ("https://official.example/releases?per_page=100", "https://mirror.example/releases?per_page=100")
+RELEASE_URL = "https://github.com/visresearch/WordAgent/releases"
+RELEASE = json.dumps([{"tag_name": " v0.6.2 ", "html_url": "https://mirror.example/download"}]).encode()
+
+
+class ApiResponse(BytesIO):
+    headers = {}
 
 
 def install_responses(monkeypatch, responses):
@@ -21,7 +25,7 @@ def install_responses(monkeypatch, responses):
         response = responses[len(requests) - 1]
         if isinstance(response, Exception):
             raise response
-        return BytesIO(response)
+        return ApiResponse(response) if isinstance(response, bytes) else response
 
     monkeypatch.setattr(release, "urlopen", open_url)
     return requests
@@ -69,15 +73,41 @@ def test_all_apis_fail_without_reporting_latest_version(monkeypatch):
     assert all(url in result["error"] for url in API_URLS)
 
 
+@pytest.mark.parametrize(("tags", "expected"), [
+    (["v0.7.0-beta.2", "v0.6.4", "v0.7.0-beta.10"], "v0.7.0-beta.10"),
+    (["v0.7.0-beta.10", "v0.7.0", "v0.7.0-rc.1"], "v0.7.0"),
+])
+def test_highest_published_version_including_betas(monkeypatch, tags, expected):
+    rows = [{"tag_name": tag, "prerelease": "-" in tag} for tag in tags]
+    rows.extend([{"tag_name": "v2.0", "draft": True}, {"tag_name": "nightly"}])
+    install_responses(monkeypatch, [json.dumps(rows).encode()])
+    assert release.check_latest_release()["latest_tag"] == expected
+
+
+def test_release_list_pagination_keeps_the_highest_version(monkeypatch):
+    first = ApiResponse(b'[{"tag_name": "v1.0"}]')
+    first.headers = {"Link": '<some-url>; rel="next"'}
+    requests = install_responses(monkeypatch, [first, b'[{"tag_name": "v2.0-beta.1"}]'])
+    assert release.check_latest_release()["latest_tag"] == "v2.0-beta.1"
+    assert requests == [release.RELEASES_API, release.RELEASES_API + "&page=2"]
+
+
+def test_published_index_fallback_includes_beta(monkeypatch):
+    requests = install_responses(monkeypatch, [TimeoutError(), URLError("blocked"),
+                                              b'[{"tag_name":"v1.0-beta.1","prerelease":true}]'])
+    assert release.check_latest_release()["latest_tag"] == "v1.0-beta.1"
+    assert requests == list(release.CHECK_URLS)
+
+
 @pytest.mark.parametrize("mirror_resumes", [True, False])
 def test_update_with_blocked_github_uses_publisher_digest_and_mirror(monkeypatch, tmp_path, mirror_resumes):
     import hashlib
 
     data = b"official package contents"
     asset = {"name": "app.zip", "size": len(data), "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
-    published = json.dumps({"tag_name": "v1.2", "assets": [asset]}).encode()
-    untrusted = json.dumps({"tag_name": "v1.2", "assets": [{**asset, "digest": "sha256:" + "0" * 64}]}).encode()
-    official = f"{release.REPOSITORY}/releases/download/v1.2/app.zip"
+    published = json.dumps([{"tag_name": "v1.2-beta.2", "prerelease": True, "assets": [asset]}]).encode()
+    untrusted = json.dumps([{"tag_name": "v1.2-beta.2", "prerelease": True, "assets": [{**asset, "digest": "sha256:" + "0" * 64}]}]).encode()
+    official = f"{release.REPOSITORY}/releases/download/v1.2-beta.2/app.zip"
     mirror = "https://gh-proxy.com/" + official
     seen = []
 
@@ -88,12 +118,12 @@ def test_update_with_blocked_github_uses_publisher_digest_and_mirror(monkeypatch
         url = request.full_url
         offset = request.get_header("Range")
         seen.append((url, offset))
-        if url == release.LATEST_API:
+        if url == release.RELEASES_API:
             raise URLError("cannot connect")
-        if url == "https://gh-proxy.com/" + release.LATEST_API:
-            return BytesIO(untrusted)
-        if url == release.PUBLISHED_RELEASE:
-            return BytesIO(published)
+        if url == "https://gh-proxy.com/" + release.RELEASES_API:
+            return ApiResponse(untrusted)
+        if url == release.PUBLISHED_RELEASES:
+            return ApiResponse(published)
         if url == official:
             if not offset:
                 return Body(data[:5])
@@ -111,8 +141,8 @@ def test_update_with_blocked_github_uses_publisher_digest_and_mirror(monkeypatch
     assert checked["ok"]
     actual = release.download_asset(checked["latest_tag"], "app.zip", tmp_path, lambda: None, lambda n: None)
     assert actual.read_bytes() == data
-    assert seen == [(release.LATEST_API, None), ("https://gh-proxy.com/" + release.LATEST_API, None),
-                    (release.LATEST_API, None), (release.PUBLISHED_RELEASE, None),
+    assert seen == [(release.RELEASES_API, None), ("https://gh-proxy.com/" + release.RELEASES_API, None),
+                    (release.RELEASES_API, None), (release.PUBLISHED_RELEASES, None),
                     (official, None), (official, "bytes=5-"), (mirror, "bytes=5-")]
 
 
@@ -123,7 +153,7 @@ def test_direct_error_falls_back_without_installing_bad_or_cancelled_bytes(monke
     data = b"installer"
     asset = {"name": "app.exe", "size": len(data), "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
              "browser_download_url": "https://unexpected.example/app.exe"}
-    monkeypatch.setattr(release, "_release", lambda url: ("v1", {"assets": [asset]}))
+    monkeypatch.setattr(release, "_release", lambda url, check_cancel: ("v1", {"assets": [asset]}))
     direct = release.REPOSITORY + "/releases/download/v1/app.exe"
     calls = []
 

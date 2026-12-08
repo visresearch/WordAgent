@@ -81,7 +81,7 @@ def test_download_uses_official_digest_and_validates_stream(monkeypatch, tmp_pat
             release.download_asset(*args)
     if fault == "resumed":
         assert calls == [None, "bytes=2-"]
-    meta.assert_called_once_with(release.LATEST_API)
+    meta.assert_called_once_with(release.RELEASES_API, args[-2])
 
 
 def test_same_number_stable_release_updates_prerelease():
@@ -90,7 +90,8 @@ def test_same_number_stable_release_updates_prerelease():
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Uses Linux unzip and POSIX executable bits")
-def test_linux_portable_upgrade_and_restart(tmp_path):
+@pytest.mark.parametrize("page", ["home", "settings"])
+def test_linux_portable_upgrade_and_restart(tmp_path, page):
     target_dir = tmp_path / "portable install"
     target_dir.mkdir()
     (target_dir / "_internal").mkdir()
@@ -115,25 +116,35 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 from gui.update import dialog, install, release
-from gui.views import home_interface
-exe, archive = map(Path, sys.argv[1:])
+from gui.preferences import DesktopPreferences
+from gui.views import home_interface, settings_interface
+from gui.update.controller import UpdateController
+from PySide6.QtCore import QSettings
+exe, archive = map(Path, sys.argv[1:3])
 target = install.select_target("linux", "x86_64", exe)
 data = archive.read_bytes()
 class Response(BytesIO):
     status = 200
 release.urlopen = lambda *a, **kw: Response(data)
-release._release = lambda url: ("v1.2", {"assets": [{"name": target.asset, "size": len(data),
+release._release = lambda url, check_cancel: ("v1.2-beta.2", {"prerelease": True, "assets": [{"name": target.asset, "size": len(data),
                                   "digest": "sha256:" + hashlib.sha256(data).hexdigest()}]})
 dialog.current_target = lambda: target
-home_interface._read_local_version = lambda: "v1.0"
+release.read_local_version = lambda: "v1.0"
 app = QApplication([])
-home = home_interface.HomeInterface()
-home.updateCheckFinished.connect(lambda result: QTimer.singleShot(0, home._download_button.click))
-home.show()
+updates = UpdateController()
+if sys.argv[3] == "settings":
+    prefs = DesktopPreferences(store=QSettings(str(exe.parent / "settings.ini"), QSettings.IniFormat))
+    view = settings_interface.SettingsInterface(prefs, updates)
+    button = view._update_button
+else:
+    view = home_interface.HomeInterface(updates)
+    button = view._download_button
+updates.checkFinished.connect(lambda result: QTimer.singleShot(0, button.click))
+view.show()
 QTimer.singleShot(10000, lambda: app.exit(2))
 sys.exit(app.exec())
 """
-    subprocess.run([sys.executable, "-c", script, str(exe), str(archive)], cwd=Path(__file__).resolve().parents[1],
+    subprocess.run([sys.executable, "-c", script, str(exe), str(archive), page], cwd=Path(__file__).resolve().parents[1],
                    check=True, env={**os.environ, "UPDATE_TEST_MARKER": str(marker)})
     for _ in range(100):
         if marker.exists():
