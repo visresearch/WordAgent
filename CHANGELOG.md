@@ -1,6 +1,6 @@
 # Changelog
 
-## [V0.7.0-beta.2]
+## [v0.7.0-beta.2]
 
 (注意：此版本为beta测试版本)
 
