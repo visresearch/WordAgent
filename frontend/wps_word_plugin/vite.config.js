@@ -9,34 +9,25 @@ const ribbonIcons = ['robot', 'session', 'template', 'setting', 'about', 'debug'
 const ribbonAssets = new Map();
 for (const name of ribbonIcons) {
   const source = new URL(`../shared/assets/icons/${name}.svg`, import.meta.url);
-  ribbonAssets.set(`/images/${name}.svg`, source);
-  ribbonAssets.set(`/images/dark/${name}.svg`, source);
+  for (const scheme of ['light', 'dark', 'neutral']) {
+    ribbonAssets.set(`/images/ribbon/${scheme}/${name}.svg`, source);
+  }
 }
 
 function ribbonImage(url, source) {
   const svg = readFileSync(source, 'utf8');
-  if (!url.startsWith('/images/dark/')) return svg;
-  // WPS caches native icons by URL. A thin keyline keeps the pale glyph
-  // visible when the user chooses a dark pane on a light native ribbon.
-  const height = Number(svg.match(/viewBox="0 0 [\d.]+ ([\d.]+)"/)?.[1]) || 1024;
-  return svg.replace('<svg ', '<svg fill="#edf1f7" ')
-    .replace(/fill="#(?:[0-9a-f]{3}|[0-9a-f]{6})"/gi, 'fill="#edf1f7"')
-    .replace(/<(path|rect) /g, `<$1 stroke="#626a78" stroke-width="${height / 48}" stroke-linejoin="round" `);
+  if (url.startsWith('/images/ribbon/light/')) return svg;
+  // Use solid fills without adding outlines, which distort small native icons.
+  // Neutral gray remains readable on both light and dark ribbons when the skin is unknown.
+  const color = url.startsWith('/images/ribbon/dark/') ? '#edf1f7' : '#767676';
+  return svg.replace('<svg ', `<svg fill="${color}" `)
+    .replace(/fill="#(?:[0-9a-f]{3}|[0-9a-f]{6})"/gi, `fill="${color}"`);
 }
 
 export default defineConfig({
   base: './',
   build: {
-    assetsInlineLimit: 0,
-    rollupOptions: {
-      output: {
-        assetFileNames(asset) {
-          return ribbonAssets.has(`/images/${asset.name}`)
-            ? 'images/[name][extname]'
-            : 'assets/[name]-[hash][extname]';
-        }
-      }
-    }
+    assetsInlineLimit: 0
   },
   plugins: [
     copyFile({ src: 'manifest.xml', dest: 'manifest.xml' }),

@@ -1,6 +1,7 @@
 """Attach bounded page previews and recover from stalled vision model calls."""
 
 import asyncio
+import time
 from contextlib import suppress
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from app.services.document_view import MAX_VISION_IMAGES, document_view_image_bl
 
 logger = get_logger(__name__)
 VISION_FIRST_TOKEN_TIMEOUT_SECONDS = 45.0
+VISION_STREAM_IDLE_TIMEOUT_SECONDS = 90.0
 _VISION_BLOCK = "image"
 
 
@@ -83,12 +85,53 @@ class _FirstResponseObserver(BaseCallbackHandler):
         self.loop = asyncio.get_running_loop()
         self.event = asyncio.Event()
         self.seen = False
+        self.last_activity = 0.0
 
     def on_llm_new_token(self, token: str, **kwargs) -> None:
-        # Even a tool-call or reasoning chunk may have surfaced to the user.
+        # Responses/compatible proxies may send empty role, reasoning-start, or
+        # usage-only chunks immediately, long before any actual model output.
+        # These must not disarm the first-response watchdog.
+        message = getattr(kwargs.get("chunk"), "message", None)
+        if not (
+            _has_output(token)
+            or _has_output(getattr(message, "content", None))
+            or _has_output(getattr(message, "additional_kwargs", None))
+            or any(
+                _has_output(call.get("name")) or _has_output(call.get("args")) or _has_output(call.get("id"))
+                for call in getattr(message, "tool_call_chunks", [])
+            )
+        ):
+            return
+        # Actual reasoning and tool-call deltas can also have surfaced to the user.
         self.seen = True
+        self.last_activity = time.monotonic()
         if not self.loop.is_closed():
             self.loop.call_soon_threadsafe(self.event.set)
+
+
+def _has_output(value) -> bool:
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, list):
+        return any(_has_output(item) for item in value)
+    if isinstance(value, dict):
+        return any(
+            _has_output(value.get(key))
+            for key in (
+                "text",
+                "content",
+                "thinking",
+                "reasoning",
+                "reasoning_content",
+                "summary",
+                "tool_calls",
+                "function_call",
+                "function",
+                "name",
+                "arguments",
+            )
+        )
+    return False
 
 
 def _with_observer(request: ModelRequest, observer: _FirstResponseObserver) -> ModelRequest:
@@ -103,6 +146,10 @@ def _with_observer(request: ModelRequest, observer: _FirstResponseObserver) -> M
 
 class _VisionRetryError(Exception):
     """A vision request failed before producing any model output."""
+
+
+class _VisionInterruptedError(RuntimeError):
+    """A partial response cannot be safely replayed as a new model invocation."""
 
 
 def _is_recoverable_vision_error(exc: Exception) -> bool:
@@ -142,33 +189,46 @@ def _is_recoverable_vision_error(exc: Exception) -> bool:
     )
 
 
-async def _call_vision(request: ModelRequest, handler, timeout: float):
-    """Bound time to the first model response, not the complete generation."""
+async def _call_vision(request: ModelRequest, handler, timeout: float, idle_timeout: float):
+    """Bound time to actual first output and later silence, not total generation time."""
     observer = _FirstResponseObserver()
     observed = _with_observer(request, observer)
     call = asyncio.create_task(handler(observed))
-    first_response = asyncio.create_task(observer.event.wait())
+    started = time.monotonic()
     try:
-        done, _ = await asyncio.wait((call, first_response), timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
-        if call in done or call.done() or observer.seen:
-            return await call
-        # Cancel and await the abandoned model invocation before retrying.
-        call.cancel()
-        await asyncio.gather(call, return_exceptions=True)
-        if observer.seen:
-            raise TimeoutError("Vision response was interrupted after model output began.")
-        raise _VisionRetryError(f"图片模型请求 {timeout:g} 秒内未返回首个响应")
-    except _VisionRetryError:
+        while True:
+            observer.event.clear()
+            deadline = (observer.last_activity + idle_timeout) if observer.seen else (started + timeout)
+            progress = asyncio.create_task(observer.event.wait())
+            try:
+                done, _ = await asyncio.wait(
+                    (call, progress),
+                    timeout=max(0, deadline - time.monotonic()),
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if call in done or call.done():
+                    return await call
+                if progress in done or (observer.seen and observer.last_activity + idle_timeout > time.monotonic()):
+                    continue
+            finally:
+                progress.cancel()
+                await asyncio.gather(progress, return_exceptions=True)
+            # Cancel and await the abandoned invocation before considering a retry.
+            call.cancel()
+            await asyncio.gather(call, return_exceptions=True)
+            if observer.seen:
+                raise _VisionInterruptedError("图片模型已开始输出但随后长时间无响应，已停止本次调用以避免重复输出。")
+            raise _VisionRetryError(f"图片模型请求 {timeout:g} 秒内未返回有效响应")
+    except (_VisionRetryError, _VisionInterruptedError):
         raise
     except Exception as exc:
         if not observer.seen and _is_recoverable_vision_error(exc):
             raise _VisionRetryError(f"图片模型请求失败：{type(exc).__name__}") from exc
         raise
     finally:
-        first_response.cancel()
         if not call.done():
             call.cancel()
-        await asyncio.gather(first_response, call, return_exceptions=True)
+        await asyncio.gather(call, return_exceptions=True)
 
 
 def _text_only_request(request: ModelRequest) -> ModelRequest:
@@ -198,10 +258,15 @@ def _notify(content: str) -> None:
 
 
 class DocumentViewMiddleware(AgentMiddleware):
-    def __init__(self, first_token_timeout: float = VISION_FIRST_TOKEN_TIMEOUT_SECONDS):
-        if first_token_timeout <= 0:
-            raise ValueError("Vision first-token timeout must be positive.")
+    def __init__(
+        self,
+        first_token_timeout: float = VISION_FIRST_TOKEN_TIMEOUT_SECONDS,
+        idle_timeout: float = VISION_STREAM_IDLE_TIMEOUT_SECONDS,
+    ):
+        if first_token_timeout <= 0 or idle_timeout <= 0:
+            raise ValueError("Vision timeouts must be positive.")
         self.first_token_timeout = first_token_timeout
+        self.idle_timeout = idle_timeout
         self._max_images = MAX_VISION_IMAGES
         self._vision_unavailable = False
 
@@ -225,7 +290,7 @@ class DocumentViewMiddleware(AgentMiddleware):
             sum(len(image.get("base64", "")) for image in images) / 1024,
         )
         try:
-            return await _call_vision(updated, handler, self.first_token_timeout)
+            return await _call_vision(updated, handler, self.first_token_timeout, self.idle_timeout)
         except _VisionRetryError as exc:
             if len(images) > 1:
                 self._max_images = 1
@@ -233,7 +298,7 @@ class DocumentViewMiddleware(AgentMiddleware):
                 single = await asyncio.to_thread(_with_document_views, request, self._max_images)
                 if _attached_images(request, single):
                     try:
-                        return await _call_vision(single, handler, self.first_token_timeout)
+                        return await _call_vision(single, handler, self.first_token_timeout, self.idle_timeout)
                     except _VisionRetryError as retry_error:
                         exc = retry_error
             self._vision_unavailable = True

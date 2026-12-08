@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelRequest
 from langchain_core.language_models.fake_chat_models import FakeListChatModel, FakeMessagesListChatModel
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
+from langchain_core.outputs import ChatGenerationChunk
 from langgraph.checkpoint.memory import InMemorySaver
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.figure import Figure
@@ -300,6 +301,53 @@ def test_first_streaming_token_removes_first_response_deadline(monkeypatch):
     assert result.content == "1234567"
     assert attempts == [1]
     assert not middleware._vision_unavailable
+
+
+def test_empty_responses_stream_events_do_not_prevent_vision_fallback(monkeypatch):
+    request = _vision_request(monkeypatch)
+    middleware = DocumentViewMiddleware(first_token_timeout=0.03)
+    attempts = []
+
+    async def model_handler(candidate):
+        count = len(view_middleware._attached_images(request, candidate))
+        attempts.append(count)
+        if count:
+            observer = candidate.model.callbacks[-1]
+            observer.on_llm_new_token("", chunk=ChatGenerationChunk(message=AIMessageChunk(content="")))
+            observer.on_llm_new_token(
+                "",
+                chunk=ChatGenerationChunk(
+                    message=AIMessageChunk(content=[{"type": "reasoning", "id": "rs-started", "summary": []}])
+                ),
+            )
+            await asyncio.sleep(10)
+        return "continued using text"
+
+    assert asyncio.run(middleware.awrap_model_call(request, model_handler)) == "continued using text"
+    assert attempts == [2, 1, 0]
+
+
+def test_real_reasoning_delta_starts_idle_watchdog_and_does_not_replay_partial_response(monkeypatch):
+    request = _vision_request(monkeypatch)
+    middleware = DocumentViewMiddleware(first_token_timeout=0.2, idle_timeout=0.03)
+    attempts = []
+
+    async def model_handler(candidate):
+        attempts.append(candidate)
+        observer = candidate.model.callbacks[-1]
+        observer.on_llm_new_token(
+            "",
+            chunk=ChatGenerationChunk(
+                message=AIMessageChunk(
+                    content=[{"type": "reasoning", "summary": [{"type": "summary_text", "text": "Inspecting"}]}]
+                )
+            ),
+        )
+        await asyncio.sleep(10)
+
+    with pytest.raises(view_middleware._VisionInterruptedError):
+        asyncio.run(middleware.awrap_model_call(request, model_handler))
+    assert len(attempts) == 1
 
 
 def test_single_image_retry_can_succeed_without_disabling_vision(monkeypatch):

@@ -158,7 +158,7 @@ class ProviderModelsRequest(BaseModel):
 
     base_url: str
     api_key: str
-    api_type: Literal["openai", "anthropic"] = "openai"
+    api_type: Literal["openai", "openai-responses", "anthropic"] = "openai"
 
 
 class ProviderConnectionRequest(ProviderModelsRequest):
@@ -216,6 +216,16 @@ async def test_provider_connection(request: ProviderConnectionRequest):
             url = f"{base_url}/messages"
             headers = {"x-api-key": request.api_key, "anthropic-version": "2023-06-01"}
             body["max_tokens"] = 16
+        elif request.api_type == "openai-responses":
+            url = f"{base_url}/responses"
+            headers = {"Authorization": f"Bearer {request.api_key}"}
+            body = {
+                "model": request.model,
+                "input": "Reply with only OK.",
+                "stream": False,
+                "store": False,
+                "max_output_tokens": 256,
+            }
         else:
             url = f"{base_url}/chat/completions"
             headers = {"Authorization": f"Bearer {request.api_key}"}
@@ -236,6 +246,13 @@ async def test_provider_connection(request: ProviderConnectionRequest):
             raise ValueError(str(error.get("message", error) if isinstance(error, dict) else error))
         if request.api_type == "anthropic":
             valid = data.get("type") == "message" and isinstance(data.get("content"), list)
+        elif request.api_type == "openai-responses":
+            valid = (
+                data.get("object") == "response"
+                and isinstance(data.get("output"), list)
+                and bool(data["output"])
+                and data.get("status") in {"completed", "incomplete"}
+            )
         else:
             choices = data.get("choices")
             valid = (

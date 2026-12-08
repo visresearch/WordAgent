@@ -1,5 +1,6 @@
 """Local template gallery endpoints."""
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -24,14 +25,18 @@ def save_template(
     original: UploadFile = File(),
     document_json: UploadFile = File(),
     preview: UploadFile | None = File(None),
+    original_format: Literal["binary", "flat-opc"] = Form("binary"),
 ):
     try:
+        source = original.file.read(templates.MAX_TEMPLATE_BYTES + 1)
+        if original_format == "flat-opc":
+            source = templates.package_flat_opc(source)
         return templates.save_template(
             template_id,
             name,
             instructions,
             original.filename or "",
-            original.file.read(templates.MAX_TEMPLATE_BYTES + 1),
+            source,
             document_json.file.read(templates.MAX_TEMPLATE_BYTES + 1),
             preview.file.read(templates.MAX_TEMPLATE_BYTES + 1) if preview else None,
         )

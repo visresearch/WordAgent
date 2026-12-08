@@ -49,6 +49,29 @@ class ModelConnectionTests(unittest.IsolatedAsyncioTestCase):
         result = await self.run_request(respond, api_type="anthropic", base_url="https://provider.example/v1/")
         self.assertEqual(result, {"success": True, "latency_ms": 123})
 
+    async def test_responses_uses_selected_protocol(self):
+        def respond(request):
+            self.assertEqual(str(request.url), "https://provider.example/v1/responses")
+            self.assertEqual(request.headers["authorization"], "Bearer test-secret")
+            body = json.loads(request.content)
+            self.assertEqual(body["model"], "selected-model")
+            self.assertEqual(body["input"], "Reply with only OK.")
+            self.assertFalse(body["stream"])
+            self.assertFalse(body["store"])
+            return httpx.Response(
+                200,
+                json={
+                    "object": "response",
+                    "status": "completed",
+                    "output": [
+                        {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "OK"}]}
+                    ],
+                },
+            )
+
+        result = await self.run_request(respond, api_type="openai-responses")
+        self.assertEqual(result, {"success": True, "latency_ms": 123})
+
     async def test_provider_error_includes_status_and_redacts_key(self):
         result = await self.run_request(
             lambda _: httpx.Response(401, json={"error": {"message": "Invalid API key test-secret"}})

@@ -43,7 +43,7 @@ def wps_theme():
     settings.sync()  # Import changes made by the running WPS process.
     settings.beginGroup("6.0/plugins/kskincenter")
     if str(settings.value("followSystem", "")).lower() in {"true", "1"}:
-        return {"scheme": None}
+        return {"scheme": None, "followSystem": True}
     user = settings.value("users/curId", "")
     skin = str(settings.value(f"users/{user}/wpsoffice/lastSkin", "")).lower()
     if "dark" in skin or "black" in skin:

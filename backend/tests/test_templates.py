@@ -1,7 +1,9 @@
+import base64
 import io
 import json
 from pathlib import Path
 from uuid import UUID, uuid4
+from zipfile import ZipFile
 
 import pytest
 
@@ -128,6 +130,79 @@ def test_archive_exposes_current_instructions_and_native_media_to_file_tools(tmp
     templates.prepare_template_archives()
     assert (originals / "image1.png").read_bytes() == picture.read_bytes()
     assert "最新的写作说明" in read_file.invoke({"path": f"{folder}/instructions.md"})
+
+
+def test_flat_opc_cloud_export_archives_complete_document_sections_and_media(tmp_path, monkeypatch):
+    from lxml import etree
+    from PIL import Image
+
+    monkeypatch.setattr(templates, "get_wence_project_dir", lambda: tmp_path)
+    logo = io.BytesIO()
+    Image.new("RGB", (20, 20), "blue").save(logo, format="PNG")
+    document = Document()
+    document.add_paragraph("云文档的当前内容")
+    header = document.sections[0].header.paragraphs[0]
+    header.text = "固定页眉"
+    header.add_run().add_picture(logo)
+    original = io.BytesIO()
+    document.save(original)
+    ns = templates._FLAT_OPC
+    flat = etree.Element(f"{{{ns}}}package", nsmap={"pkg": ns})
+    with ZipFile(original) as package:
+        types = etree.fromstring(package.read("[Content_Types].xml"))
+        overrides = {node.get("PartName"): node.get("ContentType") for node in types if node.get("PartName")}
+        defaults = {node.get("Extension"): node.get("ContentType") for node in types if node.get("Extension")}
+        for name in package.namelist():
+            if name == "[Content_Types].xml":
+                continue
+            content_type = overrides.get("/" + name) or defaults[name.rsplit(".", 1)[1]]
+            part = etree.SubElement(
+                flat,
+                f"{{{ns}}}part",
+                {
+                    f"{{{ns}}}name": "/" + name,
+                    f"{{{ns}}}contentType": content_type,
+                },
+            )
+            content = package.read(name)
+            if name.endswith((".xml", ".rels")):
+                etree.SubElement(part, f"{{{ns}}}xmlData").append(etree.fromstring(content))
+            else:
+                etree.SubElement(part, f"{{{ns}}}binaryData").text = base64.b64encode(content).decode()
+    app = FastAPI()
+    app.include_router(router)
+    uid = uuid4()
+    with TestClient(app) as client:
+        response = client.post(
+            "/templates",
+            data={
+                "template_id": str(uid),
+                "name": "云文档",
+                "instructions": "使用页眉",
+                "original_format": "flat-opc",
+            },
+            files={
+                "original": ("云文档.docx", etree.tostring(flat, encoding="UTF-8")),
+                "document_json": ("document.json", b'{"paragraphs":[]}'),
+            },
+        )
+    assert response.is_success, response.text
+    source = templates.get_template_original(uid)
+    archived = Document(source)
+    assert archived.paragraphs[0].text == "云文档的当前内容"
+    assert archived.sections[0].header.paragraphs[0].text == "固定页眉"
+    assert (source.parent / "assets/original/image1.png").read_bytes() == logo.getvalue()
+
+
+def test_flat_opc_rejects_unsafe_part_names_and_missing_document():
+    ns = templates._FLAT_OPC
+    for name in ("/../outside", "/word/../outside", "/word/document.xml"):
+        invalid = (
+            f'<pkg:package xmlns:pkg="{ns}"><pkg:part pkg:name="{name}" pkg:contentType="text/xml">'
+            "<pkg:xmlData><test/></pkg:xmlData></pkg:part></pkg:package>"
+        )
+        with pytest.raises(ValueError):
+            templates.package_flat_opc(invalid.encode())
 
 
 def test_archive_renders_native_first_page(tmp_path, monkeypatch):

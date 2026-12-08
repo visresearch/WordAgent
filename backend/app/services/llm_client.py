@@ -437,7 +437,7 @@ class LLMProvider:
     name: str
     api_key: str
     base_url: str
-    api_type: str  # openai / anthropic
+    api_type: str  # openai (Chat Completions) / openai-responses / anthropic
     models: list[dict]  # 该 provider 下的模型列表
 
 
@@ -479,7 +479,7 @@ def normalize_base_url(base_url: str) -> str:
 
 def infer_api_type(model_id: str, base_url: str, configured_type: str = "") -> str:
     """推断 provider 的 API 类型。"""
-    if configured_type in {"openai", "anthropic"}:
+    if configured_type in {"openai", "openai-responses", "anthropic"}:
         return configured_type
 
     lowered_url = (base_url or "").lower()
@@ -732,6 +732,11 @@ def _resolve_llm_params(model_name: str, provider: str = "") -> tuple[dict, str]
     else:
         kwargs["model_provider"] = "openai"
         kwargs["base_url"] = provider_info.base_url
+        # Match the protocol selected and tested in settings. LangChain otherwise
+        # automatically switches some GPT/Codex tool requests to /responses.
+        kwargs["use_responses_api"] = effective_api_type == "openai-responses"
+        if kwargs["use_responses_api"]:
+            kwargs["store"] = False
         # OpenAI-compatible streaming APIs return usage only when explicitly
         # requested through stream_options.include_usage.
         kwargs["stream_usage"] = True
@@ -753,6 +758,8 @@ def _resolve_llm_params(model_name: str, provider: str = "") -> tuple[dict, str]
                     f"模型 {actual_model_name} 不支持 Reasoning Effort=none，请选择其支持的推理程度或更换模型"
                 )
             kwargs["reasoning_effort"] = effort
+            if kwargs["use_responses_api"]:
+                kwargs["include"] = ["reasoning.encrypted_content"]
             # GPT-5.1/5.2 accept sampling only with effort=none; older reasoning
             # models do not support these fields at all.
             if not supports_none or kwargs.get("reasoning_effort") != "none":

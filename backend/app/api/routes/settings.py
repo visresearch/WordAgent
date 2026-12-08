@@ -53,7 +53,7 @@ class ProviderConfig(BaseModel):
     name: str
     baseUrl: str
     apiKey: str
-    apiType: str = "openai"  # openai / anthropic
+    apiType: str = "openai"  # openai / openai-responses / anthropic
     models: list[ModelConfig] = Field(default_factory=list)
     enabled: bool = True
 

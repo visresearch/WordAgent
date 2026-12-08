@@ -300,6 +300,37 @@ def test_openai_reasoning_models_enforce_sampling_compatibility(model_store):
     assert kwargs["reasoning_effort"] == "none" and kwargs["temperature"] == 0.5 and kwargs["top_p"] == 1
 
 
+@pytest.mark.parametrize("api_type", ["openai", "openai-responses"])
+def test_codex_protocol_is_explicit_for_tool_and_vision_requests(model_store, api_type):
+    from langchain_core.messages import ToolMessage
+
+    save([provider(model_id="gpt-6.2-sol", api_type=api_type)])
+    client = llm_client.init_chat_model_with_reasoning("gpt-6.2-sol")
+    messages = [
+        HumanMessage(content="Inspect"),
+        AIMessage(content="", tool_calls=[{"name": "view_document", "args": {}, "id": "call_view"}]),
+        ToolMessage(content="Rendered page", tool_call_id="call_view"),
+        HumanMessage(
+            content=[{"type": "text", "text": "Look"}, {"type": "image", "mime_type": "image/jpeg", "base64": "AAAA"}]
+        ),
+    ]
+    tools = [{"type": "function", "function": {"name": "view_document", "parameters": {"type": "object"}}}]
+    payload = client._get_request_payload(messages, tools=tools)
+    if api_type == "openai":
+        assert client.use_responses_api is False
+        assert "input" not in payload and payload["messages"][-1]["role"] == "user"
+        assert payload["messages"][-1]["content"][-1] == {
+            "type": "image_url",
+            "image_url": {"url": "data:image/jpeg;base64,AAAA"},
+        }
+    else:
+        assert client.use_responses_api is True
+        assert "messages" not in payload and payload["input"][-1]["role"] == "user"
+        assert payload["input"][-1]["content"][-1]["type"] == "input_image"
+        assert payload["input"][-1]["content"][-1]["image_url"] == "data:image/jpeg;base64,AAAA"
+        assert payload["store"] is False
+
+
 @pytest.mark.parametrize("model_id", ["claude-sonnet-4-5", "claude-opus-4-6"])
 def test_anthropic_none_explicitly_disables_thinking(model_store, model_id):
     save([provider(model_id=model_id, api_type="anthropic", parameters={"reasoningEffort": "none"})])

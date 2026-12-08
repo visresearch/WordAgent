@@ -36,7 +36,13 @@ API キーは DeepSeek 公式プラットフォームで発行し、ベース UR
 
 ## その他のモデルの設定
 
-他の OpenAI 互換プロバイダーも手順は同じで、名前・API キー・ベース URL・モデル名を置き換えるだけです。Claude ネイティブ API を利用する場合は **Anthropic** タイプを選択し、DeepSeek 公式・Qwen・OpenRouter などの OpenAI 互換エンドポイントでは **OpenAI互換** を選択してください。
+他の OpenAI 互換プロバイダーも手順は同じで、名前・API キー・ベース URL・モデル名を置き換えるだけです。プロバイダーが対応する API タイプを選択してください。
+
+- **OpenAI互換 (Chat)**：DeepSeek や Qwen などの `/v1/chat/completions` を使用します。
+- **OpenAI Responses**：対応する OpenAI/Codex サービスやプロキシの `/v1/responses` を使用します。画像やツール呼び出しの変換が不安定な場合は、もう一方のプロトコルで接続を試してください。
+- **Anthropic**：Claude のネイティブ Messages API を使用します。
+
+接続テストと実際のモデル呼び出しは、同じ選択済みのプロトコルを使用します。
 
 ## LLMモデルパラメータの編集 {#llm-model-parameters}
 

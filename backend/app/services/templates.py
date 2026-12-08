@@ -5,13 +5,15 @@ import json
 import re
 import shutil
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
 from uuid import UUID, uuid4
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from docx import Document
+from lxml import etree
 from lxml.etree import XMLSyntaxError
 
 from app.core.config import get_wence_project_dir
@@ -23,6 +25,8 @@ MAX_TEMPLATE_BYTES = 50 * 1024 * 1024
 MAX_INSTRUCTIONS_LENGTH = 50_000
 _SUPPORTED_SUFFIXES = {".doc", ".docx"}
 _IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".svg", ".emf", ".wmf"}
+_FLAT_OPC = "http://schemas.microsoft.com/office/2006/xmlPackage"
+_CONTENT_TYPES = "http://schemas.openxmlformats.org/package/2006/content-types"
 
 
 _prompt_lock = Lock()
@@ -30,6 +34,63 @@ _prompt_lock = Lock()
 
 class TemplateConflictError(ValueError):
     pass
+
+
+def package_flat_opc(data: bytes) -> bytes:
+    """Repackage Word's full-document Flat OPC export without rebuilding document content."""
+    if not data or len(data) > MAX_TEMPLATE_BYTES:
+        raise ValueError("Flat OPC export exceeds the file size limit")
+    try:
+        root = etree.fromstring(data, etree.XMLParser(resolve_entities=False, no_network=True))
+    except XMLSyntaxError as exc:
+        raise ValueError("Invalid Flat OPC export") from exc
+    if root.tag != f"{{{_FLAT_OPC}}}package" or root.getroottree().docinfo.doctype:
+        raise ValueError("Invalid Flat OPC package")
+
+    types = etree.Element(f"{{{_CONTENT_TYPES}}}Types", nsmap={None: _CONTENT_TYPES})
+    parts = set()
+    size = 0
+    buffer = BytesIO()
+    with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as document:
+        for part in root:
+            if part.tag != f"{{{_FLAT_OPC}}}part":
+                continue
+            name = part.get(f"{{{_FLAT_OPC}}}name", "")
+            content_type = part.get(f"{{{_FLAT_OPC}}}contentType", "")
+            segments = name[1:].split("/")
+            if (
+                not name.startswith("/")
+                or any(segment in {"", ".", ".."} for segment in segments)
+                or any(character in name for character in ("\\", "\x00", ":", "?", "#"))
+                or name in parts
+                or name == "/[Content_Types].xml"
+                or not content_type
+            ):
+                raise ValueError("Invalid or duplicate Flat OPC package part")
+            parts.add(name)
+            xml = part.find(f"{{{_FLAT_OPC}}}xmlData")
+            binary = part.find(f"{{{_FLAT_OPC}}}binaryData")
+            if xml is not None and binary is None and len(xml) == 1:
+                payload = etree.tostring(xml[0], encoding="UTF-8", xml_declaration=True)
+            elif binary is not None and xml is None:
+                try:
+                    payload = base64.b64decode("".join((binary.text or "").split()), validate=True)
+                except (ValueError, TypeError) as exc:
+                    raise ValueError("Invalid binary Flat OPC package part") from exc
+            else:
+                raise ValueError("Invalid Flat OPC package part content")
+            size += len(payload)
+            if size > 4 * MAX_TEMPLATE_BYTES or len(payload) > MAX_TEMPLATE_BYTES:
+                raise ValueError("Flat OPC export exceeds the unpacked size limit")
+            document.writestr(name[1:], payload)
+            etree.SubElement(types, f"{{{_CONTENT_TYPES}}}Override", PartName=name, ContentType=content_type)
+        if not {"/_rels/.rels", "/word/document.xml"}.issubset(parts):
+            raise ValueError("Flat OPC export does not contain a complete Word document")
+        document.writestr("[Content_Types].xml", etree.tostring(types, encoding="UTF-8", xml_declaration=True))
+    result = buffer.getvalue()
+    if len(result) > MAX_TEMPLATE_BYTES:
+        raise ValueError("DOCX export exceeds the file size limit")
+    return result
 
 
 def get_template_root() -> Path:

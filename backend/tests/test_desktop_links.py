@@ -68,4 +68,7 @@ def test_wps_theme_uses_the_active_profile(client, monkeypatch, tmp_path, skin, 
     settings.sync()
     monkeypatch.setattr(QtCore, "QSettings", lambda *args: settings_type(filename, settings_type.Format.IniFormat))
 
-    assert client.get("/api/desktop/wps-theme").json() == {"scheme": scheme}
+    expected = {"scheme": scheme}
+    if follow_system:
+        expected["followSystem"] = True
+    assert client.get("/api/desktop/wps-theme").json() == expected

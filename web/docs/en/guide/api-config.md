@@ -36,7 +36,13 @@ Create your API key on the official DeepSeek platform and use `https://api.deeps
 
 ## Configuring Other Models
 
-Other OpenAI-compatible providers follow the same workflow—simply replace the name, API key, Base URL, and model. Choose **Anthropic** as the API type for native Claude endpoints; choose **OpenAI compatible** for DeepSeek Official, Qwen, OpenRouter, and other OpenAI-compatible APIs.
+Other OpenAI-compatible providers follow the same workflow—simply replace the name, API key, Base URL, and model. Select the API type supported by your provider:
+
+- **OpenAI compatible (Chat)** uses `/v1/chat/completions` for DeepSeek, Qwen, and similar providers.
+- **OpenAI Responses** uses `/v1/responses` for OpenAI/Codex services or proxies that support it. If a proxy has trouble translating image or tool requests, try the other protocol and test the connection.
+- **Anthropic** uses the native Claude Messages API.
+
+The connection test and actual model requests use the same selected protocol.
 
 ## Edit LLM Model Parameters {#llm-model-parameters}
 

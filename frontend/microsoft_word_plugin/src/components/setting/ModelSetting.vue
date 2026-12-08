@@ -109,7 +109,15 @@
                   :class="{ active: provider.apiType === 'openai' }"
                   @click="setProviderApiType(pIndex, 'openai')"
                 >
-                  {{ $t('model.openaiCompatible') }}
+                  {{ $t('model.openaiCompatible') }} (Chat)
+                </button>
+                <button
+                  type="button"
+                  class="api-type-btn"
+                  :class="{ active: provider.apiType === 'openai-responses' }"
+                  @click="setProviderApiType(pIndex, 'openai-responses')"
+                >
+                  OpenAI Responses
                 </button>
                 <button
                   type="button"
@@ -768,6 +776,7 @@ export default {
   display: flex;
   flex: 1;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .api-type-btn {

@@ -5,6 +5,7 @@ export const appearanceChanged = 'wence-appearance-changed';
 let current;
 
 const validScheme = value => value === 'light' || value === 'dark' ? value : null;
+const validHostPreference = value => value === 'system' ? value : validScheme(value);
 
 export function readOfficeScheme(office) {
   try {
@@ -48,17 +49,20 @@ export function installAppearance(host, { readHost, onRibbonChange, onSelect, in
   };
   const saved = initialMode ?? stored(key);
   let mode = modes.includes(saved) ? saved : 'host';
-  let native = validScheme(initialScheme ?? stored(key + ':host'));
+  let native = validHostPreference(initialScheme ?? stored(key + ':host'));
   let disposed = false;
   let pending = false;
+  const resolvedHostScheme = () => validScheme(native) ?? (media.matches ? 'dark' : 'light');
   const apply = () => {
-    const hostScheme = native ?? (media.matches ? 'dark' : 'light');
+    const hostScheme = resolvedHostScheme();
     const scheme = mode === 'host' ? hostScheme : mode;
     const changed = root.dataset.addinTheme !== scheme || root.dataset.appearanceMode !== mode;
     root.dataset.addinTheme = scheme;
     root.dataset.appearanceMode = mode;
     if (onRibbonChange) {
-      const ribbon = hostScheme === 'dark' || scheme === 'dark' ? 'dark' : 'light';
+      // The native ribbon and the add-in's webview can have different backgrounds.
+      // Only use the system theme for native icons when the host explicitly follows it.
+      const ribbon = native === 'system' ? hostScheme : (validScheme(native) ?? 'neutral');
       if (root.dataset.ribbonTheme !== ribbon) {
         root.dataset.ribbonTheme = ribbon;
         onRibbonChange(ribbon);
@@ -72,9 +76,9 @@ export function installAppearance(host, { readHost, onRibbonChange, onSelect, in
     try {
       const next = await readHost();
       // undefined means the host is unavailable (e.g. an Office dialog).
-      // null means the host explicitly delegates the choice to its webview.
-      if (!disposed && next !== undefined && validScheme(next) !== native) {
-        native = validScheme(next);
+      // null means the native theme is unknown; 'system' means it follows the OS.
+      if (!disposed && next !== undefined && validHostPreference(next) !== native) {
+        native = validHostPreference(next);
         persist(key + ':host', native ?? '');
         apply();
       }
@@ -94,7 +98,7 @@ export function installAppearance(host, { readHost, onRibbonChange, onSelect, in
       apply();
       void refresh();
     } else if (e.key === key + ':host') {
-      native = validScheme(e.newValue);
+      native = validHostPreference(e.newValue);
       apply();
     }
   };
@@ -102,7 +106,7 @@ export function installAppearance(host, { readHost, onRibbonChange, onSelect, in
   current = {
     get mode() { return mode; },
     select,
-    snapshot: () => ({ mode, hostScheme: native ?? (media.matches ? 'dark' : 'light') }),
+    snapshot: () => ({ mode, hostScheme: resolvedHostScheme() }),
     receive(snapshot) {
       mode = snapshot.mode;
       native = snapshot.hostScheme;

@@ -36,7 +36,13 @@
 
 ## 配置其他模型
 
-其他 OpenAI 兼容服务商使用相同步骤，只需替换名称、API Key、Base URL 和模型。Claude 原生接口请选择 **Anthropic** API 类型；DeepSeek 官方、Qwen 及其他 OpenAI 兼容接口选择 **OpenAI 兼容**。
+其他 OpenAI 兼容服务商使用相同步骤，只需替换名称、API Key、Base URL 和模型。根据服务商支持的接口选择 API 类型：
+
+- **OpenAI 兼容 (Chat)**：使用 `/v1/chat/completions`，适用于 DeepSeek、Qwen 等兼容服务。
+- **OpenAI Responses**：使用 `/v1/responses`，适用于支持该协议的 OpenAI/Codex 服务或中转。若中转对图片、工具调用的协议转换不稳定，可尝试切换这两种接口并测试连接。
+- **Anthropic**：使用 Claude 原生 Messages 接口。
+
+连接测试和实际模型调用使用同一种选定协议。
 
 ## 编辑 LLM 模型参数 {#llm-model-parameters}
 

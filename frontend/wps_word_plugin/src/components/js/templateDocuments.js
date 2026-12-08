@@ -4,7 +4,7 @@ import api from './api.js';
 import { exportWpsPdf } from './documentView.js';
 import { handleSectionLayout } from './sectionLayout.js';
 import { readPageMargins } from './pageMargins.js';
-import { findWpsDocument, readWpsBinaryFile } from './documentFiles.js';
+import { findWpsDocument, captureWpsDocument } from './documentFiles.js';
 import { parseDocxToJSON } from './docxJsonConverter.js';
 
 export async function saveDocumentTemplate(request, isCurrent) {
@@ -12,15 +12,11 @@ export async function saveDocumentTemplate(request, isCurrent) {
   const document = findWpsDocument(app, request.docId);
   if (!document) throw new Error('未找到指定的模板源文档，请保持文档打开。');
 
-  const path = document.FullName;
-  if (!document.Path || document.Saved === false || !/\.docx?$/i.test(path)) {
-    throw new Error('请先将模板源文档保存为本地 DOC 或 DOCX 文件，再重试。');
-  }
-  const file = new Blob([readWpsBinaryFile(app.FileSystem, path)]);
-  if (!file.size || file.size > 50 * 1024 * 1024) throw new Error('模板源文件为空或大于 50 MB。');
+  const snapshot = await captureWpsDocument(app, document, request.requestId, request.name, isCurrent);
+  if (!isCurrent()) throw new Error('模板归档已停止。');
   const parsed = parseDocxToJSON(document.Content, null, null, document);
   if (!parsed || parsed.error) throw new Error(parsed?.error || '无法解析模板全文。');
-  if (/\.doc$/i.test(path)) {
+  if (/\.doc$/i.test(snapshot.name)) {
     parsed.sectionLayout = handleSectionLayout({ type: 'read_section_layout', docId: request.docId }, isCurrent).layoutResult;
   }
   const pageMarginsCm = readPageMargins(document);
@@ -29,7 +25,7 @@ export async function saveDocumentTemplate(request, isCurrent) {
   try { preview = new Blob([exportWpsPdf(app, document, request.requestId)], { type: 'application/pdf' }); }
   catch (error) { console.warn('[templates] Native preview unavailable:', error); }
   if (!isCurrent()) throw new Error('模板归档已停止。');
-  return archiveDocumentTemplate(api.getConfig().baseURL, request, { file, name: document.Name, document: parsed, preview });
+  return archiveDocumentTemplate(api.getConfig().baseURL, request, { ...snapshot, document: parsed, preview });
 }
 
 export async function createDocumentFromTemplate(id) {

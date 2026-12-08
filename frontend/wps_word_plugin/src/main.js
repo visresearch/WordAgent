@@ -16,7 +16,9 @@ const disposeAppearance = installAppearance('wps', {
   async readHost() {
     if (!window.Application && !window.wps) return null;
     const result = await api.request('/api/desktop/wps-theme', { timeout: 3000 });
-    return result.success ? result.data.scheme : undefined;
+    return result.success
+      ? (result.data.followSystem ? 'system' : result.data.scheme)
+      : undefined;
   },
   onRibbonChange() { window.Application?.ribbonUI?.Invalidate?.(); }
 });

@@ -77,14 +77,16 @@ function loadRibbon(host, getSettings = async () => ({ showPanelOnStart: true })
   };
 }
 
-test('every native ribbon button has distinct image URLs for light and dark backgrounds', () => {
+test('every native ribbon button has distinct image URLs for light, dark and unknown backgrounds', () => {
   const ribbon = loadRibbon(createHost());
   for (const [button, icon] of Object.entries({
     btnShowAIChat: 'robot', btnShowSession: 'session', btnShowTemplates: 'template',
     btnShowSetting: 'setting', btnShowAbout: 'about', btnShowDebug: 'debug'
   })) {
-    assert.equal(ribbon.image(button, 'dark'), `images/dark/${icon}.svg`);
-    assert.equal(ribbon.image(button, 'light'), `images/${icon}.svg`);
+    assert.equal(ribbon.image(button, 'dark'), `images/ribbon/dark/${icon}.svg`);
+    assert.equal(ribbon.image(button, 'light'), `images/ribbon/light/${icon}.svg`);
+    assert.equal(ribbon.image(button, 'neutral'), `images/ribbon/neutral/${icon}.svg`);
+    assert.equal(ribbon.image(button, undefined), `images/ribbon/neutral/${icon}.svg`);
   }
 });
 

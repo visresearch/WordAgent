@@ -148,8 +148,9 @@ function GetImage(control) {
     btnShowAIChat: 'robot', btnShowSession: 'session', btnShowTemplates: 'template',
     btnShowSetting: 'setting', btnShowAbout: 'about', btnShowDebug: 'debug'
   };
-  const folder = document.documentElement.dataset.ribbonTheme === 'dark' ? 'images/dark' : 'images';
-  return `${folder}/${names[control.Id] || 'newFromTemp'}.svg`;
+  const theme = document.documentElement.dataset.ribbonTheme;
+  const scheme = theme === 'dark' || theme === 'light' ? theme : 'neutral';
+  return `images/ribbon/${scheme}/${names[control.Id] || 'newFromTemp'}.svg`;
 }
 
 function OnGetEnabled(_control) {
