@@ -21,13 +21,25 @@ STRINGS = {
         "closeToTray": "Minimize to tray on close",
         "startupError": "Could not change the login setting",
     },
+    "updater": {
+        "title": "Update to {tag}",
+        "checking": "Checking the release…",
+        "downloading": "Downloading the update…",
+        "preparing": "Preparing the installation…",
+        "installing": "Installing. WenCe AI will restart…",
+        "cancel": "Cancel update",
+        "cancelling": "Cancelling…",
+        "failed": "Update failed",
+        "busy": "Another update is already running.",
+        "source": "Automatic installation is available in packaged desktop builds.",
+    },
     "home": {
         "subtitle": "Strategic writing, smarter expression",
         "status": {
             "runningChecking": "Backend running (checking for updates)",
             "runningNoUpdateInfo": "Backend running (unable to fetch update info)",
             "runningLatest": "Backend running (up to date)",
-            "newVersion": "New version available: {tag}, please download from website",
+            "newVersion": "New version {tag} available",
             "updateFailed": "Update check failed",
         },
         "version": {"current": "Current version: {version}", "unknown": "Unknown version"},
@@ -37,7 +49,7 @@ STRINGS = {
             "latest": "Up to date",
             "new": "New version: {tag}",
         },
-        "button": {"github": "GitHub", "website": "Website Docs", "downloadLatest": "Download Latest Version"},
+        "button": {"github": "GitHub", "website": "Website Docs", "updateNow": "Update now"},
         "cards": {
             "crossPlatform": {
                 "title": "Cross-Platform",
@@ -59,7 +71,7 @@ STRINGS = {
         "infobar": {
             "newVersion": {
                 "title": "New Version Available",
-                "content": "Latest version {tag} detected, please download from website.",
+                "content": "Update to {tag} from the home screen.",
             }
         },
     },

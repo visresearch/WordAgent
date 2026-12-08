@@ -43,6 +43,8 @@ export default {
     save: 'Save settings', saving: 'Saving...', saved: 'Settings saved.', saveFailed: 'Save failed. Please try again.'
   },
   general: {
+    appearance: 'Appearance',
+    appearanceModes: { light: 'Light', dark: 'Dark', host: 'Match {host}' },
     title: 'Basic settings', subtitle: 'Configure startup behavior and display modes', language: 'Interface language',
     simplifiedChinese: '简体中文', english: 'English', indonesian: 'Bahasa Indonesia', japanese: 'Japanese', korean: 'Korean', vietnamese: 'Vietnamese',
     showPanel: 'Show the AI panel at startup', proxy: 'Network proxy',

@@ -21,13 +21,25 @@ STRINGS = {
         "closeToTray": "Thu nhỏ vào khay khi đóng",
         "startupError": "Không thể thay đổi cài đặt tự khởi động",
     },
+    "updater": {
+        "title": "Cập nhật lên {tag}",
+        "checking": "Đang kiểm tra bản phát hành…",
+        "downloading": "Đang tải bản cập nhật…",
+        "preparing": "Đang chuẩn bị cài đặt…",
+        "installing": "Đang cài đặt. WenCe AI sẽ tự khởi động lại…",
+        "cancel": "Hủy cập nhật",
+        "cancelling": "Đang hủy…",
+        "failed": "Cập nhật thất bại",
+        "busy": "Một bản cập nhật khác đang chạy.",
+        "source": "Cập nhật tự động áp dụng cho ứng dụng máy tính đã đóng gói.",
+    },
     "home": {
         "subtitle": "Viết chiến lược, diễn đạt thông minh hơn",
         "status": {
             "runningChecking": "Backend đang chạy (đang kiểm tra cập nhật)",
             "runningNoUpdateInfo": "Backend đang chạy (không thể lấy thông tin cập nhật)",
             "runningLatest": "Backend đang chạy (đã là phiên bản mới nhất)",
-            "newVersion": "Phiên bản mới có sẵn: {tag}, vui lòng tải xuống từ trang web",
+            "newVersion": "Đã có phiên bản {tag}",
             "updateFailed": "Kiểm tra cập nhật thất bại",
         },
         "version": {"current": "Phiên bản hiện tại: {version}", "unknown": "Không xác định"},
@@ -37,7 +49,7 @@ STRINGS = {
             "latest": "Đã là phiên bản mới nhất",
             "new": "Phiên bản mới: {tag}",
         },
-        "button": {"github": "GitHub", "website": "Tài liệu trang web", "downloadLatest": "Tải phiên bản mới nhất"},
+        "button": {"github": "GitHub", "website": "Tài liệu trang web", "updateNow": "Cập nhật ngay"},
         "cards": {
             "crossPlatform": {
                 "title": "Đa nền tảng",
@@ -59,7 +71,7 @@ STRINGS = {
         "infobar": {
             "newVersion": {
                 "title": "Phiên bản mới có sẵn",
-                "content": "Phiên bản mới nhất {tag} được phát hiện, vui lòng tải xuống từ trang web.",
+                "content": "Cập nhật lên {tag} từ trang chủ.",
             }
         },
     },

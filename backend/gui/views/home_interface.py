@@ -1,14 +1,10 @@
 """主页界面 - 使用 qfluentwidgets 组件 + QWidget 基类"""
 
-import json
-import os
-import re
-import threading
 import webbrowser
-from urllib.request import Request, urlopen
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QApplication,
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
@@ -28,50 +24,9 @@ from qfluentwidgets import (
 )
 from gui.i18n import subscribe_locale_changed, t
 from gui.preferences import DesktopSvg, SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
-
-
-def check_latest_release(api_urls: tuple[str, ...], *, release_url: str) -> dict:
-    """Try each API once; keep navigation on the application's release URL."""
-    errors = []
-    for url in api_urls:
-        try:
-            request = Request(
-                url,
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "User-Agent": "WenCeAI-VersionChecker",
-                },
-            )
-            with urlopen(request, timeout=3) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-            tag = payload.get("tag_name") if isinstance(payload, dict) else None
-            if not isinstance(tag, str) or not re.search(r"\d+(?:\.\d+)*", tag):
-                raise ValueError("更新接口未返回有效版本号")
-            return {"ok": True, "latest_tag": tag.strip(), "latest_url": release_url, "error": ""}
-        except (OSError, ValueError) as exc:
-            # Includes HTTP/URL errors, timeouts, invalid JSON and invalid UTF-8.
-            errors.append(f"{url}: {exc}")
-
-    return {"ok": False, "latest_tag": "", "latest_url": release_url, "error": "; ".join(errors)}
-
-
-def _read_local_version() -> str:
-    """从环境变量读取本地版本号。"""
-    try:
-        from app.core.config import settings
-
-        return settings.APP_VERSION or ""
-    except Exception:
-        return os.environ.get("APP_VERSION") or ""
-
-
-def _version_key(version: str) -> tuple[int, ...]:
-    """把版本字符串转换为可比较的数字元组。"""
-    normalized = version.strip()
-    match = re.search(r"(\d+(?:\.\d+)*)", normalized)
-    if not match:
-        return tuple()
-    return tuple(int(part) for part in match.group(1).split("."))
+from gui.update.dialog import UpdateDialog
+from gui.update.release import check_latest_release_async, has_newer_version
+from gui.update.release import read_local_version as _read_local_version
 
 
 class _InfoCard(CardWidget):
@@ -111,16 +66,10 @@ class HomeInterface(QWidget):
     """主页界面"""
 
     updateCheckFinished = Signal(dict)
+    updateActiveChanged = Signal(bool)
 
     GITHUB_URL = "https://github.com/visresearch/WordAgent"
-    GITHUB_RELEASE_API = "https://api.github.com/repos/visresearch/WordAgent/releases/latest"
-    # Fallbacks apply only to update metadata, not browser or download links.
-    GITHUB_RELEASE_API_URLS = (
-        GITHUB_RELEASE_API,
-        f"https://gh-proxy.com/{GITHUB_RELEASE_API}",
-    )
     WEBSITE_URL = "https://visresearch.github.io/WordAgent/"
-    RELEASE_URL = "https://github.com/visresearch/WordAgent/releases/latest"
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -193,8 +142,8 @@ class HomeInterface(QWidget):
         self._update_label.setTextColor(*SECONDARY_TEXT)
         sl.addWidget(self._update_label, alignment=Qt.AlignVCenter)
 
-        self._download_button = PushButton(t("home.button.downloadLatest"), self)
-        self._download_button.clicked.connect(lambda: self._open_url(self.RELEASE_URL))
+        self._download_button = PushButton(t("home.button.updateNow"), self)
+        self._download_button.clicked.connect(self._start_update)
         self._download_button.hide()
         sl.addWidget(self._download_button, alignment=Qt.AlignVCenter)
 
@@ -250,7 +199,7 @@ class HomeInterface(QWidget):
         self._version_label.setText(
             t("home.version.current", version=self._current_version or t("home.version.unknown"))
         )
-        self._download_button.setText(t("home.button.downloadLatest"))
+        self._download_button.setText(t("home.button.updateNow"))
         self._render_update_status()
         self._card_cross.setTexts(t("home.cards.crossPlatform.title"), t("home.cards.crossPlatform.desc"))
         self._card_rich.setTexts(t("home.cards.richText.title"), t("home.cards.richText.desc"))
@@ -260,13 +209,26 @@ class HomeInterface(QWidget):
     def _open_url(self, url: str):
         webbrowser.open(url)
 
-    def _check_latest_release_async(self):
-        worker = threading.Thread(target=self._check_latest_release_worker, daemon=True)
-        worker.start()
+    def _start_update(self):
+        tag = (self._update_check_result or {}).get("latest_tag")
+        if not tag:
+            return
+        dialog = UpdateDialog(tag, self.window())
+        self.updateActiveChanged.emit(True)
+        try:
+            result = dialog.run_update()
+        finally:
+            self.updateActiveChanged.emit(False)
+        if result == dialog.DialogCode.Accepted:
+            # Bypass close-to-tray so the native installer can replace the running build.
+            QApplication.instance().exit(0)
+        elif dialog.job.error:
+            InfoBar.error(title=t("updater.failed"), content=dialog.job.error, parent=self, duration=8000)
+            self._check_latest_release_async()
+        dialog.deleteLater()
 
-    def _check_latest_release_worker(self):
-        result = check_latest_release(self.GITHUB_RELEASE_API_URLS, release_url=self.RELEASE_URL)
-        self.updateCheckFinished.emit(result)
+    def _check_latest_release_async(self):
+        check_latest_release_async(self.updateCheckFinished.emit)
 
     def _on_update_check_finished(self, result: dict):
         self._update_check_result = result
@@ -289,11 +251,7 @@ class HomeInterface(QWidget):
             self._status_label.setText(t("home.status.runningNoUpdateInfo"))
             return
 
-        local_key = _version_key(self._current_version)
-        latest_key = _version_key(latest_tag)
-        has_new_version = bool(latest_key) and (not local_key or latest_key > local_key)
-
-        if has_new_version:
+        if has_newer_version(self._current_version, latest_tag):
             self._status_label.setText(t("home.status.newVersion", tag=latest_tag))
             self._update_label.setText(t("home.update.new", tag=latest_tag))
             self._update_label.setTextColor(*WARNING_TEXT)

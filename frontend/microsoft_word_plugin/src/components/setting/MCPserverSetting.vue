@@ -375,10 +375,10 @@ export default {
 }
 
 .empty-state {
-  border: 1px dashed #d1d5db;
+  border: 1px dashed var(--ui-line, #d1d5db);
   border-radius: 10px;
   padding: 20px;
-  color: #6b7280;
+  color: var(--ui-secondary, #6b7280);
   font-size: 13px;
   text-align: center;
 }
@@ -390,10 +390,10 @@ export default {
 }
 
 .server-card {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-line, #e5e7eb);
   border-radius: 10px;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--ui-panel, #ffffff);
 }
 
 .server-header {
@@ -401,7 +401,7 @@ export default {
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px;
-  background: #f9fafb;
+  background: var(--ui-canvas, #f9fafb);
   cursor: pointer;
 }
 
@@ -412,7 +412,7 @@ export default {
 }
 
 .expand-icon {
-  color: #6b7280;
+  color: var(--ui-secondary, #6b7280);
   transition: transform 0.2s ease;
 }
 
@@ -423,7 +423,7 @@ export default {
 .server-name {
   font-size: 14px;
   font-weight: 500;
-  color: #111827;
+  color: var(--ui-text, #111827);
 }
 
 .server-actions {
@@ -438,23 +438,23 @@ export default {
   justify-content: center;
   width: 32px;
   height: 32px;
-  background: white;
-  border: 1px solid #e0e0e0;
+  background: var(--ui-panel, white);
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
   cursor: pointer;
-  color: #666;
+  color: var(--ui-secondary, #666);
   transition: all 0.2s;
 }
 
 .action-btn:hover {
-  background: #f5f5f5;
-  color: #333;
+  background: var(--ui-hover, #f5f5f5);
+  color: var(--ui-text, #333);
 }
 
 .action-btn.delete:hover {
-  background: #fee2e2;
-  color: #dc2626;
-  border-color: #fecaca;
+  background: var(--ui-hover, #fee2e2);
+  color: var(--ui-danger, #dc2626);
+  border-color: var(--ui-line, #fecaca);
 }
 
 .server-body {
@@ -473,15 +473,15 @@ export default {
 .field-label {
   font-size: 13px;
   font-weight: 600;
-  color: #374151;
+  color: var(--ui-text, #374151);
 }
 
 .field-input {
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--ui-line, #d1d5db);
   border-radius: 8px;
   padding: 10px 12px;
   font-size: 13px;
-  color: #111827;
+  color: var(--ui-text, #111827);
   outline: none;
 }
 
@@ -525,7 +525,7 @@ export default {
   padding: 12px 8px;
   box-sizing: border-box;
   background: #0f1520;
-  color: #6b7280;
+  color: var(--ui-secondary, #6b7280);
   font-size: 12px;
   line-height: 1.5;
   text-align: right;
@@ -539,7 +539,7 @@ export default {
 
 .json-error {
   margin: 0;
-  color: #dc2626;
+  color: var(--ui-danger, #dc2626);
   font-size: 12px;
 }
 
@@ -573,11 +573,11 @@ export default {
 }
 
 .test-message.success {
-  color: #059669;
+  color: var(--ui-success, #059669);
 }
 
 .test-message.error {
-  color: #dc2626;
+  color: var(--ui-danger, #dc2626);
 }
 
 .switch {
@@ -600,7 +600,7 @@ export default {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: #ccc;
+  background-color: var(--ui-control, #ccc);
   transition: 0.3s;
   border-radius: 24px;
 }

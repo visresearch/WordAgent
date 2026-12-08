@@ -149,7 +149,7 @@ export default {
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background: #ffffff;
+  background: var(--ui-panel, #ffffff);
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -158,7 +158,7 @@ export default {
   flex: 1;
   overflow-y: auto;
   padding: 32px 24px;
-  background: linear-gradient(180deg, #f8f9fa 0%, #ffffff 100%);
+  background: linear-gradient(180deg, var(--ui-canvas, #f8f9fa) 0%, var(--ui-panel, #ffffff) 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -192,7 +192,7 @@ export default {
   margin: 0 0 8px 0;
   font-size: 28px;
   font-weight: 700;
-  color: #333;
+  color: var(--ui-text, #333);
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -202,7 +202,7 @@ export default {
 .project-subtitle {
   margin: 0;
   font-size: 14px;
-  color: #999;
+  color: var(--ui-muted, #999);
   letter-spacing: 2px;
 }
 
@@ -210,7 +210,7 @@ export default {
 .info-section {
   width: 100%;
   max-width: 320px;
-  background: white;
+  background: var(--ui-panel, white);
   border-radius: 12px;
   padding: 20px;
   margin-bottom: 24px;
@@ -222,7 +222,7 @@ export default {
   justify-content: space-between;
   align-items: center;
   padding: 12px 0;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--ui-line, #f0f0f0);
 }
 
 .info-item:last-child {
@@ -231,13 +231,13 @@ export default {
 
 .info-label {
   font-size: 14px;
-  color: #666;
+  color: var(--ui-secondary, #666);
 }
 
 .info-value {
   font-size: 14px;
   font-weight: 500;
-  color: #333;
+  color: var(--ui-text, #333);
 }
 
 /* 链接区域 */
@@ -250,7 +250,7 @@ export default {
 .links-section h3 {
   font-size: 16px;
   margin: 0 0 12px 0;
-  color: #333;
+  color: var(--ui-text, #333);
 }
 
 .link-list {
@@ -264,21 +264,21 @@ export default {
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  background: white;
+  background: var(--ui-panel, white);
   border-radius: 10px;
   text-decoration: none;
-  color: #5f69d9;
+  color: var(--ui-accent, #5f69d9);
   transition: all 0.2s;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
 }
 
 .link-item:visited {
-  color: #5f69d9;
+  color: var(--ui-accent, #5f69d9);
 }
 
 .link-item:hover {
-  background: #f6f5ff;
-  color: #6c52dd;
+  background: var(--ui-canvas, #f6f5ff);
+  color: var(--ui-accent, #6c52dd);
   transform: translateX(4px);
   box-shadow: 0 4px 12px rgba(102, 126, 234, 0.15);
 }
@@ -303,7 +303,7 @@ export default {
 .copyright {
   text-align: center;
   padding: 20px 0;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--ui-line, #f0f0f0);
   width: 100%;
   max-width: 320px;
 }
@@ -311,11 +311,11 @@ export default {
 .copyright p {
   margin: 0 0 4px;
   font-size: 12px;
-  color: #999;
+  color: var(--ui-muted, #999);
 }
 
 .license {
-  color: #bbb !important;
+  color: var(--ui-muted, #bbb) !important;
   font-size: 11px !important;
 }
 </style>

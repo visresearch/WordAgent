@@ -43,6 +43,8 @@ export default {
     save: 'Simpan pengaturan', saving: 'Menyimpan...', saved: 'Pengaturan disimpan.', saveFailed: 'Gagal menyimpan. Silakan coba lagi.'
   },
   general: {
+    appearance: 'Tampilan',
+    appearanceModes: { light: 'Terang', dark: 'Gelap', host: 'Ikuti {host}' },
     title: 'Pengaturan dasar', subtitle: 'Konfigurasikan perilaku saat startup dan mode tampilan', language: 'Bahasa antarmuka',
     simplifiedChinese: '简体中文', english: 'English', indonesian: 'Bahasa Indonesia', japanese: 'Bahasa Jepang', korean: 'Bahasa Korea', vietnamese: 'Bahasa Vietnam',
     showPanel: 'Tampilkan panel AI saat startup', proxy: 'Proxy jaringan',

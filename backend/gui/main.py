@@ -178,6 +178,7 @@ def start_gui(base_path=None):
         tray_icon = QSystemTrayIcon(app_icon, qt_app)
         tray_icon.setToolTip(t("tray.tooltip"))
         tray_icon.setContextMenu(tray_menu)
+        window.updateActiveChanged.connect(tray_menu.setDisabled)
         tray_icon.activated.connect(
             lambda reason: (
                 window.show_from_tray()

@@ -21,13 +21,25 @@ STRINGS = {
         "closeToTray": "关闭时最小化到托盘",
         "startupError": "无法更改开机自启设置",
     },
+    "updater": {
+        "title": "更新至 {tag}",
+        "checking": "正在获取安装包信息…",
+        "downloading": "正在下载安装包…",
+        "preparing": "正在准备安装…",
+        "installing": "正在安装，完成后将自动重启…",
+        "cancel": "取消更新",
+        "cancelling": "正在取消更新…",
+        "failed": "更新失败",
+        "busy": "另一个更新正在进行中。",
+        "source": "一键更新适用于已打包的桌面应用。",
+    },
     "home": {
         "subtitle": "让写作有策略，让表达更智能",
         "status": {
             "runningChecking": "后端服务运行中（正在检查更新）",
             "runningNoUpdateInfo": "后端服务运行中（未能获取更新信息）",
             "runningLatest": "后端服务运行中（已是最新版本）",
-            "newVersion": "发现新版本：{tag}，请前往官网下载安装",
+            "newVersion": "发现新版本 {tag}",
             "updateFailed": "更新检查失败",
         },
         "version": {"current": "当前版本：{version}", "unknown": "未知版本"},
@@ -37,7 +49,7 @@ STRINGS = {
             "latest": "已是最新版本",
             "new": "有最新版本：{tag}",
         },
-        "button": {"github": "GitHub", "website": "官网文档", "downloadLatest": "前往下载最新版本"},
+        "button": {"github": "GitHub", "website": "官网文档", "updateNow": "立即更新"},
         "cards": {
             "crossPlatform": {
                 "title": "跨平台适配",
@@ -56,7 +68,7 @@ STRINGS = {
                 "desc": "支持自定义 API 或本地服务，兼容多数主流 LLM 服务商，模型选择更灵活。",
             },
         },
-        "infobar": {"newVersion": {"title": "发现新版本", "content": "检测到最新版本 {tag}，请前往官网下载安装。"}},
+        "infobar": {"newVersion": {"title": "发现新版本", "content": "可在此更新至 {tag}。"}},
     },
     "dashboard": {
         "title": "Token 使用仪表盘",

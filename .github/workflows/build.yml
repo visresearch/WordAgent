@@ -63,6 +63,13 @@ jobs:
           uv sync --locked
           uv pip install pyinstaller
 
+      - name: Test desktop updates on the native platform
+        working-directory: backend
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        run: uv run --with pytest python -m pytest -q tests/test_desktop_update.py tests/test_update_checker.py tests/test_home_update_status.py
+
       - name: Build app directory with PyInstaller
         working-directory: backend
         run: |
@@ -236,6 +243,13 @@ jobs:
           uv sync --locked
           uv pip install pyinstaller
 
+      - name: Test desktop updates on the native platform
+        working-directory: backend
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        run: uv run --with pytest python -m pytest -q tests/test_desktop_update.py tests/test_update_checker.py tests/test_home_update_status.py
+
       - name: Build app directory with PyInstaller
         working-directory: backend
         run: |
@@ -348,6 +362,13 @@ jobs:
         run: |
           uv sync --locked
           uv pip install pyinstaller
+
+      - name: Test desktop updates on the native platform
+        working-directory: backend
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        run: uv run --with pytest python -m pytest -q tests/test_desktop_update.py tests/test_update_checker.py tests/test_home_update_status.py
 
       - name: Build app directory with PyInstaller
         working-directory: backend

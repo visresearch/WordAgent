@@ -43,7 +43,7 @@ function ensureAIChatPane() {
 
 //这个函数在整个wps加载项中是第一个执行的
 function OnAddinLoad(ribbonUI) {
-  if (typeof window.Application.ribbonUI !== 'object') {
+  if (!window.Application.ribbonUI) {
     window.Application.ribbonUI = ribbonUI;
   }
 
@@ -144,23 +144,12 @@ function OnAction(control) {
 }
 
 function GetImage(control) {
-  const eleId = control.Id;
-  switch (eleId) {
-    case 'btnShowAIChat':
-      return 'images/robot.svg';
-    case 'btnShowSession':
-      return 'images/session.svg';
-    case 'btnShowTemplates':
-      return 'images/template.svg';
-    case 'btnShowSetting':
-      return 'images/setting.svg';
-    case 'btnShowAbout':
-      return 'images/about.svg';
-    case 'btnShowDebug':
-      return 'images/debug.svg';
-    default:
-  }
-  return 'images/newFromTemp.svg';
+  const names = {
+    btnShowAIChat: 'robot', btnShowSession: 'session', btnShowTemplates: 'template',
+    btnShowSetting: 'setting', btnShowAbout: 'about', btnShowDebug: 'debug'
+  };
+  const folder = document.documentElement.dataset.ribbonTheme === 'dark' ? 'images/dark' : 'images';
+  return `${folder}/${names[control.Id] || 'newFromTemp'}.svg`;
 }
 
 function OnGetEnabled(_control) {

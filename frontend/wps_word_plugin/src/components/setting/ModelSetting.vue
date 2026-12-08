@@ -539,13 +539,13 @@ export default {
 .toolbar-title {
   font-size: 14px;
   font-weight: 500;
-  color: #333;
+  color: var(--ui-text, #333);
 }
 
 .models-count {
   font-size: 12px;
-  color: #667eea;
-  background: #eff6ff;
+  color: var(--ui-accent, #667eea);
+  background: var(--ui-canvas, #eff6ff);
   padding: 2px 8px;
   border-radius: 10px;
 }
@@ -582,8 +582,8 @@ export default {
 }
 
 .provider-card {
-  background: white;
-  border: 1px solid #e8e8e8;
+  background: var(--ui-panel, white);
+  border: 1px solid var(--ui-line, #e8e8e8);
   border-radius: 10px;
   overflow: hidden;
 }
@@ -593,8 +593,8 @@ export default {
   justify-content: space-between;
   align-items: center;
   padding: 12px 16px;
-  background: #fafafa;
-  border-bottom: 1px solid #f0f0f0;
+  background: var(--ui-canvas, #fafafa);
+  border-bottom: 1px solid var(--ui-line, #f0f0f0);
 }
 
 .provider-info {
@@ -605,7 +605,7 @@ export default {
 }
 
 .expand-icon {
-  color: #999;
+  color: var(--ui-muted, #999);
   transition: transform 0.2s;
   flex-shrink: 0;
 }
@@ -617,12 +617,12 @@ export default {
 .provider-name {
   font-size: 14px;
   font-weight: 500;
-  color: #333;
+  color: var(--ui-text, #333);
 }
 
 .provider-meta {
   font-size: 12px;
-  color: #888;
+  color: var(--ui-secondary, #888);
 }
 
 .provider-actions {
@@ -637,23 +637,23 @@ export default {
   justify-content: center;
   width: 32px;
   height: 32px;
-  background: white;
-  border: 1px solid #e0e0e0;
+  background: var(--ui-panel, white);
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
   cursor: pointer;
-  color: #666;
+  color: var(--ui-secondary, #666);
   transition: all 0.2s;
 }
 
 .action-btn:hover {
-  background: #f5f5f5;
-  color: #333;
+  background: var(--ui-hover, #f5f5f5);
+  color: var(--ui-text, #333);
 }
 
 .action-btn.delete:hover {
-  background: #fee2e2;
-  color: #dc2626;
-  border-color: #fecaca;
+  background: var(--ui-hover, #fee2e2);
+  color: var(--ui-danger, #dc2626);
+  border-color: var(--ui-line, #fecaca);
 }
 
 .action-icon {
@@ -685,14 +685,14 @@ export default {
   width: 80px;
   flex-shrink: 0;
   font-size: 13px;
-  color: #666;
+  color: var(--ui-secondary, #666);
   margin: 0;
 }
 
 .form-row .field-input {
   flex: 1;
   padding: 8px 12px;
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
   font-size: 13px;
 }
@@ -715,18 +715,18 @@ export default {
 
 .btn-toggle-visibility {
   padding: 8px 10px;
-  background: #f5f5f5;
-  border: 1px solid #e0e0e0;
+  background: var(--ui-hover, #f5f5f5);
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
   cursor: pointer;
-  color: #666;
+  color: var(--ui-secondary, #666);
   transition: all 0.2s;
   display: flex;
   align-items: center;
 }
 
 .btn-toggle-visibility:hover {
-  background: #e8e8e8;
+  background: var(--ui-hover, #e8e8e8);
 }
 
 .api-type-segment {
@@ -738,10 +738,10 @@ export default {
 .api-type-btn {
   flex: 1;
   padding: 8px 12px;
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--ui-line, #d9d9d9);
   border-radius: 6px;
-  background: #fff;
-  color: #555;
+  background: var(--ui-panel, #fff);
+  color: var(--ui-text, #555);
   font-size: 13px;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -749,8 +749,8 @@ export default {
 
 .api-type-btn:hover {
   border-color: #667eea;
-  color: #4f46e5;
-  background: #f8faff;
+  color: var(--ui-accent, #4f46e5);
+  background: var(--ui-canvas, #f8faff);
 }
 
 .api-type-btn.active {
@@ -765,7 +765,7 @@ export default {
   gap: 8px;
   margin-bottom: 16px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--ui-line, #f0f0f0);
 }
 
 .btn-fetch {
@@ -773,17 +773,17 @@ export default {
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  background: white;
-  border: 1px solid #e0e0e0;
+  background: var(--ui-panel, white);
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
   font-size: 13px;
   cursor: pointer;
-  color: #667eea;
+  color: var(--ui-accent, #667eea);
   transition: all 0.2s;
 }
 
 .btn-fetch:hover:not(:disabled) {
-  background: #f8faff;
+  background: var(--ui-canvas, #f8faff);
   border-color: #667eea;
 }
 
@@ -797,22 +797,22 @@ export default {
   align-items: center;
   gap: 4px;
   padding: 6px 10px;
-  background: white;
-  border: 1px solid #e0e0e0;
+  background: var(--ui-panel, white);
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
   font-size: 12px;
-  color: #666;
+  color: var(--ui-secondary, #666);
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .btn-hide-available:hover {
-  background: #f0f0f0;
+  background: var(--ui-hover, #f0f0f0);
 }
 
 /* 模型列表 */
 .models-list {
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--ui-line, #e8e8e8);
   border-radius: 8px;
   overflow: hidden;
   margin-bottom: 12px;
@@ -824,10 +824,10 @@ export default {
 
 .models-list-header {
   padding: 10px 12px;
-  background: #f8f8f8;
-  border-bottom: 1px solid #e8e8e8;
+  background: var(--ui-canvas, #f8f8f8);
+  border-bottom: 1px solid var(--ui-line, #e8e8e8);
   font-size: 12px;
-  color: #666;
+  color: var(--ui-secondary, #666);
   font-weight: 500;
   display: flex;
   justify-content: space-between;
@@ -836,7 +836,7 @@ export default {
 
 .header-hint {
   font-size: 11px;
-  color: #999;
+  color: var(--ui-muted, #999);
   font-weight: normal;
 }
 
@@ -850,7 +850,7 @@ export default {
   justify-content: space-between;
   align-items: center;
   padding: 10px 12px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--ui-line, #f0f0f0);
 }
 
 .model-item:last-child {
@@ -858,7 +858,7 @@ export default {
 }
 
 .model-item.is-added {
-  background: #f9f9f9;
+  background: var(--ui-canvas, #f9f9f9);
 }
 
 .model-info {
@@ -871,12 +871,12 @@ export default {
 
 .model-name {
   font-size: 13px;
-  color: #333;
+  color: var(--ui-text, #333);
 }
 
 .model-id {
   font-size: 11px;
-  color: #888;
+  color: var(--ui-secondary, #888);
   font-family: 'Monaco', 'Menlo', 'Courier New', monospace;
 }
 
@@ -897,18 +897,18 @@ export default {
   background: transparent;
   border: none;
   cursor: pointer;
-  color: #667eea;
+  color: var(--ui-accent, #667eea);
   transition: all 0.2s;
 }
 
 .btn-add-model:hover {
-  color: #1d4ed8;
+  color: var(--ui-accent, #1d4ed8);
 }
 
 .added-badge {
   font-size: 11px;
-  color: #10b981;
-  background: #d1fae5;
+  color: var(--ui-success, #10b981);
+  background: var(--ui-success-bg, #d1fae5);
   padding: 2px 8px;
   border-radius: 10px;
 }
@@ -924,12 +924,12 @@ export default {
   border: none;
   border-radius: 4px;
   cursor: pointer;
-  color: #999;
+  color: var(--ui-muted, #999);
   transition: all 0.2s;
 }
 
 .btn-model-action:hover:not(:disabled) {
-  background: #f0f2ff;
+  background: var(--ui-hover, #f0f2ff);
 }
 
 .btn-model-action:disabled {
@@ -940,7 +940,7 @@ export default {
 .connection-spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid #dfe3fb;
+  border: 2px solid var(--ui-line, #dfe3fb);
   border-top-color: #667eea;
   border-radius: 50%;
   animation: connection-spin 0.8s linear infinite;
@@ -957,8 +957,8 @@ export default {
 }
 
 .btn-remove-model:hover {
-  background: #fee2e2;
-  color: #dc2626;
+  background: var(--ui-hover, #fee2e2);
+  color: var(--ui-danger, #dc2626);
 }
 
 /* 开关样式 */
@@ -982,7 +982,7 @@ export default {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: #ccc;
+  background-color: var(--ui-control, #ccc);
   transition: 0.3s;
   border-radius: 24px;
 }
@@ -1031,7 +1031,7 @@ export default {
   flex-direction: column;
   align-items: center;
   padding: 32px 16px;
-  color: #bbb;
+  color: var(--ui-muted, #bbb);
 }
 
 .no-models-hint svg {
@@ -1048,9 +1048,9 @@ export default {
 .empty-state {
   text-align: center;
   padding: 64px 24px;
-  background: white;
-  color: #bbb;
-  border: 1px dashed #e0e0e0;
+  background: var(--ui-panel, white);
+  color: var(--ui-muted, #bbb);
+  border: 1px dashed var(--ui-line, #e0e0e0);
   border-radius: 12px;
 }
 
@@ -1060,7 +1060,7 @@ export default {
 }
 
 .empty-text {
-  color: #999;
+  color: var(--ui-muted, #999);
   font-size: 14px;
   margin: 0;
 }

@@ -418,9 +418,9 @@ export default {
   max-height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #fff;
-  color: #333;
-  border: 1px solid #e8e8e8;
+  background: var(--ui-panel, #fff);
+  color: var(--ui-text, #333);
+  border: 1px solid var(--ui-line, #e8e8e8);
   border-radius: 12px;
   box-shadow: 0 20px 60px rgba(24, 30, 48, 0.2);
 }
@@ -431,7 +431,7 @@ export default {
   justify-content: space-between;
   gap: 16px;
   padding: 18px 24px 16px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--ui-line, #eee);
   flex-shrink: 0;
 }
 
@@ -449,7 +449,7 @@ export default {
 
 .model-identity {
   margin: 5px 0 0;
-  color: #888;
+  color: var(--ui-secondary, #888);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -465,13 +465,13 @@ export default {
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: #888;
+  color: var(--ui-secondary, #888);
   cursor: pointer;
 }
 
 .dialog-close:hover {
-  background: #f5f5f5;
-  color: #333;
+  background: var(--ui-hover, #f5f5f5);
+  color: var(--ui-text, #333);
 }
 
 .dialog-body {
@@ -509,7 +509,7 @@ export default {
 
 .field-hint {
   margin: 4px 0 0;
-  color: #888;
+  color: var(--ui-secondary, #888);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -524,10 +524,10 @@ export default {
   width: 100%;
   height: 36px;
   padding: 8px 12px;
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
-  background: #fff;
-  color: #333;
+  background: var(--ui-panel, #fff);
+  color: var(--ui-text, #333);
   font-family: inherit;
   font-size: 13px;
 }
@@ -552,10 +552,10 @@ export default {
   padding: 4px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
-  background: #fff;
-  color: #333;
+  background: var(--ui-panel, #fff);
+  color: var(--ui-text, #333);
   box-shadow: 0 6px 20px rgba(24, 30, 48, 0.16);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 13px;
@@ -568,12 +568,12 @@ export default {
 }
 
 .reasoning-menu::-webkit-scrollbar-track {
-  background: #f5f6fa;
+  background: var(--ui-canvas, #f5f6fa);
 }
 
 .reasoning-menu::-webkit-scrollbar-thumb {
   border-radius: 3px;
-  background: #c7ccdc;
+  background: var(--ui-control, #c7ccdc);
 }
 
 .reasoning-option {
@@ -587,11 +587,11 @@ export default {
 }
 
 .reasoning-option.is-active {
-  background: #f0f2ff;
+  background: var(--ui-hover, #f0f2ff);
 }
 
 .reasoning-option.is-selected {
-  color: #596bda;
+  color: var(--ui-accent, #596bda);
   font-weight: 500;
 }
 
@@ -604,13 +604,13 @@ export default {
   top: 50%;
   right: 28px;
   transform: translateY(-50%);
-  color: #999;
+  color: var(--ui-muted, #999);
   font-size: 12px;
   pointer-events: none;
 }
 
 .token-input input::placeholder {
-  color: #999;
+  color: var(--ui-muted, #999);
 }
 
 .sampling-control {
@@ -629,14 +629,14 @@ export default {
 
 .range-limit {
   flex-shrink: 0;
-  color: #888;
+  color: var(--ui-secondary, #888);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
 .sampling-value {
-  background: #f8f9ff;
-  color: #596bda;
+  background: var(--ui-canvas, #f8f9ff);
+  color: var(--ui-accent, #596bda);
   font-variant-numeric: tabular-nums;
 }
 
@@ -650,7 +650,7 @@ export default {
   height: 6px;
   margin: 0 2px;
   border-radius: 6px;
-  background: linear-gradient(to right, #667eea var(--range-progress), #e9ecf5 var(--range-progress));
+  background: linear-gradient(to right, #667eea var(--range-progress), var(--ui-hover, #e9ecf5) var(--range-progress));
   cursor: pointer;
 }
 
@@ -658,7 +658,7 @@ export default {
   -webkit-appearance: none;
   width: 16px;
   height: 16px;
-  border: 2px solid #fff;
+  border: 2px solid var(--ui-line, #fff);
   border-radius: 50%;
   background: #667eea;
   box-shadow: 0 1px 4px rgba(63, 80, 175, 0.3);
@@ -667,7 +667,7 @@ export default {
 .parameter-range::-moz-range-thumb {
   width: 12px;
   height: 12px;
-  border: 2px solid #fff;
+  border: 2px solid var(--ui-line, #fff);
   border-radius: 50%;
   background: #667eea;
   box-shadow: 0 1px 4px rgba(63, 80, 175, 0.3);
@@ -678,13 +678,13 @@ export default {
   justify-content: flex-end;
   gap: 10px;
   padding: 14px 24px;
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--ui-line, #eee);
   flex-shrink: 0;
 }
 
 .dialog-button {
   padding: 8px 24px;
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
   font-family: inherit;
   font-size: 13px;
@@ -692,12 +692,12 @@ export default {
 }
 
 .cancel-button {
-  background: #fff;
-  color: #666;
+  background: var(--ui-panel, #fff);
+  color: var(--ui-secondary, #666);
 }
 
 .cancel-button:hover {
-  background: #f5f5f5;
+  background: var(--ui-hover, #f5f5f5);
 }
 
 .confirm-button {

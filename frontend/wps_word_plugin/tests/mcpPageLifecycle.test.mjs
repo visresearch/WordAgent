@@ -29,6 +29,7 @@ function loadPage(hash, pathname = '/index.html', search = '') {
   vm.runInNewContext(source, {
     window, router, ribbon: {}, i18n: {}, App: {}, URLSearchParams,
     createApp: () => app,
+    installAppearance: () => () => {},
     installUiZoom: () => () => calls.push('disposeZoom'),
     startMcpBridge: () => calls.push('start'),
     stopMcpBridge: () => calls.push('stop'),

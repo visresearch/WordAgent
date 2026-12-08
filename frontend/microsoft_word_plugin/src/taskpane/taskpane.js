@@ -11,6 +11,7 @@ import router from "../router";
 import api from "../components/js/api.js";
 import { startMcpBridge, stopMcpBridge } from "../components/js/mcp-server.js";
 import { i18n } from "../i18n/index.js";
+import { installAppearance, readOfficeScheme } from "../../../shared/js/appearance.mjs";
 
 /**
  * 检查是否需要在启动时自动显示 AI Chat 面板
@@ -29,6 +30,7 @@ async function checkAutoShowPanel() {
 }
 
 Office.onReady((info) => {
+  installAppearance("word", { readHost: () => readOfficeScheme(Office) });
   const app = createApp(App);
   app.use(router);
   app.use(i18n);

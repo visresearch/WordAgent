@@ -9,6 +9,29 @@ import api from "../components/js/api.js";
 import { i18n, t } from "../i18n/index.js";
 import { createTemplateDialogRequester } from "../officeDialog.mjs";
 
+import { installAppearance, readOfficeScheme, receiveAppearance } from "../../../shared/js/appearance.mjs";
+
+// A new dialog takes the parent's current preference. On reload its URL
+// still describes the opening state, so restore the locally saved selection.
+const reloaded = window.performance?.getEntriesByType?.("navigation")[0]?.type === "reload";
+const appearanceQuery = new URLSearchParams(window.location.search);
+installAppearance("word", {
+  initialMode: reloaded ? undefined : appearanceQuery.get("appearance"),
+  initialScheme: appearanceQuery.get("hostScheme"),
+  readHost: () => readOfficeScheme(window.Office) ?? undefined,
+  onSelect: mode => window.Office?.context?.ui?.messageParent?.(JSON.stringify({ type: "set-appearance", mode }))
+});
+window.Office?.onReady?.(() => {
+  const office = window.Office;
+  if (!office.EventType?.DialogParentMessageReceived || !office.context.ui?.addHandlerAsync ||
+      office.context.requirements?.isSetSupported("DialogApi", "1.2") === false) return;
+  office.context.ui.addHandlerAsync(office.EventType.DialogParentMessageReceived, event => {
+    let message;
+    try { message = JSON.parse(event.message); } catch { return; }
+    if (message?.type === "appearance") receiveAppearance(message);
+  });
+});
+
 const views = {
   setting: {
     component: SettingPane,

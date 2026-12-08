@@ -289,7 +289,7 @@ export default {
 
 .toolbar-tip {
   font-size: 12px;
-  color: #6b7280;
+  color: var(--ui-secondary, #6b7280);
 }
 
 .status-message {
@@ -298,18 +298,18 @@ export default {
 }
 
 .status-message.success {
-  color: #059669;
+  color: var(--ui-success, #059669);
 }
 
 .status-message.error {
-  color: #dc2626;
+  color: var(--ui-danger, #dc2626);
 }
 
 .empty-state {
-  border: 1px dashed #d1d5db;
+  border: 1px dashed var(--ui-line, #d1d5db);
   border-radius: 10px;
   padding: 20px;
-  color: #6b7280;
+  color: var(--ui-secondary, #6b7280);
   font-size: 13px;
   text-align: center;
 }
@@ -321,10 +321,10 @@ export default {
 }
 
 .server-card {
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--ui-line, #e5e7eb);
   border-radius: 10px;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--ui-panel, #ffffff);
 }
 
 .server-header {
@@ -332,7 +332,7 @@ export default {
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px;
-  background: #f9fafb;
+  background: var(--ui-canvas, #f9fafb);
 }
 
 .server-info {
@@ -352,12 +352,12 @@ export default {
 .server-name {
   font-size: 14px;
   font-weight: 500;
-  color: #111827;
+  color: var(--ui-text, #111827);
 }
 
 .skill-meta {
   font-size: 12px;
-  color: #6b7280;
+  color: var(--ui-secondary, #6b7280);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -377,23 +377,23 @@ export default {
   justify-content: center;
   width: 32px;
   height: 32px;
-  background: white;
-  border: 1px solid #e0e0e0;
+  background: var(--ui-panel, white);
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
   cursor: pointer;
-  color: #666;
+  color: var(--ui-secondary, #666);
   transition: all 0.2s;
 }
 
 .action-btn:hover:not(:disabled) {
-  background: #f5f5f5;
-  color: #333;
+  background: var(--ui-hover, #f5f5f5);
+  color: var(--ui-text, #333);
 }
 
 .action-btn.delete:hover:not(:disabled) {
-  background: #fee2e2;
-  color: #dc2626;
-  border-color: #fecaca;
+  background: var(--ui-hover, #fee2e2);
+  color: var(--ui-danger, #dc2626);
+  border-color: var(--ui-line, #fecaca);
 }
 
 .action-btn:disabled {
@@ -402,8 +402,8 @@ export default {
 }
 
 .action-btn.delete:disabled {
-  background: #f3f4f6;
-  border-color: #e5e7eb;
+  background: var(--ui-hover, #f3f4f6);
+  border-color: var(--ui-line, #e5e7eb);
 }
 
 .action-btn.delete:disabled .action-icon {
@@ -431,7 +431,7 @@ export default {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: #ccc;
+  background-color: var(--ui-control, #ccc);
   transition: 0.3s;
   border-radius: 24px;
 }

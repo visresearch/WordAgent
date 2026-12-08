@@ -335,15 +335,15 @@ export default {
   align-items: center;
   gap: 12px;
   padding: 16px 0;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--ui-line, #f0f0f0);
   font-size: 14px;
-  color: #333;
+  color: var(--ui-text, #333);
   overflow-wrap: anywhere;
 }
 
 .cache-row dd {
   margin: 0;
-  color: #666;
+  color: var(--ui-secondary, #666);
   text-align: right;
 }
 
@@ -354,8 +354,8 @@ export default {
   padding: 12px 16px;
   margin-bottom: 16px;
   border-radius: 6px;
-  background: #fef3f2;
-  color: #991b1b;
+  background: var(--ui-canvas, #fef3f2);
+  color: var(--ui-danger, #991b1b);
   font-size: 13px;
 }
 
@@ -421,13 +421,13 @@ export default {
 }
 
 .btn-secondary {
-  border-color: #e0e0e0;
-  background: #fff;
-  color: #666;
+  border-color: var(--ui-line, #e0e0e0);
+  background: var(--ui-panel, #fff);
+  color: var(--ui-secondary, #666);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: #f5f5f5;
+  background: var(--ui-hover, #f5f5f5);
 }
 
 .btn-primary {
@@ -466,10 +466,10 @@ export default {
   max-width: 100%;
   max-height: 100%;
   overflow: hidden;
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--ui-line, #e8e8e8);
   border-radius: 12px;
-  background: #fff;
-  color: #333;
+  background: var(--ui-panel, #fff);
+  color: var(--ui-text, #333);
   box-shadow: 0 20px 60px rgba(24, 30, 48, 0.2);
 }
 
@@ -479,14 +479,14 @@ export default {
   flex-shrink: 0;
   gap: 10px;
   padding: 16px 24px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--ui-line, #eee);
 }
 
 .modal-icon {
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  color: #dc2626;
+  color: var(--ui-danger, #dc2626);
 }
 
 .modal-title {
@@ -499,7 +499,7 @@ export default {
   min-height: 0;
   padding: 16px 24px;
   overflow-y: auto;
-  color: #666;
+  color: var(--ui-secondary, #666);
   font-size: 13px;
 }
 
@@ -514,15 +514,15 @@ export default {
 }
 
 .confirm-input-group label {
-  color: #333;
+  color: var(--ui-text, #333);
 }
 
 .confirm-input {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
-  color: #333;
+  color: var(--ui-text, #333);
   font: inherit;
 }
 
@@ -536,7 +536,7 @@ export default {
   justify-content: flex-end;
   flex-shrink: 0;
   padding: 14px 24px;
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--ui-line, #eee);
 }
 
 .loading-spinner {
@@ -544,7 +544,7 @@ export default {
   height: 14px;
   flex-shrink: 0;
   border: 2px solid rgba(255, 255, 255, 0.3);
-  border-top-color: #fff;
+  border-top-color: var(--ui-line, #fff);
   border-radius: 50%;
   animation: spin 0.6s linear infinite;
 }
@@ -571,11 +571,11 @@ export default {
 }
 
 .result-message.success {
-  color: #059669;
+  color: var(--ui-success, #059669);
 }
 
 .result-message.error {
-  color: #dc2626;
+  color: var(--ui-danger, #dc2626);
 }
 
 .fade-enter-active,

@@ -322,7 +322,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #f7f8fa;
+  background: var(--ui-canvas, #f7f8fa);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
@@ -330,16 +330,16 @@ button:disabled {
   padding: 10px 16px;
   font-size: 14px;
   font-weight: 600;
-  color: #333;
-  background: #fff;
-  border-bottom: 1px solid #e8e8e8;
+  color: var(--ui-text, #333);
+  background: var(--ui-panel, #fff);
+  border-bottom: 1px solid var(--ui-line, #e8e8e8);
   flex-shrink: 0;
 }
 
 /* 新聊天按钮区域 */
 .new-chat-section {
   padding: 12px 16px;
-  background: #f7f8fa;
+  background: var(--ui-canvas, #f7f8fa);
   flex-shrink: 0;
 }
 
@@ -350,9 +350,9 @@ button:disabled {
   gap: 8px;
   width: 100%;
   padding: 10px 16px;
-  background: white;
-  color: #333;
-  border: 1px solid #d0d0d0;
+  background: var(--ui-panel, white);
+  color: var(--ui-text, #333);
+  border: 1px solid var(--ui-line, #d0d0d0);
   border-radius: 8px;
   font-size: 13px;
   font-weight: 500;
@@ -361,7 +361,7 @@ button:disabled {
 }
 
 .new-chat-btn:hover {
-  background: #f8f8f8;
+  background: var(--ui-canvas, #f8f8f8);
   border-color: #999;
 }
 
@@ -381,7 +381,7 @@ button:disabled {
 }
 
 .session-list::-webkit-scrollbar-thumb {
-  background: #c5cdd8;
+  background: var(--ui-control, #c5cdd8);
   border-radius: 2px;
 }
 
@@ -396,21 +396,21 @@ button:disabled {
   display: flex;
   align-items: flex-start;
   padding: 12px;
-  background: white;
-  border: 1px solid #e8e8e8;
+  background: var(--ui-panel, white);
+  border: 1px solid var(--ui-line, #e8e8e8);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .session-item:hover {
-  border-color: #d0d0d0;
+  border-color: var(--ui-line, #d0d0d0);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 
 .session-item.active {
   border-color: #999;
-  background: #f8f8f8;
+  background: var(--ui-canvas, #f8f8f8);
 }
 
 .session-content {
@@ -421,7 +421,7 @@ button:disabled {
 .session-title {
   font-size: 13px;
   font-weight: 500;
-  color: #333;
+  color: var(--ui-text, #333);
   margin-bottom: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -430,7 +430,7 @@ button:disabled {
 
 .session-preview {
   font-size: 11px;
-  color: #888;
+  color: var(--ui-secondary, #888);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -457,19 +457,19 @@ button:disabled {
   background: transparent;
   border: none;
   border-radius: 4px;
-  color: #888;
+  color: var(--ui-secondary, #888);
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .action-btn:hover {
-  background: #f0f0f0;
-  color: #333;
+  background: var(--ui-hover, #f0f0f0);
+  color: var(--ui-text, #333);
 }
 
 .action-btn.delete-btn:hover {
-  background: #fff0f0;
-  color: #e74c3c;
+  background: var(--ui-hover, #fff0f0);
+  color: var(--ui-danger, #e74c3c);
 }
 
 /* 加载状态 */
@@ -479,7 +479,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   padding: 40px;
-  color: #888;
+  color: var(--ui-secondary, #888);
   font-size: 12px;
   gap: 12px;
 }
@@ -487,7 +487,7 @@ button:disabled {
 .loading-spinner {
   width: 24px;
   height: 24px;
-  border: 2px solid #e0e0e0;
+  border: 2px solid var(--ui-line, #e0e0e0);
   border-top-color: #666;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -506,7 +506,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   padding: 60px 20px;
-  color: #888;
+  color: var(--ui-secondary, #888);
   text-align: center;
 }
 
@@ -535,7 +535,7 @@ button:disabled {
 
 .rename-dialog,
 .delete-dialog {
-  background: white;
+  background: var(--ui-panel, white);
   border-radius: 12px;
   padding: 20px;
   width: 280px;
@@ -545,13 +545,13 @@ button:disabled {
 .dialog-header {
   font-size: 14px;
   font-weight: 600;
-  color: #333;
+  color: var(--ui-text, #333);
   margin-bottom: 16px;
 }
 
 .dialog-content {
   font-size: 12px;
-  color: #666;
+  color: var(--ui-secondary, #666);
   margin-bottom: 20px;
   line-height: 1.5;
 }
@@ -559,7 +559,7 @@ button:disabled {
 .rename-input {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
   font-size: 13px;
   outline: none;
@@ -588,12 +588,12 @@ button:disabled {
 }
 
 .cancel-btn {
-  background: #f0f0f0;
-  color: #666;
+  background: var(--ui-hover, #f0f0f0);
+  color: var(--ui-secondary, #666);
 }
 
 .cancel-btn:hover {
-  background: #e0e0e0;
+  background: var(--ui-control, #e0e0e0);
 }
 
 .confirm-btn {

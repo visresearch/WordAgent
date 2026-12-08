@@ -36,8 +36,6 @@
   --section-gap: 160px;
 }
 
-/* 强制浅色模式，不跟随系统深色设置 */
-
 *,
 *::before,
 *::after {
@@ -71,4 +69,38 @@ body {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+:root { color-scheme: light; }
+:root[data-addin-theme="dark"] {
+  color-scheme: dark;
+  --ui-canvas: #1c1e23;
+  --ui-panel: #25282e;
+  --ui-hover: #32363e;
+  --ui-control: #515864;
+  --ui-line: #40454f;
+  --ui-text: #ecedf1;
+  --ui-secondary: #c0c5cf;
+  --ui-muted: #a1a9b7;
+  --ui-accent: #adb8ff;
+  --ui-selected: #343c5c;
+  --ui-success: #88d5ab;
+  --ui-success-bg: #203b32;
+  --ui-warning: #f0cd82;
+  --ui-warning-bg: #403722;
+  --ui-danger: #ffaaaa;
+  --ui-danger-bg: #492e35;
+  --color-background: var(--ui-canvas);
+  --color-background-soft: var(--ui-panel);
+  --color-background-mute: var(--ui-hover);
+  --color-border: var(--ui-line);
+  --color-border-hover: var(--ui-control);
+  --color-heading: var(--ui-text);
+  --color-text: var(--ui-text);
+}
+
+/* Only monochrome interface glyphs change ink. Document images keep their colors. */
+:root[data-addin-theme="dark"] :is(img.nav-icon, img.action-icon, img.empty-icon, img.toolbar-icon,
+  img.selection-bar-icon-img, .appearance-option img, .nav-btn img) {
+  filter: brightness(0) invert(93%);
 }

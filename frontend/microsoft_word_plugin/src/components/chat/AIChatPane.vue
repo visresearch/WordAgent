@@ -2345,29 +2345,29 @@ export default {
   flex: 1;
   min-width: 0;
   height: 100%;
-  background: #f7f8fa;
+  background: var(--ui-canvas, #f7f8fa);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 .session-panel {
   width: 300px;
   flex-shrink: 0;
-  border-left: 1px solid #e8e8e8;
+  border-left: 1px solid var(--ui-line, #e8e8e8);
   height: 100%;
   overflow: hidden;
 }
 
 .session-header {
   padding: 10px 14px;
-  background: #fff;
-  border-bottom: 1px solid #e8e8e8;
+  background: var(--ui-panel, #fff);
+  border-bottom: 1px solid var(--ui-line, #e8e8e8);
   flex-shrink: 0;
 }
 
 .session-title {
   font-size: 13px;
   font-weight: 500;
-  color: #333;
+  color: var(--ui-text, #333);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

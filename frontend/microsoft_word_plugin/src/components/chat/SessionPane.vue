@@ -251,7 +251,7 @@ export default {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #f7f8fa;
+  background: var(--ui-canvas, #f7f8fa);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
@@ -259,15 +259,15 @@ export default {
   padding: 10px 16px;
   font-size: 14px;
   font-weight: 600;
-  color: #333;
-  background: #fff;
-  border-bottom: 1px solid #e8e8e8;
+  color: var(--ui-text, #333);
+  background: var(--ui-panel, #fff);
+  border-bottom: 1px solid var(--ui-line, #e8e8e8);
   flex-shrink: 0;
 }
 
 .new-chat-section {
   padding: 12px 16px;
-  background: #f7f8fa;
+  background: var(--ui-canvas, #f7f8fa);
   flex-shrink: 0;
 }
 .new-chat-btn {
@@ -277,9 +277,9 @@ export default {
   gap: 8px;
   width: 100%;
   padding: 10px 16px;
-  background: white;
-  color: #333;
-  border: 1px solid #d0d0d0;
+  background: var(--ui-panel, white);
+  color: var(--ui-text, #333);
+  border: 1px solid var(--ui-line, #d0d0d0);
   border-radius: 8px;
   font-size: 13px;
   font-weight: 500;
@@ -287,7 +287,7 @@ export default {
   transition: all 0.2s;
 }
 .new-chat-btn:hover {
-  background: #f8f8f8;
+  background: var(--ui-canvas, #f8f8f8);
   border-color: #999;
 }
 
@@ -298,7 +298,7 @@ export default {
 }
 .session-list::-webkit-scrollbar { width: 6px; }
 .session-list::-webkit-scrollbar-track { background: transparent; }
-.session-list::-webkit-scrollbar-thumb { background: #c5cdd8; border-radius: 2px; }
+.session-list::-webkit-scrollbar-thumb { background: var(--ui-control, #c5cdd8); border-radius: 2px; }
 
 .sessions-wrapper {
   display: flex;
@@ -310,19 +310,19 @@ export default {
   display: flex;
   align-items: flex-start;
   padding: 12px;
-  background: white;
-  border: 1px solid #e8e8e8;
+  background: var(--ui-panel, white);
+  border: 1px solid var(--ui-line, #e8e8e8);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s;
 }
 .session-item:hover {
-  border-color: #d0d0d0;
+  border-color: var(--ui-line, #d0d0d0);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 .session-item.active {
   border-color: #999;
-  background: #f8f8f8;
+  background: var(--ui-canvas, #f8f8f8);
 }
 .session-content {
   flex: 1;
@@ -331,7 +331,7 @@ export default {
 .session-title {
   font-size: 13px;
   font-weight: 500;
-  color: #333;
+  color: var(--ui-text, #333);
   margin-bottom: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -339,7 +339,7 @@ export default {
 }
 .session-preview {
   font-size: 11px;
-  color: #888;
+  color: var(--ui-secondary, #888);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -363,17 +363,17 @@ export default {
   background: transparent;
   border: none;
   border-radius: 4px;
-  color: #888;
+  color: var(--ui-secondary, #888);
   cursor: pointer;
   transition: all 0.15s;
 }
 .action-btn:hover {
-  background: #f0f0f0;
-  color: #333;
+  background: var(--ui-hover, #f0f0f0);
+  color: var(--ui-text, #333);
 }
 .action-btn.delete-btn:hover {
-  background: #fff0f0;
-  color: #e74c3c;
+  background: var(--ui-hover, #fff0f0);
+  color: var(--ui-danger, #e74c3c);
 }
 
 .empty-state {
@@ -382,7 +382,7 @@ export default {
   align-items: center;
   justify-content: center;
   padding: 60px 20px;
-  color: #888;
+  color: var(--ui-secondary, #888);
   text-align: center;
 }
 .empty-icon {
@@ -404,7 +404,7 @@ export default {
   z-index: 1000;
 }
 .rename-dialog, .delete-dialog {
-  background: white;
+  background: var(--ui-panel, white);
   border-radius: 12px;
   padding: 20px;
   width: 280px;
@@ -413,19 +413,19 @@ export default {
 .dialog-header {
   font-size: 14px;
   font-weight: 600;
-  color: #333;
+  color: var(--ui-text, #333);
   margin-bottom: 16px;
 }
 .dialog-content {
   font-size: 12px;
-  color: #666;
+  color: var(--ui-secondary, #666);
   margin-bottom: 20px;
   line-height: 1.5;
 }
 .rename-input {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
   font-size: 13px;
   outline: none;
@@ -450,11 +450,11 @@ export default {
   transition: all 0.2s;
 }
 .cancel-btn {
-  background: #f0f0f0;
-  color: #666;
+  background: var(--ui-hover, #f0f0f0);
+  color: var(--ui-secondary, #666);
 }
 .cancel-btn:hover {
-  background: #e0e0e0;
+  background: var(--ui-control, #e0e0e0);
 }
 .confirm-btn {
   background: #667eea;

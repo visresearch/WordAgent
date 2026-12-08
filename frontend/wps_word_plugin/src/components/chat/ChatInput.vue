@@ -501,9 +501,9 @@ export default {
 <style scoped>
 /* 当前选区预览条 */
 .current-selection-bar {
-  background: #f0f0f0;
-  border-top: 1px solid #d8d8d8;
-  border-bottom: 1px solid #d8d8d8;
+  background: var(--ui-hover, #f0f0f0);
+  border-top: 1px solid var(--ui-line, #d8d8d8);
+  border-bottom: 1px solid var(--ui-line, #d8d8d8);
   padding: 6px 10px;
 }
 
@@ -515,7 +515,7 @@ export default {
 
 .selection-bar-icon {
   flex-shrink: 0;
-  color: #667eea;
+  color: var(--ui-accent, #667eea);
   display: flex;
   align-items: center;
 }
@@ -537,7 +537,7 @@ export default {
 
 .selection-bar-preview {
   font-size: 11px;
-  color: #333;
+  color: var(--ui-text, #333);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -545,7 +545,7 @@ export default {
 
 .selection-bar-docname {
   font-size: 11px;
-  color: #1890ff;
+  color: var(--ui-accent, #1890ff);
   font-weight: 500;
   margin-right: 6px;
   white-space: nowrap;
@@ -553,7 +553,7 @@ export default {
 
 .selection-bar-range {
   font-size: 9px;
-  color: #888;
+  color: var(--ui-secondary, #888);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -568,7 +568,7 @@ export default {
   align-items: center;
   justify-content: center;
   background: none;
-  color: #333;
+  color: var(--ui-text, #333);
   border: none;
   border-radius: 0;
   cursor: pointer;
@@ -576,23 +576,23 @@ export default {
 }
 
 .selection-bar-clear:hover {
-  background: #f5f5f5;
-  color: #000;
-  border-color: #ccc;
+  background: var(--ui-hover, #f5f5f5);
+  color: var(--ui-text, #000);
+  border-color: var(--ui-line, #ccc);
 }
 
 /* 修改预览条 */
 .pending-document-bar {
-  border-top: 1px solid #d8d8d8;
-  border-bottom: 1px solid #d8d8d8;
-  background: #f0f0f0;
+  border-top: 1px solid var(--ui-line, #d8d8d8);
+  border-bottom: 1px solid var(--ui-line, #d8d8d8);
+  background: var(--ui-hover, #f0f0f0);
 }
 
 /* 删除预览条 */
 .revision-delete-bar {
-  background: #fff5f5;
-  border-top-color: #ffcccc;
-  border-bottom-color: #ffcccc;
+  background: var(--ui-canvas, #fff5f5);
+  border-top-color: var(--ui-line, #ffcccc);
+  border-bottom-color: var(--ui-line, #ffcccc);
 }
 
 .pending-actions {
@@ -605,7 +605,7 @@ export default {
   padding: 2px 10px;
   font-size: 11px;
   border-radius: 4px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--ui-line, #ddd);
   cursor: pointer;
   transition: all 0.2s;
   line-height: 1.4;
@@ -641,13 +641,13 @@ export default {
 /* 输入区域 */
 .chat-input-area {
   padding: 12px 12px;
-  background: #f7f8fa;
+  background: var(--ui-canvas, #f7f8fa);
   flex-shrink: 0;
 }
 
 .input-container {
-  background: white;
-  border: 1px solid #e0e0e0;
+  background: var(--ui-panel, white);
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 8px;
 }
 
@@ -661,7 +661,7 @@ export default {
   font-family: inherit;
   outline: none;
   background: transparent;
-  color: #333;
+  color: var(--ui-text, #333);
   box-sizing: border-box;
   overflow-x: hidden;
   overflow-y: hidden;
@@ -680,7 +680,7 @@ export default {
 }
 
 .chat-input::-webkit-scrollbar-thumb {
-  background: #d0d0d0;
+  background: var(--ui-control, #d0d0d0);
   border-radius: 3px;
 }
 
@@ -689,7 +689,7 @@ export default {
 }
 
 .chat-input::placeholder {
-  color: #999;
+  color: var(--ui-muted, #999);
 }
 
 .input-toolbar {
@@ -722,8 +722,8 @@ export default {
   left: 50%;
   transform: translateX(-50%);
   padding: 3px 6px;
-  background: white;
-  color: #333;
+  background: var(--ui-panel, white);
+  color: var(--ui-text, #333);
   font-size: 10px;
   border-radius: 4px;
   white-space: nowrap;
@@ -734,7 +734,7 @@ export default {
     visibility 0.2s;
   pointer-events: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--ui-line, #e0e0e0);
   margin-bottom: 4px;
 }
 
@@ -760,7 +760,7 @@ export default {
   align-items: center;
   gap: 4px;
   padding: 2px 4px;
-  color: #666;
+  color: var(--ui-secondary, #666);
   cursor: pointer;
   border-radius: 3px;
   transition: color 0.2s;
@@ -768,11 +768,11 @@ export default {
 }
 
 .select-trigger:hover {
-  color: #667eea;
+  color: var(--ui-accent, #667eea);
 }
 
 .custom-select.open .select-trigger {
-  color: #667eea;
+  color: var(--ui-accent, #667eea);
 }
 
 .select-arrow {
@@ -788,8 +788,8 @@ export default {
   bottom: 100%;
   left: 0;
   min-width: 100%;
-  background: white;
-  border: 1px solid #e0e0e0;
+  background: var(--ui-panel, white);
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   padding: 2px 0;
@@ -841,19 +841,19 @@ export default {
   align-items: center;
   gap: 6px;
   padding: 2px 10px;
-  color: #333;
+  color: var(--ui-text, #333);
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.15s;
 }
 
 .select-option:hover {
-  background: #f5f5f5;
+  background: var(--ui-hover, #f5f5f5);
 }
 
 .select-option.active {
-  color: #667eea;
-  background: #f0f4ff;
+  color: var(--ui-accent, #667eea);
+  background: var(--ui-hover, #f0f4ff);
 }
 
 .add-selection-btn {
@@ -864,7 +864,7 @@ export default {
   align-items: center;
   justify-content: center;
   background: transparent;
-  color: #888;
+  color: var(--ui-secondary, #888);
   border: none;
   border-radius: 3px;
   cursor: pointer;
@@ -872,8 +872,8 @@ export default {
 }
 
 .add-selection-btn:hover {
-  background: #f0f0f0;
-  color: #667eea;
+  background: var(--ui-hover, #f0f0f0);
+  color: var(--ui-accent, #667eea);
 }
 
 .toolbar-icon {
@@ -894,13 +894,13 @@ export default {
   transform: scale(1.2);
 }
 .thinking-mode-icon.auto {
-  color: #999;
+  color: var(--ui-muted, #999);
 }
 .thinking-mode-icon.expanded {
-  color: #667eea;
+  color: var(--ui-accent, #667eea);
 }
 .thinking-mode-icon.collapsed {
-  color: #f39c12;
+  color: var(--ui-warning, #f39c12);
 }
 
 .file-input-hidden {
@@ -915,7 +915,7 @@ export default {
   align-items: center;
   justify-content: center;
   background: transparent;
-  color: #888;
+  color: var(--ui-secondary, #888);
   border: none;
   border-radius: 3px;
   cursor: pointer;
@@ -923,8 +923,8 @@ export default {
 }
 
 .send-btn:hover:not(:disabled) {
-  background: #f0f0f0;
-  color: #667eea;
+  background: var(--ui-hover, #f0f0f0);
+  color: var(--ui-accent, #667eea);
 }
 
 .send-btn:disabled {
@@ -940,7 +940,7 @@ export default {
   align-items: center;
   justify-content: center;
   background: transparent;
-  color: #e74c3c;
+  color: var(--ui-danger, #e74c3c);
   border: none;
   border-radius: 3px;
   cursor: pointer;
@@ -948,8 +948,8 @@ export default {
 }
 
 .stop-btn:hover {
-  background: #fef0ef;
-  color: #c0392b;
+  background: var(--ui-hover, #fef0ef);
+  color: var(--ui-danger, #c0392b);
 }
 
 /* Token 环样式 */
@@ -987,8 +987,8 @@ export default {
   left: 50%;
   transform: translateX(-50%);
   padding: 3px 6px;
-  background: white;
-  color: #333;
+  background: var(--ui-panel, white);
+  color: var(--ui-text, #333);
   font-size: 10px;
   border-radius: 4px;
   white-space: nowrap;
@@ -999,7 +999,7 @@ export default {
     visibility 0.2s;
   pointer-events: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--ui-line, #e0e0e0);
   margin-bottom: 4px;
 }
 

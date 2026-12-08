@@ -69,6 +69,8 @@ if version_value:
         f.write(f"APP_VERSION={version_value}\n")
 
 datas = [
+    _data(os.path.join(backend_dir, "gui", "update", "install.ps1"), "gui/update"),
+    _data(os.path.join(backend_dir, "gui", "update", "install-macos.sh"), "gui/update"),
     _data(os.path.join(backend_dir, "README.md"), "."),
     _data(os.path.join(backend_dir, "resources", "builtin_skills"), "resources/builtin_skills"),
     _data(os.path.join(frontend_dir, "wps_word_plugin", "dist"), "frontend"),

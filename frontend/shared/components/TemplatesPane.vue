@@ -211,8 +211,8 @@ export default {
   flex-direction: column;
   height: var(--wps-viewport-height, 100vh);
   overflow: hidden;
-  background: #fff;
-  color: #25273b;
+  background: var(--ui-panel, #fff);
+  color: var(--ui-text, #25273b);
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 .templates-header {
@@ -224,7 +224,7 @@ export default {
 .templates-header h1 {
   overflow-wrap: anywhere;
   margin: 0;
-  color: #333;
+  color: var(--ui-text, #333);
   font-size: 20px;
   line-height: 1.25;
   font-weight: 600;
@@ -245,16 +245,16 @@ export default {
   display: inline-block;
   padding: 6px 13px;
   flex-shrink: 0;
-  border: 1px solid #dde0ec;
+  border: 1px solid var(--ui-line, #dde0ec);
   border-radius: 7px;
-  background: #fff;
-  color: #494e70;
+  background: var(--ui-panel, #fff);
+  color: var(--ui-text, #494e70);
   text-decoration: none;
   text-align: center;
 }
 .template-button:hover,
 .template-back:hover {
-  background: #f0efff;
+  background: var(--ui-hover, #f0efff);
 }
 .template-button:disabled {
   opacity: .6;
@@ -284,7 +284,7 @@ export default {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #534cae;
+  color: var(--ui-accent, #534cae);
 }
 .template-grid {
   display: grid;
@@ -301,7 +301,7 @@ export default {
   padding: 0;
   overflow: hidden;
   text-align: left;
-  color: #333;
+  color: var(--ui-text, #333);
   border: 0;
 }
 .template-card:hover {
@@ -315,7 +315,7 @@ export default {
   display: block;
   padding: 11px 12px;
   overflow-wrap: anywhere;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--ui-line, #f0f0f0);
   font-weight: 600;
 }
 .template-detail {
@@ -326,14 +326,14 @@ export default {
 }
 .template-original {
   margin: 4px 0;
-  color: #59617b;
+  color: var(--ui-secondary, #59617b);
   overflow-wrap: anywhere;
 }
 .template-panel {
   min-width: 0;
-  border: 1px solid #e0e3ed;
+  border: 1px solid var(--ui-line, #e0e3ed);
   border-radius: 10px;
-  background: #fff;
+  background: var(--ui-panel, #fff);
 }
 .template-panel header, .template-panel footer {
   display: flex;
@@ -342,7 +342,7 @@ export default {
   justify-content: space-between;
   gap: 10px;
   padding: 12px 16px;
-  border-bottom: 1px solid #e5e8f0;
+  border-bottom: 1px solid var(--ui-line, #e5e8f0);
 }
 .template-panel h2,
 .template-empty h2 {
@@ -385,33 +385,33 @@ export default {
   overflow-wrap: anywhere;
 }
 .template-error {
-  color: #a12839;
-  background: #fff0f1;
+  color: var(--ui-danger, #a12839);
+  background: var(--ui-danger-bg, #fff0f1);
 }
 .template-success {
   margin: 12px 16px 0;
-  color: #287250;
-  background: #eff9f3;
+  color: var(--ui-success, #287250);
+  background: var(--ui-success-bg, #eff9f3);
 }
 .template-state,
 .template-empty {
   margin: 8vh auto 0;
   text-align: center;
-  color: #535b76;
+  color: var(--ui-secondary, #535b76);
 }
 .template-empty {
   max-width: 430px;
   padding: 26px;
-  border: 1px dashed #c8cce2;
+  border: 1px dashed var(--ui-line, #c8cce2);
   border-radius: 12px;
-  background: #fff;
+  background: var(--ui-panel, #fff);
 }
 .template-empty blockquote {
   margin: 16px 0 0;
   padding: 10px 12px;
   border-radius: 7px;
-  background: #f1effd;
-  color: #443b8d;
+  background: var(--ui-hover, #f1effd);
+  color: var(--ui-accent, #443b8d);
 }
 @media (max-width: 690px) {
   .template-detail { grid-template-columns: 1fr; }
@@ -419,7 +419,7 @@ export default {
 }
 .template-panel { overflow:hidden; }
 .template-panel form { display:grid; gap:10px; padding:14px 16px; justify-items:start; }
-.template-panel textarea { box-sizing:border-box; width:100%; resize:vertical; padding:10px; border:1px solid #cbd0df; border-radius:6px; font:inherit; color:inherit; }
+.template-panel textarea { box-sizing:border-box; width:100%; resize:vertical; padding:10px; border:1px solid var(--ui-line, #cbd0df); border-radius:6px; font:inherit; color:inherit; }
 .template-instructions textarea { font:13px/1.65 ui-monospace, monospace; }
 .template-actions { display:flex; gap:6px; }
 @media (min-width: 691px) {
@@ -441,9 +441,9 @@ export default {
   .template-instructions form { grid-template-rows: minmax(0, 1fr) auto; }
   .template-instructions textarea { min-height: 0; resize: none; }
 }
-.template-panel footer { border-top:1px solid #e5e8f0; border-bottom:0; }
+.template-panel footer { border-top:1px solid var(--ui-line, #e5e8f0); border-bottom:0; }
 .template-original { font-size:12px; }
-.native-preview { background:#edf0f5; padding:12px; text-align:center; }
+.native-preview { background:var(--ui-hover, #edf0f5); padding:12px; text-align:center; }
 .native-preview img { display:block; max-width:100%; height:clamp(340px,56vh,820px); object-fit:contain; margin:auto; }
 .native-preview nav { display:flex; gap:14px; align-items:center; justify-content:center; margin-top:10px; }
 </style>

@@ -21,13 +21,25 @@ STRINGS = {
         "closeToTray": "閉じるときにトレイに最小化",
         "startupError": "自動起動の設定を変更できませんでした",
     },
+    "updater": {
+        "title": "{tag} に更新",
+        "checking": "リリースを確認中…",
+        "downloading": "更新をダウンロード中…",
+        "preparing": "インストールを準備中…",
+        "installing": "インストール後に自動で再起動します…",
+        "cancel": "更新をキャンセル",
+        "cancelling": "キャンセル中…",
+        "failed": "更新に失敗しました",
+        "busy": "別の更新が進行中です。",
+        "source": "自動更新はパッケージ版のデスクトップアプリで利用できます。",
+    },
     "home": {
         "subtitle": "戦略的な執筆、よりスマートな表現",
         "status": {
             "runningChecking": "バックエンド実行中（更新確認中）",
             "runningNoUpdateInfo": "バックエンド実行中（更新情報を取得できません）",
             "runningLatest": "バックエンド実行中（最新です）",
-            "newVersion": "新しいバージョンがあります: {tag}、ウェブサイトからダウンロードしてください",
+            "newVersion": "新しいバージョン {tag} があります",
             "updateFailed": "更新確認に失敗しました",
         },
         "version": {"current": "現在のバージョン: {version}", "unknown": "不明"},
@@ -40,7 +52,7 @@ STRINGS = {
         "button": {
             "github": "GitHub",
             "website": "ウェブサイトドキュメント",
-            "downloadLatest": "最新バージョンをダウンロード",
+            "updateNow": "今すぐ更新",
         },
         "cards": {
             "crossPlatform": {
@@ -63,7 +75,7 @@ STRINGS = {
         "infobar": {
             "newVersion": {
                 "title": "新しいバージョンが利用可能",
-                "content": "最新バージョン{tag}を検出しました。ウェブサイトからダウンロードしてください。",
+                "content": "ホーム画面から {tag} に更新できます。",
             }
         },
     },

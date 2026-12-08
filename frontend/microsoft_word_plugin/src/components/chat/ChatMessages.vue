@@ -360,7 +360,7 @@ export default {
   background: transparent;
 }
 .chat-messages::-webkit-scrollbar-thumb {
-  background: #c5cdd8;
+  background: var(--ui-control, #c5cdd8);
   border-radius: 2px;
 }
 
@@ -371,14 +371,14 @@ export default {
   gap: 6px;
   padding: 8px 12px;
   margin-bottom: 4px;
-  color: #666;
+  color: var(--ui-secondary, #666);
   font-size: 13px;
   cursor: pointer;
   transition: color 0.2s ease;
   user-select: none;
 }
 .history-hint:hover {
-  color: #1a73e8;
+  color: var(--ui-accent, #1a73e8);
 }
 
 .empty-state {
@@ -393,7 +393,7 @@ export default {
 .empty-icon {
   width: 64px;
   height: 64px;
-  color: #999;
+  color: var(--ui-muted, #999);
 }
 .empty-text-container {
   display: flex;
@@ -402,7 +402,7 @@ export default {
 }
 .empty-text {
   font-size: 14px;
-  color: #999;
+  color: var(--ui-muted, #999);
   font-weight: 500;
   user-select: none;
 }
@@ -412,13 +412,13 @@ export default {
   justify-content: center;
   width: 20px;
   height: 20px;
-  color: #667eea;
+  color: var(--ui-accent, #667eea);
   cursor: pointer;
   transition: all 0.2s ease;
   text-decoration: none;
 }
 .help-icon:hover {
-  color: #5568d3;
+  color: var(--ui-accent, #5568d3);
   transform: scale(1.15);
 }
 .help-icon svg {
@@ -430,8 +430,8 @@ export default {
 .thinking-block {
   margin-bottom: 8px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #f8f9fc 0%, #f0f4ff 100%);
-  border: 1px solid #e0e6f6;
+  background: linear-gradient(135deg, var(--ui-canvas, #f8f9fc) 0%, var(--ui-hover, #f0f4ff) 100%);
+  border: 1px solid var(--ui-line, #e0e6f6);
   overflow: hidden;
   transition: all 0.3s ease;
 }
@@ -453,7 +453,7 @@ export default {
   justify-content: center;
   width: 20px;
   height: 20px;
-  color: #667eea;
+  color: var(--ui-accent, #667eea);
   animation: pulse 2s ease-in-out infinite;
 }
 .thinking-block:not(.expanded) .thinking-icon {
@@ -466,16 +466,16 @@ export default {
 .thinking-label {
   font-size: 12px;
   font-weight: 500;
-  color: #5a6378;
+  color: var(--ui-secondary, #5a6378);
   flex: 1;
 }
 .thinking-duration {
   font-size: 11px;
-  color: #8893a7;
+  color: var(--ui-muted, #8893a7);
   margin-right: 4px;
 }
 .thinking-arrow {
-  color: #8893a7;
+  color: var(--ui-muted, #8893a7);
   transition: transform 0.3s ease;
 }
 .thinking-arrow.rotated {
@@ -485,11 +485,11 @@ export default {
   padding: 0 12px 12px 40px;
   font-size: 12px;
   line-height: 1.6;
-  color: #5a6378;
+  color: var(--ui-secondary, #5a6378);
   word-wrap: break-word;
   max-height: 300px;
   overflow-y: auto;
-  border-top: 1px solid #e8ecf4;
+  border-top: 1px solid var(--ui-line, #e8ecf4);
   padding-top: 10px;
 }
 
@@ -529,7 +529,7 @@ export default {
   padding: 0;
   border: none;
   background: transparent;
-  color: #888;
+  color: var(--ui-secondary, #888);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -538,7 +538,7 @@ export default {
 }
 
 .mcp-inline-toggle:hover {
-  color: #666;
+  color: var(--ui-secondary, #666);
 }
 
 .mcp-toggle-icon {
@@ -562,7 +562,7 @@ export default {
   padding: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: #888;
+  color: var(--ui-secondary, #888);
   white-space: pre-wrap;
   word-break: break-all;
   max-height: 220px;
@@ -575,7 +575,7 @@ export default {
   padding: 0;
   font-size: 12px;
   line-height: 1.5;
-  color: #888;
+  color: var(--ui-secondary, #888);
   max-height: 260px;
   overflow-y: auto;
 }
@@ -595,14 +595,14 @@ export default {
 }
 
 .mcp-error-text {
-  color: #888;
+  color: var(--ui-secondary, #888);
 }
 
 .loading-spinner {
   display: inline-block;
   width: 12px;
   height: 12px;
-  border: 2px solid #e0e0e0;
+  border: 2px solid var(--ui-line, #e0e0e0);
   border-top-color: #667eea;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -620,14 +620,14 @@ export default {
 }
 .user-message {
   align-self: flex-end;
-  background: #c7d1ff;
-  color: #333;
+  background: var(--ui-selected, #c7d1ff);
+  color: var(--ui-text, #333);
   border-bottom-right-radius: 4px;
 }
 .ai-message {
   align-self: flex-start;
   background: transparent;
-  color: #333;
+  color: var(--ui-text, #333);
   box-shadow: none;
   padding: 0;
   max-width: 100%;
@@ -697,10 +697,10 @@ export default {
   padding: 4px 12px;
   border-left: 3px solid #667eea;
   background: rgba(102, 126, 234, 0.08);
-  color: #555;
+  color: var(--ui-text, #555);
 }
 .message-content :deep(.markdown-body) a {
-  color: #667eea;
+  color: var(--ui-accent, #667eea);
   text-decoration: none;
 }
 .message-content :deep(.markdown-body) a:hover {
@@ -713,17 +713,17 @@ export default {
 }
 .message-content :deep(.markdown-body) th,
 .message-content :deep(.markdown-body) td {
-  border: 1px solid #ddd;
+  border: 1px solid var(--ui-line, #ddd);
   padding: 6px 8px;
   text-align: left;
 }
 .message-content :deep(.markdown-body) th {
-  background: #f5f5f5;
+  background: var(--ui-hover, #f5f5f5);
   font-weight: 600;
 }
 .message-content :deep(.markdown-body) strong {
   font-weight: 700;
-  color: #222;
+  color: var(--ui-text, #222);
 }
 
 /* Action icons */
@@ -746,12 +746,12 @@ export default {
   border: none;
   border-radius: 4px;
   cursor: pointer;
-  color: #999;
+  color: var(--ui-muted, #999);
   transition: all 0.15s ease;
 }
 .icon-btn:hover {
-  background: #f0f0f0;
-  color: #333;
+  background: var(--ui-hover, #f0f0f0);
+  color: var(--ui-text, #333);
 }
 .icon-tooltip {
   position: absolute;
@@ -759,8 +759,8 @@ export default {
   bottom: 100%;
   transform: translateX(-50%);
   padding: 3px 6px;
-  background: white;
-  color: #333;
+  background: var(--ui-panel, white);
+  color: var(--ui-text, #333);
   font-size: 10px;
   border-radius: 4px;
   white-space: nowrap;
@@ -769,7 +769,7 @@ export default {
   transition: opacity 0.2s, visibility 0.2s;
   pointer-events: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--ui-line, #e0e0e0);
   margin-bottom: 4px;
 }
 .icon-btn-wrapper:hover .icon-tooltip {
@@ -778,7 +778,7 @@ export default {
 }
 
 .typing {
-  color: #888;
+  color: var(--ui-secondary, #888);
 }
 
 /* Selection context */
@@ -791,12 +791,12 @@ export default {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #5566cc;
+  color: var(--ui-accent, #5566cc);
   font-weight: 500;
   margin-bottom: 4px;
 }
 .attached-files-context .context-item {
-  background: #f0f0f0;
+  background: var(--ui-hover, #f0f0f0);
 }
 
 /* 引用选区 */
@@ -808,14 +808,14 @@ export default {
   align-items: center;
   gap: 6px;
   padding: 4px 8px 4px 4px;
-  background: #f7f8fa;
+  background: var(--ui-canvas, #f7f8fa);
   border-radius: 4px;
   margin-top: 4px;
   font-size: 11px;
   line-height: 1.4;
 }
 .context-text {
-  color: #333;
+  color: var(--ui-text, #333);
   word-break: break-all;
   flex: 1;
   min-width: 0;
@@ -824,7 +824,7 @@ export default {
   white-space: nowrap;
 }
 .context-pos {
-  color: #999;
+  color: var(--ui-muted, #999);
   font-size: 10px;
   white-space: nowrap;
   flex-shrink: 0;
@@ -833,8 +833,8 @@ export default {
 .img-context-menu {
   position: absolute;
   z-index: 1000;
-  background: #fff;
-  border: 1px solid #e0e0e0;
+  background: var(--ui-panel, #fff);
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
   padding: 4px 0;
@@ -844,27 +844,27 @@ export default {
 .img-menu-item {
   padding: 6px 16px;
   font-size: 12px;
-  color: #333;
+  color: var(--ui-text, #333);
   cursor: pointer;
   white-space: nowrap;
 }
 
 .img-menu-item:hover {
-  background: #f0f0f0;
+  background: var(--ui-hover, #f0f0f0);
 }
 
 /* Tool output compression display */
 .tool-compress-line {
   margin: 4px 0;
   padding: 4px 8px;
-  background: linear-gradient(135deg, #fff9e6 0%, #fff3cd 100%);
+  background: linear-gradient(135deg, var(--ui-canvas, #fff9e6) 0%, var(--ui-warning-bg, #fff3cd) 100%);
   border: 1px solid #ffc107;
   border-radius: 6px;
   display: flex;
   align-items: flex-start;
   gap: 6px;
   font-size: 11px;
-  color: #856404;
+  color: var(--ui-secondary, #856404);
 }
 
 .tool-compress-icon {

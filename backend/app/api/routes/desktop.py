@@ -1,4 +1,4 @@
-"""Open the add-in's project links in the user's desktop browser."""
+"""Desktop integrations for the office add-ins."""
 
 import re
 import webbrowser
@@ -32,3 +32,22 @@ def open_project_link(request: Request, url: str = Body(embed=True)):
     if not webbrowser.open_new_tab(quote(url, safe=":/#")):
         raise HTTPException(503, "Could not open the system browser")
     return {"opened": True}
+
+
+@router.get("/desktop/wps-theme")
+def wps_theme():
+    """Read the active WPS user's skin in WPS versions with a native settings profile."""
+    from PySide6.QtCore import QSettings
+
+    settings = QSettings("Kingsoft", "Office")
+    settings.sync()  # Import changes made by the running WPS process.
+    settings.beginGroup("6.0/plugins/kskincenter")
+    if str(settings.value("followSystem", "")).lower() in {"true", "1"}:
+        return {"scheme": None}
+    user = settings.value("users/curId", "")
+    skin = str(settings.value(f"users/{user}/wpsoffice/lastSkin", "")).lower()
+    if "dark" in skin or "black" in skin:
+        return {"scheme": "dark"}
+    if "light" in skin or "white" in skin:
+        return {"scheme": "light"}
+    return {"scheme": None}

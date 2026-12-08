@@ -148,8 +148,8 @@ export default {
   justify-content: center;
   gap: 2px;
   padding: 6px 8px;
-  background: #fff;
-  border-bottom: 1px solid #e8e8e8;
+  background: var(--ui-panel, #fff);
+  border-bottom: 1px solid var(--ui-line, #e8e8e8);
   flex-shrink: 0;
 }
 .nav-btn {
@@ -159,7 +159,7 @@ export default {
   width: 32px;
   height: 32px;
   border-radius: 6px;
-  color: #888;
+  color: var(--ui-secondary, #888);
   text-decoration: none;
   transition: all 0.2s;
   border: none;
@@ -168,23 +168,23 @@ export default {
   cursor: pointer;
 }
 .nav-btn:hover {
-  background: #f0f0f0;
-  color: #555;
+  background: var(--ui-hover, #f0f0f0);
+  color: var(--ui-text, #555);
 }
 .nav-btn.active {
-  background: #f0f4ff;
-  color: #667eea;
+  background: var(--ui-hover, #f0f4ff);
+  color: var(--ui-accent, #667eea);
 }
 .nav-btn.nav-btn-disabled {
   opacity: 0.35;
-  color: #b8b8b8;
+  color: var(--ui-muted, #b8b8b8);
   background: transparent;
   cursor: not-allowed;
   pointer-events: none;
 }
 .nav-btn.nav-btn-disabled:hover {
   background: transparent;
-  color: #b8b8b8;
+  color: var(--ui-muted, #b8b8b8);
 }
 .app-content {
   flex: 1;

@@ -97,6 +97,17 @@
         </div>
       </div>
 
+      <div class="setting-row appearance-row">
+        <span id="appearance-label" class="setting-label">{{ $t('general.appearance') }}</span>
+        <div class="appearance-picker" role="radiogroup" aria-labelledby="appearance-label">
+          <label v-for="option in appearanceOptions" :key="option.mode" class="appearance-option">
+            <input type="radio" name="addin-appearance" :value="option.mode"
+              :checked="appearanceMode === option.mode" @change="setAppearanceMode(option.mode)" />
+            <span><img :src="option.icon" alt="" />{{ $t('general.appearanceModes.' + option.mode, { host: hostName }) }}</span>
+          </label>
+        </div>
+      </div>
+
       <!-- 启动时显示AI面板 -->
       <div class="setting-row">
         <span class="setting-label">{{ $t('general.showPanel') }}</span>
@@ -165,6 +176,10 @@
 </template>
 
 <script>
+import { appearanceChanged, getAppearanceMode, setAppearanceMode } from '../../js/appearance.mjs';
+import lightIcon from '../../assets/icons/light.svg';
+import darkIcon from '../../assets/icons/dark.svg';
+import hostIcon from '../../assets/icons/follow_system.svg';
 import UiIcon from '../UiIcon.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from '../../js/i18n.mjs';
@@ -173,6 +188,7 @@ export default {
   components: { UiIcon },
   name: 'GeneralSetting',
   props: {
+    hostName: { type: String, required: true },
     settings: {
       type: Object,
       required: true
@@ -181,6 +197,15 @@ export default {
   emits: ['update:settings'],
   setup(props, { emit }) {
     const { setLocale, t } = useI18n();
+    const appearanceMode = ref(getAppearanceMode());
+    const syncAppearance = () => { appearanceMode.value = getAppearanceMode(); };
+    onMounted(() => window.addEventListener(appearanceChanged, syncAppearance));
+    onBeforeUnmount(() => window.removeEventListener(appearanceChanged, syncAppearance));
+    const appearanceOptions = [
+      { mode: 'host', icon: hostIcon },
+      { mode: 'light', icon: lightIcon },
+      { mode: 'dark', icon: darkIcon }
+    ];
     const languagePicker = ref(null);
     const languageMenuOpen = ref(false);
     const localSettings = ref({
@@ -243,6 +268,7 @@ export default {
     onBeforeUnmount(() => document.removeEventListener('mousedown', handleOutsideClick));
 
     return {
+      appearanceMode, appearanceOptions, setAppearanceMode,
       languagePicker,
       languageMenuOpen,
       localSettings,
@@ -276,13 +302,25 @@ export default {
   justify-content: space-between;
   align-items: center;
   padding: 16px 0;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--ui-line, #f0f0f0);
 }
 
 .setting-label {
   font-size: 14px;
-  color: #333;
+  color: var(--ui-text, #333);
 }
+
+.appearance-row { flex-wrap: wrap; gap: 10px; }
+.appearance-picker { display: flex; flex-wrap: wrap; gap: 4px; }
+.appearance-option { position: relative; cursor: pointer; }
+.appearance-option input { position: absolute; opacity: 0; }
+.appearance-option span {
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+  border: 1px solid var(--ui-line, #d8dce3); border-radius: 6px; font-size: 13px; color: var(--ui-text, #555);
+}
+.appearance-option img { width: 15px; height: 15px; }
+.appearance-option input:checked + span { color: var(--ui-accent, #4f5fca); border-color: #667eea; background: var(--ui-selected, #eef1ff); }
+.appearance-option input:focus-visible + span { outline: 2px solid #667eea; outline-offset: 2px; }
 
 .language-picker {
   position: relative;
@@ -297,10 +335,10 @@ export default {
   width: 100%;
   height: 34px;
   padding: 0 11px;
-  border: 1px solid #d8dce3;
+  border: 1px solid var(--ui-line, #d8dce3);
   border-radius: 6px;
-  background: #fff;
-  color: #333;
+  background: var(--ui-panel, #fff);
+  color: var(--ui-text, #333);
   font-size: 13px;
   cursor: pointer;
   text-align: left;
@@ -336,9 +374,9 @@ export default {
   z-index: 30;
   width: 100%;
   padding: 4px;
-  border: 1px solid #d8dce3;
+  border: 1px solid var(--ui-line, #d8dce3);
   border-radius: 6px;
-  background: #fff;
+  background: var(--ui-panel, #fff);
   box-shadow: 0 8px 20px rgba(31, 41, 55, 0.14);
   box-sizing: border-box;
 }
@@ -351,7 +389,7 @@ export default {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #333;
+  color: var(--ui-text, #333);
   font-size: 13px;
   line-height: 18px;
   text-align: left;
@@ -360,13 +398,13 @@ export default {
 
 .language-option:hover,
 .language-option:focus {
-  background: #f3f5f9;
+  background: var(--ui-hover, #f3f5f9);
   outline: none;
 }
 
 .language-option.selected {
-  background: #eef1ff;
-  color: #4f5fca;
+  background: var(--ui-hover, #eef1ff);
+  color: var(--ui-accent, #4f5fca);
   font-weight: 500;
 }
 
@@ -391,7 +429,7 @@ export default {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: #ccc;
+  background-color: var(--ui-control, #ccc);
   transition: 0.3s;
   border-radius: 24px;
 }
@@ -424,7 +462,7 @@ export default {
 
 .group-title {
   font-size: 14px;
-  color: #333;
+  color: var(--ui-text, #333);
   margin-bottom: 16px;
   font-weight: 500;
 }
@@ -441,20 +479,20 @@ export default {
   align-items: flex-start;
   gap: 12px;
   padding: 16px;
-  background: white;
-  border: 1px solid #e8e8e8;
+  background: var(--ui-panel, white);
+  border: 1px solid var(--ui-line, #e8e8e8);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .radio-item:hover {
-  border-color: #d0d0d0;
+  border-color: var(--ui-line, #d0d0d0);
 }
 
 .radio-item.active {
   border-color: #667eea;
-  background: #f8faff;
+  background: var(--ui-canvas, #f8faff);
 }
 
 .radio-item input {
@@ -464,7 +502,7 @@ export default {
 .radio-circle {
   width: 18px;
   height: 18px;
-  border: 2px solid #d0d0d0;
+  border: 2px solid var(--ui-line, #d0d0d0);
   border-radius: 50%;
   flex-shrink: 0;
   margin-top: 2px;
@@ -496,13 +534,13 @@ export default {
 
 .radio-title {
   font-size: 14px;
-  color: #333;
+  color: var(--ui-text, #333);
   font-weight: 500;
 }
 
 .radio-desc {
   font-size: 12px;
-  color: #888;
+  color: var(--ui-secondary, #888);
 }
 
 /* 代理设置 */
@@ -545,18 +583,18 @@ export default {
 
 .input-label {
   font-size: 13px;
-  color: #555;
+  color: var(--ui-text, #555);
   font-weight: 500;
 }
 
 .text-input {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #ddd;
+  border: 1px solid var(--ui-line, #ddd);
   border-radius: 6px;
   font-size: 13px;
-  color: #333;
-  background: #fafafa;
+  color: var(--ui-text, #333);
+  background: var(--ui-canvas, #fafafa);
   outline: none;
   transition: border-color 0.2s, background-color 0.2s;
   box-sizing: border-box;
@@ -564,17 +602,17 @@ export default {
 
 .text-input:focus {
   border-color: #667eea;
-  background: white;
+  background: var(--ui-panel, white);
 }
 
 .text-input:disabled {
-  background: #f5f5f5;
-  color: #aaa;
+  background: var(--ui-hover, #f5f5f5);
+  color: var(--ui-muted, #aaa);
   cursor: not-allowed;
 }
 
 .text-input::placeholder {
-  color: #bbb;
+  color: var(--ui-muted, #bbb);
 }
 
 /* 隐藏 number input 的上下箭头 */
@@ -591,7 +629,7 @@ export default {
 
 .proxy-hint {
   font-size: 12px;
-  color: #999;
+  color: var(--ui-muted, #999);
   margin: 4px 0 0 0;
   line-height: 1.5;
 }

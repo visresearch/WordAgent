@@ -2646,7 +2646,7 @@ export default {
   min-width: 0;
   height: 100%;
   min-height: var(--wps-viewport-height, 100vh);
-  background: #f7f8fa;
+  background: var(--ui-canvas, #f7f8fa);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   box-sizing: border-box;
 }
@@ -2654,7 +2654,7 @@ export default {
 .session-panel {
   width: 300px;
   flex-shrink: 0;
-  border-left: 1px solid #e8e8e8;
+  border-left: 1px solid var(--ui-line, #e8e8e8);
   height: 100%;
   min-height: var(--wps-viewport-height, 100vh);
   overflow: hidden;
@@ -2663,14 +2663,14 @@ export default {
 .session-header {
   flex-shrink: 0;
   padding: 8px 14px;
-  background: #f7f8fa;
-  border-bottom: 1px solid #e8e8e8;
+  background: var(--ui-canvas, #f7f8fa);
+  border-bottom: 1px solid var(--ui-line, #e8e8e8);
 }
 
 .session-title {
   font-size: 13px;
   font-weight: 500;
-  color: #333;
+  color: var(--ui-text, #333);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

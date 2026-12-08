@@ -27,6 +27,7 @@
           </p>
         </div>
         <GeneralSetting
+          host-name="Microsoft Word"
           :settings="generalSettings"
           @update:settings="onGeneralSettingsChange"
         />
@@ -469,7 +470,7 @@ export default {
   display: flex;
   height: 100vh;
   width: 100%;
-  background: #f5f5f5;
+  background: var(--ui-hover, #f5f5f5);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   box-sizing: border-box;
   overflow: hidden;
@@ -478,8 +479,8 @@ export default {
 /* ========== 左侧导航栏 ========== */
 .setting-nav {
   width: 140px;
-  background: #ffffff;
-  border-right: 1px solid #e8e8e8;
+  background: var(--ui-panel, #ffffff);
+  border-right: 1px solid var(--ui-line, #e8e8e8);
   padding: 20px 0;
   flex-shrink: 0;
   display: flex;
@@ -494,20 +495,20 @@ export default {
   padding: 12px 16px;
   margin: 0 8px;
   font-size: 14px;
-  color: #666666;
+  color: var(--ui-secondary, #666666);
   cursor: pointer;
   transition: all 0.2s;
   border-radius: 8px;
 }
 
 .nav-item:hover {
-  color: #333333;
-  background: #f5f5f5;
+  color: var(--ui-text, #333333);
+  background: var(--ui-hover, #f5f5f5);
 }
 
 .nav-item.active {
-  color: #333333;
-  background: #f5f5f5;
+  color: var(--ui-text, #333333);
+  background: var(--ui-selected, #f5f5f5);
   font-weight: 500;
 }
 
@@ -529,7 +530,7 @@ export default {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--ui-canvas, #ffffff);
 }
 
 .tab-content {
@@ -541,27 +542,27 @@ export default {
 .tab-header {
   margin-bottom: 24px;
   padding-bottom: 16px;
-  border-bottom: 2px solid #f0f0f0;
+  border-bottom: 2px solid var(--ui-line, #f0f0f0);
 }
 
 .tab-title {
   font-size: 20px;
   font-weight: 600;
-  color: #333333;
+  color: var(--ui-text, #333333);
   margin: 0 0 8px 0;
 }
 
 .tab-desc {
   font-size: 13px;
-  color: #888888;
+  color: var(--ui-secondary, #888888);
   margin: 0;
 }
 
 /* ========== 底部保存按钮 ========== */
 .setting-footer {
   padding: 16px 32px;
-  background: white;
-  border-top: 1px solid #e8e8e8;
+  background: var(--ui-panel, white);
+  border-top: 1px solid var(--ui-line, #e8e8e8);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -615,11 +616,11 @@ export default {
 }
 
 .save-msg.success {
-  color: #10b981;
+  color: var(--ui-success, #10b981);
 }
 
 .save-msg.error {
-  color: #dc2626;
+  color: var(--ui-danger, #dc2626);
 }
 
 .fade-enter-active,
@@ -638,15 +639,15 @@ export default {
 }
 
 .tab-content::-webkit-scrollbar-track {
-  background: #f5f5f5;
+  background: var(--ui-hover, #f5f5f5);
 }
 
 .tab-content::-webkit-scrollbar-thumb {
-  background: #bdc3c7;
+  background: var(--ui-control, #bdc3c7);
   border-radius: 3px;
 }
 
 .tab-content::-webkit-scrollbar-thumb:hover {
-  background: #95a5a6;
+  background: var(--ui-muted, #95a5a6);
 }
 </style>

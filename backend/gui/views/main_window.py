@@ -5,7 +5,7 @@
 import platform
 import ctypes
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import (
     QMainWindow,
@@ -32,11 +32,14 @@ from .office_install_interface import OfficeInstallInterface
 from .mcp_server_interface import McpServerInterface
 from .console_interface import ConsoleInterface
 from .dashboard_interface import DashboardInterface
+from gui.update.dialog import UpdateDialog
 from gui.i18n import subscribe_locale_changed, t
 
 
 class MainWindow(QMainWindow):
     """主窗口"""
+
+    updateActiveChanged = Signal(bool)
 
     def __init__(self):
         super().__init__()
@@ -111,6 +114,7 @@ class MainWindow(QMainWindow):
         self._stack = QStackedWidget()
 
         self._homeInterface = HomeInterface(self)
+        self._homeInterface.updateActiveChanged.connect(self.updateActiveChanged)
         self._dashboardInterface = DashboardInterface(self)
         self._installInterface = InstallInterface(self)
         self._officeInstallInterface = OfficeInstallInterface(self)
@@ -218,6 +222,11 @@ class MainWindow(QMainWindow):
 
     def show_from_tray(self):
         """从系统托盘恢复主窗口。"""
+        modal = QApplication.activeModalWidget()
+        if isinstance(modal, UpdateDialog):
+            modal.raise_()
+            modal.activateWindow()
+            return
         if self.isMinimized():
             self.setWindowState(self.windowState() & ~Qt.WindowMinimized)
         self.show()
@@ -226,6 +235,8 @@ class MainWindow(QMainWindow):
 
     def quit_from_tray(self):
         """通过托盘菜单退出应用。"""
+        if isinstance(QApplication.activeModalWidget(), UpdateDialog):
+            return
         self._allow_close = True
         self.close()
         app = QApplication.instance()
@@ -247,6 +258,9 @@ class MainWindow(QMainWindow):
         self._update_windows_title_bar()
 
     def closeEvent(self, event: QCloseEvent):
+        if isinstance(QApplication.activeModalWidget(), UpdateDialog):
+            event.ignore()
+            return
         if self._tray_available and self.preferences.close_to_tray and not self._allow_close:
             event.ignore()
             self.hide()

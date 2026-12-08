@@ -55,6 +55,7 @@ function createHost() {
 function loadRibbon(host, getSettings = async () => ({ showPanelOnStart: true })) {
   const context = vm.createContext({
     window: { Application: host.app, devicePixelRatio: 1.5 },
+    document: { documentElement: { dataset: {} } },
     crypto: { randomUUID },
     localStorage: { setItem: (key, value) => host.signals.set(key, value) },
     Util: { GetUrlPath: () => 'http://localhost:3889', GetRouterHash: () => '/#' },
@@ -67,10 +68,25 @@ function loadRibbon(host, getSettings = async () => ({ showPanelOnStart: true })
     .replace('import.meta.env.DEV', 'false')
     .replace('export default', 'globalThis.ribbon ='), context);
   return {
+    image(id, theme) {
+      context.document.documentElement.dataset.ribbonTheme = theme;
+      return context.ribbon.GetImage({ Id: id });
+    },
     click: id => context.ribbon.OnAction({ Id: id }),
     autoShow: () => context.checkAutoShowPanel()
   };
 }
+
+test('every native ribbon button has distinct image URLs for light and dark backgrounds', () => {
+  const ribbon = loadRibbon(createHost());
+  for (const [button, icon] of Object.entries({
+    btnShowAIChat: 'robot', btnShowSession: 'session', btnShowTemplates: 'template',
+    btnShowSetting: 'setting', btnShowAbout: 'about', btnShowDebug: 'debug'
+  })) {
+    assert.equal(ribbon.image(button, 'dark'), `images/dark/${icon}.svg`);
+    assert.equal(ribbon.image(button, 'light'), `images/${icon}.svg`);
+  }
+});
 
 test('switching documents reuses the AI pane and sends the session signal to its original context', () => {
   const host = createHost();

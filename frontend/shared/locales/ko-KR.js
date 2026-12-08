@@ -43,6 +43,8 @@ export default {
     save: '설정 저장', saving: '저장 중...', saved: '설정이 저장되었습니다.', saveFailed: '저장에 실패했습니다. 다시 시도해주세요.'
   },
   general: {
+    appearance: '화면 모드',
+    appearanceModes: { light: '라이트', dark: '다크', host: '{host} 설정 따르기' },
     title: '기본 설정', subtitle: '시작 동작 및 표시 모드를 구성', language: '인터페이스 언어',
     simplifiedChinese: '简体中文', english: 'English', indonesian: 'Bahasa Indonesia', japanese: '일본어', korean: '한국어', vietnamese: '베트남어',
     showPanel: '시작 시 AI 패널 표시', proxy: '네트워크 프록시',

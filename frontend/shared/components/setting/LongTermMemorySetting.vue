@@ -200,7 +200,7 @@ export default {
   padding: 12px 8px;
   box-sizing: border-box;
   background: #0f1520;
-  color: #6b7280;
+  color: var(--ui-secondary, #6b7280);
   font-size: 12px;
   line-height: 1.5;
   text-align: right;
@@ -229,7 +229,7 @@ export default {
 }
 
 .memory-json-editor::placeholder {
-  color: #6b7280;
+  color: var(--ui-secondary, #6b7280);
 }
 
 .memory-json-editor:disabled {
@@ -242,7 +242,7 @@ export default {
   align-items: flex-start;
   gap: 8px;
   font-size: 12px;
-  color: #6b7280;
+  color: var(--ui-secondary, #6b7280);
   margin-bottom: 16px;
 }
 
@@ -256,7 +256,7 @@ export default {
 
 .setting-label {
   font-size: 14px;
-  color: #374151;
+  color: var(--ui-text, #374151);
   font-weight: 500;
 }
 
@@ -277,7 +277,7 @@ export default {
   position: absolute;
   cursor: pointer;
   inset: 0;
-  background-color: #cbd5e1;
+  background-color: var(--ui-control, #cbd5e1);
   transition: 0.2s;
   border-radius: 24px;
 }
@@ -314,11 +314,11 @@ export default {
   cursor: not-allowed;
 }
 .memory-result {
-  color: #059669;
+  color: var(--ui-success, #059669);
   font-size: 13px;
 }
 .memory-result.error {
-  color: #dc2626;
+  color: var(--ui-danger, #dc2626);
 }
 .action-area {
   display: flex;
@@ -340,9 +340,9 @@ export default {
   background: #667eea;
 }
 .btn-secondary {
-  color: #374151;
-  background: #f3f4f6;
-  border: 1px solid #d1d5db;
+  color: var(--ui-text, #374151);
+  background: var(--ui-hover, #f3f4f6);
+  border: 1px solid var(--ui-line, #d1d5db);
 }
 .btn:disabled {
   opacity: 0.6;

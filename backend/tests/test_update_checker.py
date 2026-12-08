@@ -4,7 +4,7 @@ from urllib.error import HTTPError, URLError
 
 import pytest
 
-from gui.views import home_interface
+from gui.update import release
 
 API_URLS = ("https://official.example/releases/latest", "https://mirror.example/releases/latest")
 RELEASE_URL = "https://github.com/visresearch/WordAgent/releases/latest"
@@ -23,13 +23,13 @@ def install_responses(monkeypatch, responses):
             raise response
         return BytesIO(response)
 
-    monkeypatch.setattr(home_interface, "urlopen", open_url)
+    monkeypatch.setattr(release, "urlopen", open_url)
     return requests
 
 
 def test_official_success_does_not_request_mirror(monkeypatch):
     requests = install_responses(monkeypatch, [RELEASE])
-    result = home_interface.check_latest_release(API_URLS, release_url=RELEASE_URL)
+    result = release.check_latest_release(API_URLS, release_url=RELEASE_URL)
     assert requests == [API_URLS[0]]
     assert result == {"ok": True, "latest_tag": "v0.6.2", "latest_url": RELEASE_URL, "error": ""}
 
@@ -52,7 +52,7 @@ def test_official_success_does_not_request_mirror(monkeypatch):
 )
 def test_failed_or_invalid_response_tries_next_api(monkeypatch, failure):
     requests = install_responses(monkeypatch, [failure, RELEASE])
-    result = home_interface.check_latest_release(API_URLS, release_url=RELEASE_URL)
+    result = release.check_latest_release(API_URLS, release_url=RELEASE_URL)
     assert requests == list(API_URLS)
     assert result["ok"] is True
     assert result["latest_tag"] == "v0.6.2"
@@ -62,8 +62,94 @@ def test_failed_or_invalid_response_tries_next_api(monkeypatch, failure):
 
 def test_all_apis_fail_without_reporting_latest_version(monkeypatch):
     requests = install_responses(monkeypatch, [TimeoutError("timed out"), b"{}"])
-    result = home_interface.check_latest_release(API_URLS, release_url=RELEASE_URL)
+    result = release.check_latest_release(API_URLS, release_url=RELEASE_URL)
     assert requests == list(API_URLS)
     assert result["ok"] is False
     assert result["latest_tag"] == ""
     assert all(url in result["error"] for url in API_URLS)
+
+
+@pytest.mark.parametrize("mirror_resumes", [True, False])
+def test_update_with_blocked_github_uses_publisher_digest_and_mirror(monkeypatch, tmp_path, mirror_resumes):
+    import hashlib
+
+    data = b"official package contents"
+    asset = {"name": "app.zip", "size": len(data), "digest": "sha256:" + hashlib.sha256(data).hexdigest()}
+    published = json.dumps({"tag_name": "v1.2", "assets": [asset]}).encode()
+    untrusted = json.dumps({"tag_name": "v1.2", "assets": [{**asset, "digest": "sha256:" + "0" * 64}]}).encode()
+    official = f"{release.REPOSITORY}/releases/download/v1.2/app.zip"
+    mirror = "https://gh-proxy.com/" + official
+    seen = []
+
+    class Body(BytesIO):
+        status = 200
+
+    def fetch(request, timeout):
+        url = request.full_url
+        offset = request.get_header("Range")
+        seen.append((url, offset))
+        if url == release.LATEST_API:
+            raise URLError("cannot connect")
+        if url == "https://gh-proxy.com/" + release.LATEST_API:
+            return BytesIO(untrusted)
+        if url == release.PUBLISHED_RELEASE:
+            return BytesIO(published)
+        if url == official:
+            if not offset:
+                return Body(data[:5])
+            raise TimeoutError("direct download interrupted")
+        assert url == mirror and offset == "bytes=5-"
+        if not mirror_resumes:
+            return Body(data)
+        body = Body(data[5:])
+        body.status = 206
+        body.headers = {"Content-Range": f"bytes 5-{len(data) - 1}/{len(data)}"}
+        return body
+
+    monkeypatch.setattr(release, "urlopen", fetch)
+    checked = release.check_latest_release()
+    assert checked["ok"]
+    actual = release.download_asset(checked["latest_tag"], "app.zip", tmp_path, lambda: None, lambda n: None)
+    assert actual.read_bytes() == data
+    assert seen == [(release.LATEST_API, None), ("https://gh-proxy.com/" + release.LATEST_API, None),
+                    (release.LATEST_API, None), (release.PUBLISHED_RELEASE, None),
+                    (official, None), (official, "bytes=5-"), (mirror, "bytes=5-")]
+
+
+@pytest.mark.parametrize("cancel, tampered", [(True, False), (False, True), (False, False)])
+def test_direct_error_falls_back_without_installing_bad_or_cancelled_bytes(monkeypatch, tmp_path, cancel, tampered):
+    import hashlib
+
+    data = b"installer"
+    asset = {"name": "app.exe", "size": len(data), "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
+             "browser_download_url": "https://unexpected.example/app.exe"}
+    monkeypatch.setattr(release, "_release", lambda url: ("v1", {"assets": [asset]}))
+    direct = release.REPOSITORY + "/releases/download/v1/app.exe"
+    calls = []
+
+    class Body(BytesIO):
+        status = 200
+
+    class Cancelled(Exception):
+        pass
+
+    def fetch(request, timeout):
+        calls.append(request.full_url)
+        if request.full_url == direct:
+            raise HTTPError(direct, 403, "blocked", {}, None)
+        assert request.full_url == "https://gh-proxy.com/" + direct
+        return Body(b"x" * len(data) if tampered else data)
+
+    def check_cancel():
+        if cancel and calls:
+            raise Cancelled
+
+    monkeypatch.setattr(release, "urlopen", fetch)
+    args = ("v1", "app.exe", tmp_path, check_cancel, lambda n: None)
+    if cancel or tampered:
+        with pytest.raises(Cancelled if cancel else ValueError):
+            release.download_asset(*args)
+        assert list(tmp_path.iterdir()) == []
+    else:
+        assert release.download_asset(*args).read_bytes() == data
+    assert calls == ([direct] if cancel else [direct, "https://gh-proxy.com/" + direct])

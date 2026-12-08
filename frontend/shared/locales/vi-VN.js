@@ -43,6 +43,8 @@ export default {
     save: 'Lưu cài đặt', saving: 'Đang lưu...', saved: 'Cài đặt đã được lưu.', saveFailed: 'Lưu thất bại. Vui lòng thử lại.'
   },
   general: {
+    appearance: 'Giao diện',
+    appearanceModes: { light: 'Sáng', dark: 'Tối', host: 'Theo {host}' },
     title: 'Cài đặt cơ bản', subtitle: 'Cấu hình hành vi khởi động và chế độ hiển thị', language: 'Ngôn ngữ giao diện',
     simplifiedChinese: '简体中文', english: 'English', indonesian: 'Bahasa Indonesia', japanese: '日本語', korean: '한국어', vietnamese: 'Tiếng Việt',
     showPanel: 'Hiển thị bảng AI khi khởi động', proxy: 'Proxy mạng',

@@ -21,13 +21,25 @@ STRINGS = {
         "closeToTray": "창을 닫을 때 트레이로 최소화",
         "startupError": "자동 시작 설정을 변경할 수 없습니다",
     },
+    "updater": {
+        "title": "{tag} 버전으로 업데이트",
+        "checking": "릴리스 확인 중…",
+        "downloading": "업데이트 다운로드 중…",
+        "preparing": "설치 준비 중…",
+        "installing": "설치가 끝나면 자동으로 다시 시작합니다…",
+        "cancel": "업데이트 취소",
+        "cancelling": "취소 중…",
+        "failed": "업데이트 실패",
+        "busy": "다른 업데이트가 진행 중입니다.",
+        "source": "자동 업데이트는 패키지로 설치한 데스크톱 앱에서 사용할 수 있습니다.",
+    },
     "home": {
         "subtitle": "전략적 글쓰기, 더 스마트한 표현",
         "status": {
             "runningChecking": "백엔드 실행 중 (업데이트 확인 중)",
             "runningNoUpdateInfo": "백엔드 실행 중 (업데이트 정보를 가져올 수 없습니다)",
             "runningLatest": "백엔드 실행 중 (최신 버전입니다)",
-            "newVersion": "새 버전이 있습니다: {tag}, 웹사이트에서 다운로드하세요",
+            "newVersion": "새 버전 {tag} 사용 가능",
             "updateFailed": "업데이트 확인 실패",
         },
         "version": {"current": "현재 버전: {version}", "unknown": "알 수 없음"},
@@ -37,7 +49,7 @@ STRINGS = {
             "latest": "최신 버전입니다",
             "new": "새 버전: {tag}",
         },
-        "button": {"github": "GitHub", "website": "웹사이트 문서", "downloadLatest": "최신 버전 다운로드"},
+        "button": {"github": "GitHub", "website": "웹사이트 문서", "updateNow": "지금 업데이트"},
         "cards": {
             "crossPlatform": {
                 "title": "크로스 플랫폼",
@@ -59,7 +71,7 @@ STRINGS = {
         "infobar": {
             "newVersion": {
                 "title": "새 버전이 있습니다",
-                "content": "최신 버전 {tag}이 감지되었습니다. 웹사이트에서 다운로드하세요.",
+                "content": "홈 화면에서 {tag} 버전으로 업데이트할 수 있습니다.",
             }
         },
     },

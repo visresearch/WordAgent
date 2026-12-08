@@ -46,3 +46,26 @@ def test_missing_system_browser_is_reported(client, monkeypatch):
     monkeypatch.setattr(desktop.webbrowser, "open_new_tab", lambda url: False)
     response = client.post("/api/desktop/open-project-link", json={"url": "https://github.com/visresearch/WordAgent"})
     assert response.status_code == 503
+
+
+@pytest.mark.parametrize(("skin", "follow_system", "scheme"), [
+    ("2018white_dark", False, "dark"),
+    ("2018white", False, "light"),
+    ("2018white_dark", True, None),
+    ("", False, None),
+])
+def test_wps_theme_uses_the_active_profile(client, monkeypatch, tmp_path, skin, follow_system, scheme):
+    from PySide6 import QtCore
+
+    settings_type = QtCore.QSettings
+    filename = str(tmp_path / "WPS.ini")
+    settings = settings_type(filename, settings_type.Format.IniFormat)
+    settings.beginGroup("6.0/plugins/kskincenter")
+    settings.setValue("users/curId", "active")
+    settings.setValue("users/active/wpsoffice/lastSkin", skin)
+    settings.setValue("users/other/wpsoffice/lastSkin", "black")
+    settings.setValue("followSystem", follow_system)
+    settings.sync()
+    monkeypatch.setattr(QtCore, "QSettings", lambda *args: settings_type(filename, settings_type.Format.IniFormat))
+
+    assert client.get("/api/desktop/wps-theme").json() == {"scheme": scheme}

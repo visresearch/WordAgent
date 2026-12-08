@@ -2,7 +2,7 @@
   <div class="global">
     <div class="divItem">
       <h2>🛠️ {{ $t('debug.title') }}</h2>
-      <p style="color: #666; font-size: 13px">
+      <p style="color: var(--ui-secondary, #666); font-size: 13px">
         {{ $t('debug.hint') }}
       </p>
     </div>
@@ -358,7 +358,7 @@ export default {
   padding: 10px;
   overflow-y: auto;
   box-sizing: border-box;
-  background-color: #f7f8fa;
+  background-color: var(--ui-canvas, #f7f8fa);
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
@@ -369,24 +369,24 @@ export default {
 
 h2 {
   margin: 0 0 5px 0;
-  color: #333;
+  color: var(--ui-text, #333);
 }
 
 h3 {
   margin: 0 0 10px 0;
-  color: #444;
+  color: var(--ui-text, #444);
   font-size: 15px;
 }
 
 h4 {
   margin: 0 0 8px 0;
-  color: #555;
+  color: var(--ui-text, #555);
   font-size: 14px;
 }
 
 hr {
   border: none;
-  border-top: 1px solid #e0e0e0;
+  border-top: 1px solid var(--ui-line, #e0e0e0);
   margin: 15px 0;
 }
 
@@ -427,7 +427,7 @@ hr {
 }
 
 .btn-warning {
-  background-color: #ff9800;
+  background-color: var(--ui-warning-bg, #ff9800);
   color: white;
 }
 
@@ -454,7 +454,7 @@ hr {
 .json-input {
   width: 100%;
   padding: 8px;
-  border: 1px solid #ccc;
+  border: 1px solid var(--ui-line, #ccc);
   border-radius: 4px;
   font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
   font-size: 11px;
@@ -465,16 +465,16 @@ hr {
 }
 
 .docs-container {
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
-  background: #fafafa;
+  background: var(--ui-canvas, #fafafa);
   padding: 8px 10px;
 }
 
 .docs-list {
   margin: 0;
   padding-left: 18px;
-  color: #333;
+  color: var(--ui-text, #333);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -485,11 +485,11 @@ hr {
   gap: 12px;
   margin-bottom: 10px;
   font-size: 12px;
-  color: #666;
+  color: var(--ui-secondary, #666);
 }
 
 .stats span {
-  background: #f0f0f0;
+  background: var(--ui-hover, #f0f0f0);
   padding: 3px 8px;
   border-radius: 4px;
 }
@@ -520,20 +520,20 @@ hr {
 }
 
 .status-message.success {
-  background-color: #e8f5e9;
-  color: #2e7d32;
-  border: 1px solid #a5d6a7;
+  background-color: var(--ui-hover, #e8f5e9);
+  color: var(--ui-success, #2e7d32);
+  border: 1px solid var(--ui-line, #a5d6a7);
 }
 
 .status-message.error {
-  background-color: #ffebee;
-  color: #c62828;
-  border: 1px solid #ef9a9a;
+  background-color: var(--ui-hover, #ffebee);
+  color: var(--ui-danger, #c62828);
+  border: 1px solid var(--ui-control, #ef9a9a);
 }
 
 .status-message.info {
-  background-color: #e3f2fd;
-  color: #1565c0;
-  border: 1px solid #90caf9;
+  background-color: var(--ui-hover, #e3f2fd);
+  color: var(--ui-accent, #1565c0);
+  border: 1px solid var(--ui-control, #90caf9);
 }
 </style>

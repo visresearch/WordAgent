@@ -21,13 +21,25 @@ STRINGS = {
         "closeToTray": "Minimalkan ke baki saat ditutup",
         "startupError": "Pengaturan mulai otomatis gagal diubah",
     },
+    "updater": {
+        "title": "Perbarui ke {tag}",
+        "checking": "Memeriksa rilis…",
+        "downloading": "Mengunduh pembaruan…",
+        "preparing": "Menyiapkan instalasi…",
+        "installing": "Memasang. WenCe AI akan dimulai ulang…",
+        "cancel": "Batalkan pembaruan",
+        "cancelling": "Membatalkan…",
+        "failed": "Pembaruan gagal",
+        "busy": "Pembaruan lain sedang berlangsung.",
+        "source": "Pembaruan otomatis tersedia di aplikasi desktop yang dikemas.",
+    },
     "home": {
         "subtitle": "Penulisan strategis, ekspresi lebih cerdas",
         "status": {
             "runningChecking": "Layanan backend berjalan (memeriksa pembaruan)",
             "runningNoUpdateInfo": "Layanan backend berjalan (tidak dapat mengambil info pembaruan)",
             "runningLatest": "Layanan backend berjalan (versi terbaru)",
-            "newVersion": "Versi baru tersedia: {tag}, silakan unduh dari situs web",
+            "newVersion": "Versi baru {tag} tersedia",
             "updateFailed": "Pemeriksaan pembaruan gagal",
         },
         "version": {"current": "Versi saat ini: {version}", "unknown": "Versi tidak diketahui"},
@@ -37,7 +49,7 @@ STRINGS = {
             "latest": "Versi terbaru",
             "new": "Versi baru: {tag}",
         },
-        "button": {"github": "GitHub", "website": "Dokumentasi Situs", "downloadLatest": "Unduh Versi Terbaru"},
+        "button": {"github": "GitHub", "website": "Dokumentasi Situs", "updateNow": "Perbarui sekarang"},
         "cards": {
             "crossPlatform": {
                 "title": "Lintas Platform",
@@ -59,7 +71,7 @@ STRINGS = {
         "infobar": {
             "newVersion": {
                 "title": "Versi Baru Tersedia",
-                "content": "Versi terbaru {tag} terdeteksi, silakan unduh dari situs web.",
+                "content": "Perbarui ke {tag} dari beranda.",
             }
         },
     },

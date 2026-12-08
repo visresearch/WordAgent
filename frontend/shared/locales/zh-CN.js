@@ -43,6 +43,8 @@ export default {
     save: '保存设置', saving: '保存中...', saved: '设置已保存！', saveFailed: '保存失败，请重试'
   },
   general: {
+    appearance: '外观',
+    appearanceModes: { light: '浅色', dark: '深色', host: '跟随 {host}' },
     title: '基础设置', subtitle: '配置应用的启动行为和显示模式', language: '界面语言',
     simplifiedChinese: '简体中文', english: 'English', indonesian: 'Bahasa Indonesia', japanese: '日语', korean: '韩语', vietnamese: '越南语',
     showPanel: '启动时显示 AI 面板', proxy: '网络代理',

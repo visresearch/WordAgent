@@ -9,6 +9,8 @@
 - 添加模版summary和模版writing skill
 - QtGUI添加设置界面
 - 添加LLM单次调用断流重试功能
+- 添加自动更新功能
+- 添加前端加载项和后端GUI的深浅色设置
 
 ### Fixed
 - 删除QtwebEngine，使用Qt原生代替，减小安装包体积

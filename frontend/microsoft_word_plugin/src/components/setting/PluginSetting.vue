@@ -220,20 +220,20 @@ onUnmounted(() => clearInterval(timer));
 
 <style scoped>
 .plugin-panel { display: flex; flex-direction: column; gap: 14px; }
-.plugin-card, .plugin-custom { display: flex; align-items: center; gap: 16px; padding: 16px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+.plugin-card, .plugin-custom { display: flex; align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--ui-line, #e5e7eb); border-radius: 10px; background: var(--ui-panel, #fff); }
 .plugin-info { flex: 1; min-width: 0; }
-.plugin-info p, .plugin-custom p { margin: 5px 0; color: #737b86; font-size: 13px; line-height: 1.5; }
-.plugin-info small { color: #949ca6; }
+.plugin-info p, .plugin-custom p { margin: 5px 0; color: var(--ui-secondary, #737b86); font-size: 13px; line-height: 1.5; }
+.plugin-info small { color: var(--ui-muted, #949ca6); }
 .plugin-button { border: 0; border-radius: 7px; background: #4f67c6; color: white; padding: 8px 14px; cursor: pointer; white-space: nowrap; }
 .plugin-button.danger { background: #dc2626; }
-.plugin-button:disabled { background: #cbd0d8; cursor: not-allowed; }
+.plugin-button:disabled { background: var(--ui-control, #cbd0d8); cursor: not-allowed; }
 .plugin-custom { display: block; }
 .plugin-custom h3 { font-size: 15px; margin: 0; }
 .plugin-form { display: flex; gap: 8px; margin-top: 12px; }
-.plugin-form input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #d4d9e1; border-radius: 7px; }
-.plugin-message { padding: 9px 12px; border-radius: 7px; color: #166534; background: #ecfdf3; }
-.plugin-message.error { color: #b91c1c; background: #fef2f2; }
-.plugin-muted { color: #737b86; }
+.plugin-form input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--ui-line, #d4d9e1); border-radius: 7px; }
+.plugin-message { padding: 9px 12px; border-radius: 7px; color: var(--ui-success, #166534); background: var(--ui-canvas, #ecfdf3); }
+.plugin-message.error { color: var(--ui-danger, #b91c1c); background: var(--ui-hover, #fef2f2); }
+.plugin-muted { color: var(--ui-secondary, #737b86); }
 .plugin-log { margin-top: 4px; }
 .plugin-log pre { max-height: 260px; overflow: auto; padding: 12px; border-radius: 7px; color: #d1d5db; background: #1f2937; font-size: 11px; white-space: pre-wrap; }
 </style>

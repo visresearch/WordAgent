@@ -182,7 +182,7 @@ export default {
   display: block;
   font-size: 14px;
   font-weight: 500;
-  color: #333333;
+  color: var(--ui-text, #333333);
   margin-bottom: 8px;
 }
 
@@ -190,14 +190,14 @@ export default {
   display: block;
   font-size: 12px;
   font-weight: 400;
-  color: #95a5a6;
+  color: var(--ui-muted, #95a5a6);
   margin-top: 4px;
 }
 
 .custom-prompt-input {
   width: 100%;
   padding: 12px;
-  border: 1px solid #dddddd;
+  border: 1px solid var(--ui-line, #dddddd);
   border-radius: 6px;
   font-size: 14px;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -213,7 +213,7 @@ export default {
 }
 
 .custom-prompt-input::placeholder {
-  color: #bdc3c7;
+  color: var(--ui-muted, #bdc3c7);
 }
 
 .input-footer {
@@ -225,7 +225,7 @@ export default {
 
 .char-count {
   font-size: 12px;
-  color: #95a5a6;
+  color: var(--ui-muted, #95a5a6);
 }
 
 .btn-clear {
@@ -234,18 +234,18 @@ export default {
   gap: 4px;
   padding: 4px 12px;
   background: transparent;
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--ui-line, #e0e0e0);
   border-radius: 6px;
-  color: #7f8c8d;
+  color: var(--ui-secondary, #7f8c8d);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .btn-clear:hover {
-  background: #fee;
+  background: var(--ui-hover, #fee);
   border-color: #e74c3c;
-  color: #e74c3c;
+  color: var(--ui-danger, #e74c3c);
 }
 
 .template-grid {
@@ -257,8 +257,8 @@ export default {
 
 .template-card {
   padding: 16px;
-  background: white;
-  border: 1px solid #e8e8e8;
+  background: var(--ui-panel, white);
+  border: 1px solid var(--ui-line, #e8e8e8);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -266,7 +266,7 @@ export default {
 }
 
 .template-card:hover {
-  background: #f8faff;
+  background: var(--ui-canvas, #f8faff);
   border-color: #667eea;
 }
 
@@ -280,18 +280,18 @@ export default {
 .template-icon {
   width: 18px;
   height: 18px;
-  color: #667eea;
+  color: var(--ui-accent, #667eea);
 }
 
 .template-name {
   font-size: 14px;
   font-weight: 600;
-  color: #2c3e50;
+  color: var(--ui-accent, #2c3e50);
 }
 
 .template-desc {
   font-size: 12px;
-  color: #7f8c8d;
+  color: var(--ui-secondary, #7f8c8d);
   margin: 0;
   line-height: 1.4;
 }

@@ -1,3 +1,5 @@
+import { appearanceChanged, getAppearanceSnapshot, setAppearanceMode } from "../../shared/js/appearance.mjs";
+
 const DIALOG_CONFIG = Object.freeze({
   setting: Object.freeze({ height: 75, width: 65 }),
   about: Object.freeze({ height: 70, width: 48 }),
@@ -19,6 +21,11 @@ export function createDialogUrl(view, baseUrl) {
 
   const url = new URL("dialog.html", baseUrl);
   url.searchParams.set("view", view);
+  const appearance = getAppearanceSnapshot();
+  if (appearance) {
+    url.searchParams.set("appearance", appearance.mode);
+    url.searchParams.set("hostScheme", appearance.hostScheme);
+  }
   return url.toString();
 }
 
@@ -75,6 +82,10 @@ export function handleDialogMessage(
     return false;
   }
 
+  if (message?.type === "set-appearance") {
+    setAppearanceMode(message.mode);
+    return true;
+  }
   if (message?.type !== OPEN_EXTERNAL_LINK_MESSAGE) {
     return false;
   }
@@ -193,7 +204,16 @@ export function openOfficeDialog(
 
       const dialog = result.value;
       activeDialog = dialog;
-      dialog.addEventHandler(office.EventType.DialogEventReceived, () => clearDialog(dialog));
+      const syncAppearance = () => {
+        if (dialog.messageChild && office.context.requirements?.isSetSupported("DialogApi", "1.2")) {
+          dialog.messageChild(JSON.stringify({ type: "appearance", ...getAppearanceSnapshot() }));
+        }
+      };
+      globalThis.window?.addEventListener(appearanceChanged, syncAppearance);
+      dialog.addEventHandler(office.EventType.DialogEventReceived, () => {
+        globalThis.window?.removeEventListener(appearanceChanged, syncAppearance);
+        clearDialog(dialog);
+      });
       dialog.addEventHandler(office.EventType.DialogMessageReceived, async (event) => {
         if (view === "templates" && createDocumentFromTemplate &&
             await openTemplateDocument(event, dialog, createDocumentFromTemplate)) return;

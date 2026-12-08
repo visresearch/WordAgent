@@ -12,7 +12,7 @@ import { templateRequest } from '../js/documentTemplates.mjs';
 
 const shell = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; base-uri 'none'; form-action 'none'">
-<style>html{background:#edf0f5}body{margin:0}#pages .docx-wrapper{background:transparent;padding:12px}
+<style>html{color-scheme:light;background:#edf0f5;color:#181818}body{margin:0}#pages .docx-wrapper{background:transparent;padding:12px}
 #pages .docx-wrapper>section.docx{box-shadow:0 1px 5px #19244025;margin-bottom:16px}
 html.cover,html.cover body{background:white;overflow:hidden}
 html.cover section.docx{width:210mm;min-height:297mm}
@@ -100,9 +100,9 @@ export default {
 </script>
 
 <style scoped>
-.viewer { position:relative; background:#edf0f5; }
+.viewer { position:relative; background:var(--ui-hover, #edf0f5); }
 iframe { display:block; box-sizing:border-box; width:100%; height:clamp(380px,66vh,900px); border:0; }
 .cover-viewer { position:absolute; inset:0; pointer-events:none; }
 .cover-viewer iframe { height:100%; }
-.notice { position:absolute; inset:0 0 auto; margin:0; padding:10px; background:white; }
+.notice { position:absolute; inset:0 0 auto; margin:0; padding:10px; background:var(--ui-panel, white); }
 </style>

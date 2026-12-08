@@ -43,6 +43,8 @@ export default {
     save: '設定を保存', saving: '保存中...', saved: '設定が保存されました。', saveFailed: '保存に失敗しました。もう一度お試しください。'
   },
   general: {
+    appearance: '外観',
+    appearanceModes: { light: 'ライト', dark: 'ダーク', host: '{host} に合わせる' },
     title: '基本設定', subtitle: '起動動作と表示モードを構成', language: 'インターフェース言語',
     simplifiedChinese: '简体中文', english: 'English', indonesian: 'Bahasa Indonesia', japanese: '日本語', korean: '韓国語', vietnamese: 'ベトナム語',
     showPanel: '起動時にAIパネルを表示', proxy: 'ネットワークプロキシ',
