@@ -115,7 +115,7 @@ test('list_document reports loading, then replaces only the correlated status', 
     listDocuments: async () => ({ count: 2, activeDocumentId: 42, documents: [] }),
     wsManager: { _activeChat: { chatId: 'chat-a' }, send: async data => sent.push(data) }
   });
-  const msg = { contentParts: [{ type: 'status', content: 'Reading', loading: true }] };
+  const msg = { contentParts: [{ type: 'status', content: 'Reading', loading: true, documentReadRequestId: 'read-1' }] };
   const request = { type: 'list_document', requestId: 'list-1', chatId: 'chat-a', sessionId: 'session-a', content: 'Listing' };
   const work = vm._handleStreamMessage(request, msg, 'session-a');
   assert.equal(msg.contentParts[1].loading, true);
@@ -347,4 +347,22 @@ test('rendered cards retain options, disable confirmed answers and remove only t
     response: { answers: [{ id: 'i:0', answer: '采用学术风格' }] } });
   assert.match(customHtml, /采用学术风格/);
   assert.doesNotMatch(customHtml, /question-submit/);
+});
+
+test('a failed read replaces only its own spinner while another read is pending', async t => {
+  const { vm } = chatPane(t, { wsManager: { _handleDocumentRequest() {} } });
+  const msg = { contentParts: [] };
+  const dispatch = (type, requestId, content, success) => vm._handleStreamMessage(
+    { type, requestId, content, docId: 0, success }, msg, 'session-a'
+  );
+  await dispatch('read_document', 'first', 'Reading first');
+  await dispatch('read_document', 'second', 'Reading second');
+  await dispatch('read_complete', 'first', 'Document unavailable', false);
+  assert.deepEqual(msg.contentParts.map(part => [part.content, part.loading]), [
+    ['Document unavailable', false], ['Reading second', true]
+  ]);
+  await dispatch('read_complete', 'second', 'Read complete', true);
+  assert.deepEqual(msg.contentParts.map(part => [part.content, part.loading]), [
+    ['Document unavailable', false], ['Read complete', false]
+  ]);
 });

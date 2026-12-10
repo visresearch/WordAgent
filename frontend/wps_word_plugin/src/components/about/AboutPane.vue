@@ -111,7 +111,7 @@ export default {
 .about-container {
   display: flex;
   flex-direction: column;
-  height: var(--wps-viewport-height, 100vh);
+  height: var(--ui-viewport-height, 100vh);
   width: 100%;
   background: var(--ui-panel, #ffffff);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;

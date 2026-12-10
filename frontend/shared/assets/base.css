@@ -45,7 +45,7 @@
 }
 
 body {
-  min-height: 100vh;
+  min-height: var(--ui-viewport-height, 100vh);
   color: var(--color-text);
   background: var(--color-background);
   transition:

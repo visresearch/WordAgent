@@ -1,14 +1,13 @@
-"""Attach bounded page previews and recover from stalled vision model calls."""
+"""Attach document page images to one model call and report viewing failures."""
 
 import asyncio
 import time
-from contextlib import suppress
+from contextlib import contextmanager
 from pathlib import Path
 
 from langchain.agents.middleware import AgentMiddleware, ModelRequest
 from langchain_core.callbacks import BaseCallbackHandler, BaseCallbackManager
 from langchain_core.messages import HumanMessage, ToolMessage
-from langgraph.config import get_stream_writer
 
 from app.core.logging import get_logger
 from app.services.document_view import MAX_VISION_IMAGES, document_view_image_block
@@ -17,6 +16,20 @@ logger = get_logger(__name__)
 VISION_FIRST_TOKEN_TIMEOUT_SECONDS = 45.0
 VISION_STREAM_IDLE_TIMEOUT_SECONDS = 90.0
 _VISION_BLOCK = "image"
+
+
+class DocumentViewError(RuntimeError):
+    """The requested page images could not be inspected."""
+
+
+@contextmanager
+def _report_view_failure():
+    try:
+        yield
+    except DocumentViewError:
+        raise
+    except Exception as exc:
+        raise DocumentViewError(f"当前模型未能查看图片：{exc}") from exc
 
 
 def _with_document_views(request: ModelRequest, max_images: int = MAX_VISION_IMAGES) -> ModelRequest:
@@ -31,10 +44,7 @@ def _with_document_views(request: ModelRequest, max_images: int = MAX_VISION_IMA
 
     profile = request.model.profile or {}
     if profile.get("image_inputs") is False:
-        notice = HumanMessage(
-            content="This model does not accept images. The rendered page PNG paths are in the tool result."
-        )
-        return request.override(messages=[*request.messages, notice])
+        raise DocumentViewError("当前模型不支持图片输入，无法查看图片。")
 
     # Some providers only allow text in tool messages. Images use the user
     # role after the complete tool-result group, with paths beside each image.
@@ -48,11 +58,10 @@ def _with_document_views(request: ModelRequest, max_images: int = MAX_VISION_IMA
                 continue
             try:
                 image = document_view_image_block(Path(saved_path))
-            except (OSError, ValueError):
-                content.append({"type": "text", "text": f"{label}: image unavailable at {saved_path}."})
-            else:
-                content.extend([{"type": "text", "text": f"{label}. Saved PNG: {saved_path}"}, image])
-                attached += 1
+            except (OSError, ValueError) as exc:
+                raise DocumentViewError(f"无法读取预览图片 {label}：{exc}") from exc
+            content.extend([{"type": "text", "text": f"{label}. Saved PNG: {saved_path}"}, image])
+            attached += 1
     if omitted:
         content.append(
             {
@@ -77,7 +86,7 @@ def _attached_images(original: ModelRequest, updated: ModelRequest) -> list[dict
 
 
 class _FirstResponseObserver(BaseCallbackHandler):
-    """Track any model stream output so retries cannot replay a partial response."""
+    """Track meaningful stream output for the first-response and idle deadlines."""
 
     run_inline = True
 
@@ -144,51 +153,6 @@ def _with_observer(request: ModelRequest, observer: _FirstResponseObserver) -> M
     return request.override(model=request.model.model_copy(update={"callbacks": callbacks}))
 
 
-class _VisionRetryError(Exception):
-    """A vision request failed before producing any model output."""
-
-
-class _VisionInterruptedError(RuntimeError):
-    """A partial response cannot be safely replayed as a new model invocation."""
-
-
-def _is_recoverable_vision_error(exc: Exception) -> bool:
-    status = getattr(exc, "status_code", None)
-    if status in (401, 402, 403, 429):
-        return False
-    text = str(exc).lower()
-    if status in (408, 413, 502, 503, 504):
-        return True
-    if isinstance(exc, TimeoutError | ConnectionError) or any(
-        name in type(exc).__name__.lower()
-        for name in ("timeout", "connectionerror", "transporterror", "remoteprotocolerror")
-    ):
-        return True
-    if any(
-        signal in text
-        for signal in (
-            "stream disconnected",
-            "stream closed",
-            "incomplete chunked read",
-            "server disconnected",
-            "connection reset",
-            "read timeout",
-            "timed out",
-        )
-    ):
-        return True
-    return "image" in text and any(
-        signal in text
-        for signal in (
-            "unsupported",
-            "not supported",
-            "invalid",
-            "too large",
-            "does not support",
-        )
-    )
-
-
 async def _call_vision(request: ModelRequest, handler, timeout: float, idle_timeout: float):
     """Bound time to actual first output and later silence, not total generation time."""
     observer = _FirstResponseObserver()
@@ -213,48 +177,13 @@ async def _call_vision(request: ModelRequest, handler, timeout: float, idle_time
             finally:
                 progress.cancel()
                 await asyncio.gather(progress, return_exceptions=True)
-            # Cancel and await the abandoned invocation before considering a retry.
-            call.cancel()
-            await asyncio.gather(call, return_exceptions=True)
             if observer.seen:
-                raise _VisionInterruptedError("图片模型已开始输出但随后长时间无响应，已停止本次调用以避免重复输出。")
-            raise _VisionRetryError(f"图片模型请求 {timeout:g} 秒内未返回有效响应")
-    except (_VisionRetryError, _VisionInterruptedError):
-        raise
-    except Exception as exc:
-        if not observer.seen and _is_recoverable_vision_error(exc):
-            raise _VisionRetryError(f"图片模型请求失败：{type(exc).__name__}") from exc
-        raise
+                raise DocumentViewError("图片模型已开始输出，但随后长时间无响应，查看图片失败。")
+            raise DocumentViewError(f"图片模型请求 {timeout:g} 秒内未返回有效响应，查看图片失败。")
     finally:
         if not call.done():
             call.cancel()
         await asyncio.gather(call, return_exceptions=True)
-
-
-def _text_only_request(request: ModelRequest) -> ModelRequest:
-    """Keep original page paths and text evidence; do not enter another vision retry loop."""
-    tools = [
-        tool
-        for tool in request.tools
-        if (tool.get("name") if isinstance(tool, dict) else getattr(tool, "name", None)) != "view_document"
-    ]
-    notice = HumanMessage(
-        content=(
-            "Document page images were rendered but the vision model request failed before any response. "
-            "Vision viewing is unavailable for the rest of this user turn. Continue using already read text, "
-            "styles and section layout, or read the necessary content. Do not claim visual inspection of the "
-            "images. If image evidence is essential and cannot be replaced, disclose that limitation. "
-            "The original PNG files remain saved; do not repeat view_document in this turn."
-        )
-    )
-    return request.override(messages=[*request.messages, notice], tools=tools)
-
-
-def _notify(content: str) -> None:
-    logger.warning("%s", content)
-    # The middleware can also be used outside a streaming graph.
-    with suppress(RuntimeError):
-        get_stream_writer()({"type": "status", "content": content})
 
 
 class DocumentViewMiddleware(AgentMiddleware):
@@ -267,40 +196,24 @@ class DocumentViewMiddleware(AgentMiddleware):
             raise ValueError("Vision timeouts must be positive.")
         self.first_token_timeout = first_token_timeout
         self.idle_timeout = idle_timeout
-        self._max_images = MAX_VISION_IMAGES
-        self._vision_unavailable = False
 
     def wrap_model_call(self, request: ModelRequest, handler):
-        if self._vision_unavailable:
-            return handler(_text_only_request(request))
-        return handler(_with_document_views(request, self._max_images))
+        updated = _with_document_views(request)
+        if updated is request:
+            return handler(request)
+        with _report_view_failure():
+            return handler(updated)
 
     async def awrap_model_call(self, request: ModelRequest, handler):
-        if self._vision_unavailable:
-            return await handler(_text_only_request(request))
+        updated = await asyncio.to_thread(_with_document_views, request)
+        if updated is request:
+            return await handler(request)
 
-        updated = await asyncio.to_thread(_with_document_views, request, self._max_images)
         images = _attached_images(request, updated)
-        if not images:
-            return await handler(updated)
-
         logger.info(
             "提交文档预览图片 %d 张，Base64 大小约 %.1f KiB",
             len(images),
             sum(len(image.get("base64", "")) for image in images) / 1024,
         )
-        try:
+        with _report_view_failure():
             return await _call_vision(updated, handler, self.first_token_timeout, self.idle_timeout)
-        except _VisionRetryError as exc:
-            if len(images) > 1:
-                self._max_images = 1
-                _notify(f"⚠️ {exc}，改为单张图片重试")
-                single = await asyncio.to_thread(_with_document_views, request, self._max_images)
-                if _attached_images(request, single):
-                    try:
-                        return await _call_vision(single, handler, self.first_token_timeout, self.idle_timeout)
-                    except _VisionRetryError as retry_error:
-                        exc = retry_error
-            self._vision_unavailable = True
-            _notify(f"⚠️ {exc}，本轮停止图片查看，继续基于文档内容和页面布局分析")
-            return await handler(_text_only_request(request))

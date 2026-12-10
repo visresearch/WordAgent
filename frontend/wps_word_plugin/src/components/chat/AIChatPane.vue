@@ -83,7 +83,7 @@ import ChatInput from './ChatInput.vue';
 import SessionPane from './SessionPane.vue';
 import { sessionState } from '../../sessionState.js';
 import { t } from '../../i18n/index.js';
-import { getUiViewport, UI_ZOOM_EVENT } from '../../uiZoom.js';
+import { getUiViewport, UI_ZOOM_EVENT } from '../../../../shared/js/uiZoom.mjs';
 
 export default {
   name: 'AIChatPane',
@@ -698,7 +698,6 @@ export default {
         this.currentStreamCtrl.abort();
         this.currentStreamCtrl = null;
       }
-      // Wait for this turn's done event before allowing another request.
     },
 
     /**
@@ -1399,12 +1398,14 @@ export default {
         onError: (error) => {
           console.error('请求失败:', error);
           for (const part of aiMsg.contentParts) {
-            if (part.documentListRequestId) part.loading = false;
+            if (part.loading) part.loading = false;
           }
           const errMsg = String(error?.message || '');
           let failureMessage;
           if (errMsg.includes('⛔ 网络超时连接，自动断开')) {
             failureMessage = t('chat.networkTimeout');
+          } else if (error?.serverReported) {
+            failureMessage = errMsg;
           } else if (error?.reconnecting) {
             failureMessage = t('chat.networkInterruptedReconnecting');
           } else {
@@ -1431,9 +1432,10 @@ export default {
         },
 
         onComplete: () => {
+          this.currentStreamCtrl = null;
           this.isLoading = false;
           for (const part of aiMsg.contentParts) {
-            if (part.documentListRequestId) part.loading = false;
+            if (part.loading) part.loading = false;
           }
           this._refreshAIRevisionPreview();
           if (userResponse && !this.pendingQuestions[streamSessionId]) {
@@ -1664,6 +1666,7 @@ export default {
               ? t('chat.readingDocumentById', { start: data.startParaID ?? '', end: data.endParaID ?? data.startParaID ?? '' })
               : t('chat.readingDocument', { start: data.startParaIndex, end: data.endParaIndex })
           ),
+          documentReadRequestId: data.requestId,
           loading: true
         });
         this.scrollToBottom();
@@ -1699,7 +1702,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId && !('documentReadRequestId' in parts[i])) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || t('chat.searchComplete'),
@@ -1721,31 +1724,15 @@ export default {
       }
 
       if (data.type === 'read_complete') {
-        console.log('[AIChatPane] 文档读取完成');
         this.lastReadJSON = data.documentJson || null;
-        // 反向查找最后一个 loading 状态的 status，用 splice 替换以确保 Vue 响应式更新
         const parts = msg.contentParts;
-        let found = false;
-        for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
-            console.log('[AIChatPane] 找到 loading 状态，索引:', i, '内容:', parts[i].content);
-            parts.splice(i, 1, {
-              type: 'status',
-              content: data.content || t('chat.documentReadComplete'),
-              loading: false
-            });
-            found = true;
-            break;
-          }
-        }
-        if (!found) {
-          console.warn('[AIChatPane] 未找到 loading 状态的 read_document，直接追加');
-          parts.push({
-            type: 'status',
-            content: data.content || t('chat.documentReadComplete'),
-            loading: false
-          });
-        }
+        const index = parts.findIndex(part => part.loading && 'documentReadRequestId' in part
+          && (!data.requestId || part.documentReadRequestId === data.requestId));
+        const result = {
+          type: 'status', content: data.content || t('chat.documentReadComplete'), loading: false
+        };
+        if (index >= 0) parts.splice(index, 1, result);
+        else parts.push(result);
         this.scrollToBottom();
         return;
       }
@@ -1774,7 +1761,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId && !('documentReadRequestId' in parts[i])) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || t('chat.deleteComplete'),
@@ -1820,7 +1807,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId && !('documentReadRequestId' in parts[i])) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || `✏️ 段落 ${data.paraID ?? ''} 已更新`,
@@ -1944,7 +1931,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId && !('documentReadRequestId' in parts[i])) {
             console.log('[AIChatPane] 找到 loading 状态，索引:', i, '内容:', parts[i].content);
             parts.splice(i, 1, {
               type: 'status',
@@ -2635,7 +2622,7 @@ export default {
 .chat-root {
   display: flex;
   height: 100%;
-  min-height: var(--wps-viewport-height, 100vh);
+  min-height: var(--ui-viewport-height, 100vh);
   min-width: 100%;
 }
 
@@ -2645,7 +2632,7 @@ export default {
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
-  min-height: var(--wps-viewport-height, 100vh);
+  min-height: var(--ui-viewport-height, 100vh);
   background: var(--ui-canvas, #f7f8fa);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   box-sizing: border-box;
@@ -2656,7 +2643,7 @@ export default {
   flex-shrink: 0;
   border-left: 1px solid var(--ui-line, #e8e8e8);
   height: 100%;
-  min-height: var(--wps-viewport-height, 100vh);
+  min-height: var(--ui-viewport-height, 100vh);
   overflow: hidden;
 }
 

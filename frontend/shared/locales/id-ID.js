@@ -139,7 +139,7 @@ export default {
     chooseModel: 'Pilih model', deleteParagraphs: 'menghapus {count} paragraf', aiOperation: 'Revisi AI: {actions} (menunggu konfirmasi)', revisionCount: '{count} perubahan',
     acceptRevision: 'Terima', rejectRevision: 'Tolak',
     context: 'Konteks: {current}k / {max}k token ({percentage}%)', unnamedFile: 'File tanpa nama',
-    unsupportedFiles: 'File tidak didukung: {files}. Format yang didukung: png, jpg, jpeg, pdf, docx, txt, md.',
+    unsupportedFiles: 'File tidak didukung: {files}. Format yang didukung: {formats}.',
     paragraphRange: 'Paragraf {start} - {end}', showHistory: 'Tampilkan riwayat obrolan', whatCanIDo: 'Apa yang bisa saya lakukan?',
     documentation: 'Dokumentasi', selectionRef: 'Pilihan yang direferensikan ({count})', fileRef: 'File yang direferensikan ({count})',
     unknownFile: 'File tidak diketahui', preparing: 'AI sedang menyiapkan', thinking: 'Pemikiran mendalam', thinkingDone: 'Pemikiran mendalam (selesai)',
@@ -169,7 +169,7 @@ export default {
       thinkingOn: 'Pemikiran aktif', thinkingOff: 'Pemikiran nonaktif', addFile: 'Tambah file', addSelection: 'Tambah pilihan', send: 'Kirim', stop: 'Berhenti',
       agentPlaceholder: 'Jelaskan apa yang ingin dibuat selanjutnya', askPlaceholder: 'Masukkan pertanyaan',
       chooseModel: 'Pilih model', deleteParagraphs: 'menghapus {count} paragraf', aiOperation: 'Revisi AI: {actions} (menunggu konfirmasi)',
-      context: 'Konteks: {current}k / {max}k token ({percentage}%)', unnamedFile: 'File tanpa nama', unsupportedFiles: 'File tidak didukung: {files}. Format yang didukung: png, jpg, pdf, docx, txt, md.'
+      context: 'Konteks: {current}k / {max}k token ({percentage}%)', unnamedFile: 'File tanpa nama', unsupportedFiles: 'File tidak didukung: {files}. Format yang didukung: {formats}.'
     },
     messages: {
       showHistory: 'Tampilkan riwayat obrolan', empty: 'Apa yang bisa saya lakukan?', docs: 'Dokumentasi', selections: 'Pilihan yang direferensikan ({count})',

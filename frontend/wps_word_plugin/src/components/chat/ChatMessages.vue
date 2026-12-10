@@ -47,6 +47,7 @@
             <span>{{ $t('chat.fileRef', { count: msg.attachedFiles.length }) }}</span>
           </div>
           <div v-for="(file, fileIdx) in msg.attachedFiles" :key="fileIdx" class="context-item">
+            <AttachmentThumbnail :file="file" :base-url="attachmentBaseUrl" />
             <span class="context-text">{{ file.filename || file.name || $t('chat.unknownFile') }}</span>
             <span v-if="file.size" class="context-pos">({{ formatFileSize(file.size) }})</span>
           </div>
@@ -196,6 +197,8 @@
 </template>
 
 <script>
+import AttachmentThumbnail from '../../../../shared/components/AttachmentThumbnail.vue';
+import api from '../js/api.js';
 import UiIcon from '../../../../shared/components/UiIcon.vue';
 import MarkdownIt from 'markdown-it';
 import { katex } from '@mdit/plugin-katex';
@@ -205,14 +208,14 @@ import { createChatMarkdownRenderer } from '../../../../shared/js/chatMarkdown.m
 import UserQuestion from './UserQuestion.vue';
 import questionIcon from '../../../../shared/assets/icons/question.svg';
 import { t } from '../../i18n/index.js';
-import { getUiZoom, UI_ZOOM_EVENT } from '../../uiZoom.js';
+import { getUiZoom, UI_ZOOM_EVENT } from '../../../../shared/js/uiZoom.mjs';
 import { openProjectLink } from '../js/util.js';
 
 const renderMarkdown = createChatMarkdownRenderer(MarkdownIt, katex);
 
 export default {
   name: 'ChatMessages',
-  components: { UiIcon, UserQuestion },
+  components: { UiIcon, UserQuestion, AttachmentThumbnail },
   props: {
     questionBusy: { type: Boolean, default: false },
     messages: {
@@ -245,6 +248,9 @@ export default {
     };
   },
   computed: {
+    attachmentBaseUrl() {
+      return api.getConfig().baseURL;
+    },
     questionIconMaskStyle() {
       const u = questionIcon;
       return {

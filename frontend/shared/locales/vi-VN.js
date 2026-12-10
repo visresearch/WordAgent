@@ -131,7 +131,7 @@ export default {
     chooseModel: 'Chọn mô hình', deleteParagraphs: 'đã xóa {count} đoạn', aiOperation: 'Chỉnh sửa AI: {actions} (đang chờ xác nhận)', revisionCount: '{count} thay đổi',
     acceptRevision: 'Chấp nhận', rejectRevision: 'Từ chối',
     context: 'Ngữ cảnh: {current}k / {max}k token ({percentage}%)', unnamedFile: 'Tệp tin không tên',
-    unsupportedFiles: 'Tệp tin không được hỗ trợ: {files}. Định dạng hỗ trợ: png, jpg, jpeg, pdf, docx, txt, md.',
+    unsupportedFiles: 'Tệp tin không được hỗ trợ: {files}. Định dạng hỗ trợ: {formats}.',
     paragraphRange: 'Đoạn {start} - {end}', showHistory: 'Hiển thị lịch sử trò chuyện', whatCanIDo: 'Tôi có thể làm gì?',
     documentation: 'Tài liệu', selectionRef: 'Lựa chọn được tham chiếu ({count})', fileRef: 'Tệp tin được tham chiếu ({count})',
     unknownFile: 'Tệp tin không xác định', preparing: 'AI đang chuẩn bị', thinking: 'Suy nghĩ sâu', thinkingDone: 'Suy nghĩ sâu (hoàn thành)',
@@ -162,7 +162,7 @@ export default {
       agentPlaceholder: 'Mô tả những gì cần xây dựng tiếp theo', askPlaceholder: 'Nhập câu hỏi',
       chooseModel: 'Chọn mô hình', deleteParagraphs: 'đã xóa {count} đoạn', aiOperation: 'Chỉnh sửa AI: {actions} (đang chờ xác nhận)',
       context: 'Ngữ cảnh: {current}k / {max}k token ({percentage}%)', unnamedFile: 'Tệp tin không tên',
-      unsupportedFiles: 'Tệp tin không được hỗ trợ: {files}. Định dạng hỗ trợ: png, jpg, pdf, docx, txt, md.'
+      unsupportedFiles: 'Tệp tin không được hỗ trợ: {files}. Định dạng hỗ trợ: {formats}.'
     },
     messages: {
       showHistory: 'Hiển thị lịch sử trò chuyện', empty: 'Tôi có thể làm gì?', docs: 'Tài liệu', selections: 'Lựa chọn được tham chiếu ({count})',

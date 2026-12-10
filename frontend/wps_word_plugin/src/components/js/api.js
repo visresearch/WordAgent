@@ -349,7 +349,6 @@ const wsManager = {
           if (!this._activeChat || this._completeCalled
               || data.chatId !== this._activeChat.chatId
               || data.sessionId !== this._activeChat.sessionId) return;
-          if (this._stopping && DOCUMENT_TOOL_RESPONSES[data.type]) return;
 
           // 收到任何消息（包括后端 keepalive 的 ping）都重置空闲超时计时
           if (this._requestTimeoutTimer) {
@@ -381,7 +380,7 @@ const wsManager = {
             if (!this._completeCalled) {
               this._completeCalled = true;
               if (this.onError) {
-                this.onError(new Error(data.content || '未知错误'));
+                this.onError(Object.assign(new Error(data.content || '未知错误'), { serverReported: true }));
               }
             }
             return;
@@ -750,6 +749,7 @@ function chatStream(message, options = {}) {
   wsManager._stopping = false;
   wsManager.clearDocumentCache();
   let stopped = false;
+  let requestSent = false;
   // 重置完成状态
   wsManager._completeCalled = false;
   // 清除可能残留的超时定时器
@@ -774,6 +774,7 @@ function chatStream(message, options = {}) {
       wsManager._armIdleTimeout();
 
       // 发送聊天请求
+      requestSent = true;
       await wsManager.send({
         type: 'chat',
         ...chat,
@@ -789,7 +790,7 @@ function chatStream(message, options = {}) {
         timestamp: Date.now()
       });
     } catch (error) {
-      if (wsManager._activeChat !== chat) return;
+      if (stopped || wsManager._activeChat !== chat) return;
       // 清除超时定时器
       if (wsManager._requestTimeoutTimer) {
         clearTimeout(wsManager._requestTimeoutTimer);
@@ -811,16 +812,22 @@ function chatStream(message, options = {}) {
 
   return {
     abort: () => {
-      // 发送停止请求
       if (wsManager._activeChat !== chat || wsManager._completeCalled) return;
       stopped = true;
       wsManager._stopping = true;
-      if (!wsManager.connected) {
-        wsManager._completeCalled = true;
-        onComplete?.();
-        return;
+      // Stop and the next chat travel in order on the same scoped socket.
+      // Ignore remaining frames for this turn as soon as the user clicks.
+      if (requestSent && wsManager.connected) {
+        try {
+          wsManager.ws.send(JSON.stringify({ type: 'stop', ...chat }));
+        } catch {
+          wsManager.close();
+        }
       }
-      wsManager.send({ type: 'stop', ...chat }).catch(() => {});
+      clearTimeout(wsManager._requestTimeoutTimer);
+      wsManager._requestTimeoutTimer = null;
+      wsManager._completeCalled = true;
+      onComplete?.();
     }
   };
 }

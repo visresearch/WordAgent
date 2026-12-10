@@ -11,6 +11,7 @@ import router from "../router";
 import api from "../components/js/api.js";
 import { startMcpBridge, stopMcpBridge } from "../components/js/mcp-server.js";
 import { i18n } from "../i18n/index.js";
+import { installUiZoom } from "../../../shared/js/uiZoom.mjs";
 import { installAppearance, readOfficeScheme } from "../../../shared/js/appearance.mjs";
 
 /**
@@ -30,6 +31,7 @@ async function checkAutoShowPanel() {
 }
 
 Office.onReady((info) => {
+  installUiZoom("word");
   installAppearance("word", { readHost: () => readOfficeScheme(Office) });
   const app = createApp(App);
   app.use(router);

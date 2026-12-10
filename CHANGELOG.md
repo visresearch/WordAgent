@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.7.0-beta.3]
+
+### Added
+- 添加Ctrl+正负符号缩放前端面板的功能
+- 添加粘贴板粘贴图片到对话窗口的功能
+
+### Fixed
+- 修复思考无法停止运行的bug
+- 修复read_document工具调用失败前端输出的bug
+
+### Changed
+- 更新py依赖
+
 ## [v0.7.0-beta.2]
 
 (注意：此版本为beta测试版本)

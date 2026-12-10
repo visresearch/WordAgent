@@ -209,7 +209,7 @@ export default {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: var(--wps-viewport-height, 100vh);
+  height: var(--ui-viewport-height, 100vh);
   overflow: hidden;
   background: var(--ui-panel, #fff);
   color: var(--ui-text, #25273b);

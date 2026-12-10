@@ -90,6 +90,7 @@ import ChatMessages from './ChatMessages.vue';
 import ChatInput from './ChatInput.vue';
 import SessionPane from './SessionPane.vue';
 import { sessionState } from '../../sessionState.js';
+import { getUiViewport, UI_ZOOM_EVENT } from '../../../../shared/js/uiZoom.mjs';
 import { chatState } from '../../chatState.js';
 import { t } from '../../i18n/index.js';
 
@@ -165,10 +166,11 @@ export default {
     this._revisionPreviewTimer = setInterval(() => this._refreshRevisionPreview(), 1500);
 
     this._onResize = () => {
-      this.isWide = window.innerWidth >= 600;
+      this.isWide = getUiViewport().width >= 600;
     };
     this._onResize();
     window.addEventListener('resize', this._onResize);
+    window.addEventListener(UI_ZOOM_EVENT, this._onResize);
     sessionState.visible = this.sessionVisible;
   },
   beforeUnmount() {
@@ -176,6 +178,7 @@ export default {
     chatState.aiBusy = false;
     if (this._onResize) {
       window.removeEventListener('resize', this._onResize);
+      window.removeEventListener(UI_ZOOM_EVENT, this._onResize);
     }
   },
   methods: {
@@ -1046,6 +1049,8 @@ export default {
           let failureMessage;
           if (errMsg.includes('⛔ 网络超时连接，自动断开')) {
             failureMessage = t('chat.networkTimeout');
+          } else if (error?.serverReported) {
+            failureMessage = errMsg;
           } else if (error?.reconnecting) {
             failureMessage = t('chat.networkInterruptedReconnecting');
           } else {
@@ -1065,6 +1070,7 @@ export default {
         },
 
         onComplete: () => {
+          this.currentStreamCtrl = null;
           this.isLoading = false;
           for (const part of aiMsg.contentParts) {
             if (part.loading) part.loading = false;
@@ -1292,6 +1298,7 @@ export default {
               ? t('chat.readingDocumentById', { start: data.startParaID ?? '', end: data.endParaID ?? data.startParaID ?? '' })
               : t('chat.readingDocument', { start: data.startParaIndex, end: data.endParaIndex })
           ),
+          documentReadRequestId: data.requestId,
           loading: true
         });
         return api.wsManager._handleDocumentRequest({
@@ -1321,7 +1328,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId && !('documentReadRequestId' in parts[i])) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || t('chat.searchComplete'),
@@ -1341,21 +1348,13 @@ export default {
       if (data.type === 'read_complete') {
         this.lastReadJSON = data.documentJson || null;
         const parts = msg.contentParts;
-        let found = false;
-        for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
-            parts.splice(i, 1, {
-              type: 'status',
-              content: data.content || t('chat.documentReadComplete'),
-              loading: false
-            });
-            found = true;
-            break;
-          }
-        }
-        if (!found) {
-          parts.push({ type: 'status', content: data.content || t('chat.documentReadComplete'), loading: false });
-        }
+        const index = parts.findIndex(part => part.loading && 'documentReadRequestId' in part
+          && (!data.requestId || part.documentReadRequestId === data.requestId));
+        const result = {
+          type: 'status', content: data.content || t('chat.documentReadComplete'), loading: false
+        };
+        if (index >= 0) parts.splice(index, 1, result);
+        else parts.push(result);
         return;
       }
 
@@ -1398,7 +1397,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId && !('documentReadRequestId' in parts[i])) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || t('chat.deleteComplete'),
@@ -1451,7 +1450,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId && !('documentReadRequestId' in parts[i])) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || `段落 ${data.paraID ?? ''} 已更新`,
@@ -1570,7 +1569,7 @@ export default {
         const parts = msg.contentParts;
         let found = false;
         for (let i = parts.length - 1; i >= 0; i--) {
-          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId) {
+          if (parts[i].type === 'status' && parts[i].loading && !parts[i].contextCompaction && !parts[i].documentListRequestId && !('documentReadRequestId' in parts[i])) {
             parts.splice(i, 1, {
               type: 'status',
               content: data.content || t('chat.documentGenerated'),

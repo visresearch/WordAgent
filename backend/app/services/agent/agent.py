@@ -45,6 +45,7 @@ from app.services.llm_client import init_chat_model_with_reasoning, resolve_mode
 from app.services.memory import build_runtime_thread_id
 from app.services.human_input import pending_questions
 from app.services.agent.middleware import build_agent_middleware
+from app.services.middleware.document_view import DocumentViewError
 from app.services.middleware.model_stream_retry import is_transient_model_error
 from app.services.middleware.notifying_summarization import MAX_CONTEXT_TOKENS
 from app.services.tools.tool_log import build_tool_json, set_current_tool_log
@@ -340,6 +341,8 @@ def _is_transient_stream_error(exc: Exception) -> bool:
 
 def _is_context_overflow_error(exc: Exception) -> bool:
     """判断是否是上下文超限错误（413 等）。"""
+    if isinstance(exc, DocumentViewError):
+        return False
     text = str(exc).lower()
     overflow_signals = ["413", "context_length", "too many tokens", "maximum context", "exceeds context", "token limit"]
     return any(sig in text for sig in overflow_signals)
@@ -347,6 +350,8 @@ def _is_context_overflow_error(exc: Exception) -> bool:
 
 def _friendly_agent_error_message(exc: Exception) -> str:
     """把常见上游模型错误转换为可操作的用户提示。"""
+    if isinstance(exc, DocumentViewError):
+        return str(exc)
     text = str(exc)
     lowered = text.lower()
     if "无效工具调用参数" in text or "invalid tool call" in lowered:
@@ -452,7 +457,7 @@ async def process_writing_request_stream(
         # Checkpointer 自动恢复历史；本轮只提交当前用户消息。
         messages = []
 
-        # 每轮只读取一次动态上下文，图片降级/网络重试复用相同内容。
+        # 每轮只读取一次动态上下文，模型请求复用相同内容。
         from app.services.llm_client import get_custom_prompt
         from app.services.memory import build_long_term_memory_prompt, is_long_term_memory_enabled
 
@@ -623,7 +628,7 @@ async def process_writing_request_stream(
                             await queue.put(stream_item)
             except Exception as e:
                 event_type = "context_overflow" if _is_context_overflow_error(e) else "error"
-                await queue.put((event_type, str(e)))
+                await queue.put((event_type, e))
             finally:
                 queue.put_nowait(None)
 
@@ -639,7 +644,7 @@ async def process_writing_request_stream(
                 break
 
             if isinstance(stream_item, tuple) and stream_item[0] == "error":
-                raise Exception(stream_item[1])
+                raise stream_item[1]
 
             # SummarizationMiddleware 仍无法处理的上下文超限只作为最终兜底报错。
             if isinstance(stream_item, tuple) and stream_item[0] == "context_overflow":

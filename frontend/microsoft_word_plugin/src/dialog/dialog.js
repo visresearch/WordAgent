@@ -9,12 +9,14 @@ import api from "../components/js/api.js";
 import { i18n, t } from "../i18n/index.js";
 import { createTemplateDialogRequester } from "../officeDialog.mjs";
 
+import { installUiZoom } from "../../../shared/js/uiZoom.mjs";
 import { installAppearance, readOfficeScheme, receiveAppearance } from "../../../shared/js/appearance.mjs";
 
 // A new dialog takes the parent's current preference. On reload its URL
 // still describes the opening state, so restore the locally saved selection.
 const reloaded = window.performance?.getEntriesByType?.("navigation")[0]?.type === "reload";
 const appearanceQuery = new URLSearchParams(window.location.search);
+installUiZoom("word");
 installAppearance("word", {
   initialMode: reloaded ? undefined : appearanceQuery.get("appearance"),
   initialScheme: appearanceQuery.get("hostScheme"),

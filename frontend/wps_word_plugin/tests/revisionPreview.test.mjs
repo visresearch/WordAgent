@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
+import { chatAttachmentInput } from '../../shared/js/chatAttachments.mjs';
 import zhCN from '../../shared/locales/zh-CN.js';
 
 import {
@@ -995,8 +996,8 @@ const inputSource = readFileSync(new URL('../src/components/chat/ChatInput.vue',
 const inputScript = inputSource.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/import[\s\S]*?from\s+['"][^'"]+['"];?/g, '');
 const translate = (key, params = {}) => String(key.split('.').reduce((value, part) => value?.[part], zhCN) ?? key)
   .replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? `{${name}}`));
-const inputComponent = new Function('UiIcon', 'addIcon', 'agentIcon', 'askIcon', 'fileIcon', 'sendIcon', 't', inputScript.replace('export default', 'return'))(
-  { render: () => null }, '', '', '', '', '', translate
+const inputComponent = new Function('AttachmentThumbnail', 'chatAttachmentInput', 'UiIcon', 'addIcon', 'agentIcon', 'askIcon', 'fileIcon', 'sendIcon', 't', inputScript.replace('export default', 'return'))(
+  { render: () => null }, chatAttachmentInput, { render: () => null }, '', '', '', '', '', translate
 );
 async function renderInput(props) {
   const app = createSSRApp({ ...inputComponent, template: inputSource.match(/<template>([\s\S]*?)<\/template>/)[1] }, props);

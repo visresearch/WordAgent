@@ -27,8 +27,6 @@ def build_agent_middleware(*, summary_model, system_prompt: str = "", tools: lis
         TODO_LIST_MIDDLEWARE,
         MODEL_CALL_LIMIT_MIDDLEWARE,
         INVALID_TOOL_CALL_MIDDLEWARE,
-        # Retry only the current corrected model request. Vision-specific
-        # fallback remains inside this boundary and never reruns a tool.
         ModelStreamRetryMiddleware(),
         DocumentViewMiddleware(),
         build_human_in_the_loop_middleware(),

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { getUiRect, getUiViewport, getUiZoom, installUiZoom, UI_ZOOM_EVENT } from '../src/uiZoom.js';
+import { getUiRect, getUiViewport, getUiZoom, installUiZoom, UI_ZOOM_EVENT } from '../../shared/js/uiZoom.mjs';
 
 const STORAGE_KEY = 'wence_wps_ui_zoom:window-a:aichat';
 
@@ -94,12 +94,30 @@ test('zoom stays within 50%-200%, suppresses native zoom at the limits, and Ctrl
   assert.equal(p.storage.get(STORAGE_KEY), '1');
 });
 
+test('Ctrl plus, equals, minus and keypad keys share the wheel zoom and limits', t => {
+  const p = page(t);
+  const keydown = values => p.send('keydown', values).defaultPrevented;
+  for (const key of [{ key: '+', shiftKey: true }, { key: '=' }, { code: 'NumpadAdd', key: '+' }]) {
+    assert.equal(keydown({ ctrlKey: true, ...key }), true);
+  }
+  assert.equal(getUiZoom(), 1.3);
+  assert.equal(keydown({ ctrlKey: true, key: '-' }), true);
+  assert.equal(keydown({ ctrlKey: true, code: 'NumpadSubtract', key: '-' }), true);
+  assert.equal(getUiZoom(), 1.1);
+  assert.equal(p.storage.get(STORAGE_KEY), '1.1');
+  for (const modifiers of [{}, { ctrlKey: true, altKey: true }, { ctrlKey: true, metaKey: true }]) {
+    assert.equal(keydown({ key: '+', ...modifiers }), false);
+  }
+  for (let n = 0; n < 20; n++) assert.equal(keydown({ ctrlKey: true, key: '-' }), true);
+  assert.equal(getUiZoom(), 0.5);
+});
+
 test('saved pane zoom restores before rendering and ignores all external storage events', t => {
   const p = page(t, '1.5');
   assert.equal(getUiZoom(), 1.5);
   assert.equal(p.root.style.zoom, '1.5');
   assert.deepEqual(getUiViewport(), { width: 600, height: 400 });
-  assert.equal(p.properties.get('--wps-viewport-height'), '400px');
+  assert.equal(p.properties.get('--ui-viewport-height'), '400px');
   let changes = 0;
   p.win.addEventListener(UI_ZOOM_EVENT, () => changes++);
   p.send('storage', { key: 'unrelated', newValue: '2' });
@@ -112,7 +130,7 @@ test('saved pane zoom restores before rendering and ignores all external storage
   assert.equal(p.storage.get(STORAGE_KEY), '1.5');
   p.win.innerHeight = 900;
   p.send('resize');
-  assert.equal(p.properties.get('--wps-viewport-height'), '600px');
+  assert.equal(p.properties.get('--ui-viewport-height'), '600px');
   p.send('storage', { key: null, newValue: null });
   assert.equal(getUiZoom(), 1.5);
 });
@@ -148,7 +166,7 @@ test('panes without an owner do not use a shared zoom preference', t => {
 });
 
 test('two WPS chat panes and settings zoom independently despite sharing localStorage', t => {
-  const source = readFileSync(new URL('../src/uiZoom.js', import.meta.url), 'utf8').replace(/^export /gm, '');
+  const source = readFileSync(new URL('../../shared/js/uiZoom.mjs', import.meta.url), 'utf8').replace(/^export /gm, '');
   const storage = new Map([['wence_wps_ui_zoom', '1.8']]);
   const panes = [];
   const send = (win, type, values) => win.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), values));

@@ -145,7 +145,7 @@ export default {
     chooseModel: 'Select a model', deleteParagraphs: 'deleted {count} paragraphs', aiOperation: 'AI revisions: {actions} (pending confirmation)', revisionCount: '{count} changes',
     acceptRevision: 'Accept', rejectRevision: 'Reject',
     context: 'Context: {current}k / {max}k tokens ({percentage}%)', unnamedFile: 'Unnamed file',
-    unsupportedFiles: 'Unsupported files: {files}. Supported formats: png, jpg, jpeg, pdf, docx, txt, md.',
+    unsupportedFiles: 'Unsupported files: {files}. Supported formats: {formats}.',
     paragraphRange: 'Paragraphs {start} - {end}', showHistory: 'Show chat history', whatCanIDo: 'What can I do?',
     documentation: 'Documentation', selectionRef: 'Referenced selections ({count})', fileRef: 'Referenced files ({count})',
     unknownFile: 'Unknown file', preparing: 'AI is preparing', thinking: 'Deep thinking', thinkingDone: 'Deep thinking (complete)',
@@ -176,7 +176,7 @@ export default {
       agentPlaceholder: 'Describe what to build next', askPlaceholder: 'Enter a question',
       chooseModel: 'Select a model', deleteParagraphs: 'deleted {count} paragraphs', aiOperation: 'AI revisions: {actions} (pending confirmation)',
       context: 'Context: {current}k / {max}k tokens ({percentage}%)', unnamedFile: 'Unnamed file',
-      unsupportedFiles: 'Unsupported files: {files}. Supported formats: png, jpg, pdf, docx, txt, md.'
+      unsupportedFiles: 'Unsupported files: {files}. Supported formats: {formats}.'
     },
     messages: {
       showHistory: 'Show chat history', empty: 'What can I do?', docs: 'Documentation', selections: 'Referenced selections ({count})',

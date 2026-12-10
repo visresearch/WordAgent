@@ -541,26 +541,22 @@ async def _run_ws_stream(
                     break
             else:
                 content_parts.append(part)
-        elif ptype in {"list_document", "list_document_complete"}:
+        elif ptype in {"list_document", "list_document_complete", "read_document", "read_complete"}:
+            id_key = "documentListRequestId" if ptype.startswith("list_document") else "documentReadRequestId"
             part = {
                 "type": "status",
                 "content": str(payload.get("content") or ""),
-                "documentListRequestId": payload.get("requestId"),
+                id_key: payload.get("requestId"),
                 "loading": False,
             }
             for index in range(len(content_parts) - 1, -1, -1):
-                if (
-                    part["documentListRequestId"]
-                    and content_parts[index].get("documentListRequestId") == part["documentListRequestId"]
-                ):
+                if part[id_key] and content_parts[index].get(id_key) == part[id_key]:
                     content_parts[index] = part
                     break
             else:
                 content_parts.append(part)
         elif ptype in {
             "status",
-            "read_document",
-            "read_complete",
             "search_document",
             "query_complete",
             "create_document",

@@ -1,18 +1,5 @@
 @import './main.css';
 
-:root {
-  width: var(--wps-viewport-width, 100vw);
-  height: var(--wps-viewport-height, 100vh);
-}
-
-body {
-  min-height: var(--wps-viewport-height, 100vh);
-}
-
-#app {
-  height: var(--wps-viewport-height, 100vh);
-}
-
 a,
 .green {
   text-decoration: none;
@@ -35,6 +22,6 @@ a,
 
   #app {
     width: 100%;
-    height: var(--wps-viewport-height, 100vh);
+    height: var(--ui-viewport-height, 100vh);
   }
 }

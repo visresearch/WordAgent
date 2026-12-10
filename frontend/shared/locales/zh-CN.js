@@ -147,7 +147,7 @@ export default {
     chooseModel: '请选择模型', deleteParagraphs: '删除 {count} 个段落', aiOperation: 'AI 修订：{actions}（待确认）', revisionCount: '{count} 处修改',
     acceptRevision: '接受', rejectRevision: '拒绝',
     context: '上下文：{current}k / {max}k tokens（{percentage}%）', unnamedFile: '未命名文件',
-    unsupportedFiles: '以下文件格式不支持：{files}。仅支持 png、jpg、jpeg、pdf、docx、txt、md。',
+    unsupportedFiles: '以下文件格式不支持：{files}。仅支持 {formats}。',
     paragraphRange: '段落 {start} - {end}', showHistory: '显示历史聊天记录', whatCanIDo: '我能做什么',
     documentation: '使用文档', selectionRef: '引用选区 ({count})', fileRef: '引用文件 ({count})',
     unknownFile: '未知文件', preparing: '🧠 AI 正在准备中', thinking: '深度思考', thinkingDone: '深度思考（已结束）',
@@ -177,7 +177,7 @@ export default {
       thinkingOn: '允许思考', thinkingOff: '禁止思考', addFile: '添加文件', addSelection: '添加选区', send: '发送', stop: '终止',
       agentPlaceholder: '描述下一步要构建的内容', askPlaceholder: '输入要咨询的问题',
       chooseModel: '请选择模型', deleteParagraphs: '删除 {count} 个段落', aiOperation: 'AI 修订：{actions}（待确认）',
-      context: '上下文：{current}k / {max}k tokens（{percentage}%）', unnamedFile: '未命名文件', unsupportedFiles: '以下文件格式不支持：{files}。仅支持 png、jpg、pdf、docx、txt、md。'
+      context: '上下文：{current}k / {max}k tokens（{percentage}%）', unnamedFile: '未命名文件', unsupportedFiles: '以下文件格式不支持：{files}。仅支持 {formats}。'
     },
     messages: {
       showHistory: '显示历史聊天记录', empty: '我能做什么', docs: '使用文档', selections: '引用选区 ({count})',

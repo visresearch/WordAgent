@@ -124,21 +124,38 @@ test('every turn gets a fresh chatId and old stop controls cannot stop the next 
   assert.equal(ws.sent.length, 2);
 });
 
-test('stop keeps the pane reserved until done and suppresses late tool execution', async t => {
+test('stopping during reasoning completes immediately and isolates the next turn on the same socket', async t => {
   const previousWindow = globalThis.window;
   globalThis.window = {};
   t.after(() => { globalThis.window = previousWindow; });
   const ws = await socket(t, () => {});
   t.mock.method(wsManager, '_armIdleTimeout', () => {});
   wsManager._completeCalled = true;
-  let tools = 0;
-  const control = chatStream('work', { sessionId: 'session-a', onMessage: () => tools++ });
+  let completions = 0;
+  const messages = [];
+  const options = {
+    sessionId: 'session-a',
+    onMessage: data => messages.push(data.type),
+    onComplete: () => completions++
+  };
+  const control = chatStream('work', options);
   await Promise.resolve();
+  const first = ws.sent[0];
+  const frame = (chat, type) => ws.onmessage({ data: JSON.stringify({ ...chat, type, content: 'delta' }) });
+  frame(first, 'thinking');
+  control.abort();
   control.abort();
   assert.equal(ws.sent.at(-1).type, 'stop');
-  assert.equal(wsManager._completeCalled, false);
-  ws.onmessage({ data: JSON.stringify({ type: 'edit_document', requestId: 'late' }) });
-  assert.equal(tools, 0);
-  ws.onmessage({ data: JSON.stringify({ type: 'done' }) });
-  assert.equal(wsManager._completeCalled, true);
+  assert.equal(completions, 1);
+  frame(first, 'thinking');
+  chatStream('next', options);
+  await Promise.resolve();
+  const next = ws.sent.at(-1);
+  assert.notEqual(next.chatId, first.chatId);
+  for (const type of ['thinking', 'edit_document', 'error', 'done']) frame(first, type);
+  frame(next, 'text');
+  assert.deepEqual(messages, ['thinking', 'text']);
+  assert.equal(completions, 1);
+  frame(next, 'done');
+  assert.equal(completions, 2);
 });

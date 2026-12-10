@@ -376,7 +376,7 @@ const wsManager = {
             if (!this._completeCalled) {
               this._completeCalled = true;
               if (this.onError) {
-                this.onError(new Error(data.content || '未知错误'));
+                this.onError(Object.assign(new Error(data.content || '未知错误'), { serverReported: true }));
               }
             }
             return;

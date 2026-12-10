@@ -40,6 +40,7 @@
             <span>{{ $t('chat.fileRef', { count: msg.attachedFiles.length }) }}</span>
           </div>
           <div v-for="(file, fileIdx) in msg.attachedFiles" :key="fileIdx" class="context-item">
+            <AttachmentThumbnail :file="file" :base-url="attachmentBaseUrl" />
             <span class="context-text">{{ file.filename || file.name || $t('chat.unknownFile') }}</span>
             <span v-if="file.size" class="context-pos">({{ formatFileSize(file.size) }})</span>
           </div>
@@ -161,11 +162,14 @@
 </template>
 
 <script>
+import AttachmentThumbnail from '../../../../shared/components/AttachmentThumbnail.vue';
+import api from '../js/api.js';
 import UiIcon from '../../../../shared/components/UiIcon.vue';
 import MarkdownIt from 'markdown-it';
 import { katex } from '@mdit/plugin-katex';
 import 'katex/dist/katex.min.css';
 import '../../../../shared/assets/chatMath.css';
+import { getUiRect, getUiZoom } from '../../../../shared/js/uiZoom.mjs';
 import { createChatMarkdownRenderer } from '../../../../shared/js/chatMarkdown.mjs';
 import UserQuestion from './UserQuestion.vue';
 import { t } from '../../i18n/index.js';
@@ -174,7 +178,7 @@ const renderMarkdown = createChatMarkdownRenderer(MarkdownIt, katex);
 
 export default {
   name: 'ChatMessages',
-  components: { UiIcon, UserQuestion },
+  components: { UiIcon, UserQuestion, AttachmentThumbnail },
   props: {
     questionBusy: { type: Boolean, default: false },
     messages: { type: Array, required: true },
@@ -195,6 +199,9 @@ export default {
     };
   },
   computed: {
+    attachmentBaseUrl() {
+      return api.getConfig().baseURL;
+    },
     thinkingWatchSignature() {
       return this.messages.map((msg, index) => {
         const thinkingLength = msg?.thinking ? msg.thinking.length : 0;
@@ -247,9 +254,9 @@ export default {
       if (!img || !img.closest('.markdown-body')) return;
       e.preventDefault();
       this._contextImg = img;
-      const rect = this.$refs.messagesContainer.getBoundingClientRect();
-      this.imgMenuX = e.clientX - rect.left;
-      this.imgMenuY = e.clientY - rect.top;
+      const rect = getUiRect(this.$refs.messagesContainer);
+      this.imgMenuX = e.clientX / getUiZoom() - rect.left;
+      this.imgMenuY = e.clientY / getUiZoom() - rect.top;
       this.imgMenuVisible = true;
     },
     hideImgMenu() {

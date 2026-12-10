@@ -23,11 +23,18 @@ router = APIRouter()
 # 上传目录
 UPLOAD_DIR = get_upload_dir()
 
-# 允许的文件扩展名
+# 同一附件在上传和历史消息预览时使用相同的 MIME 类型。
+IMAGE_CONTENT_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".bmp": "image/bmp",
+}
+
 ALLOWED_EXTENSIONS = {
-    ".png",
-    ".jpg",
-    ".jpeg",
+    *IMAGE_CONTENT_TYPES,
     ".pdf",
     ".docx",
     ".txt",
@@ -37,9 +44,6 @@ ALLOWED_EXTENSIONS = {
     ".yaml",
     ".ymal",  # 兼容历史/误写扩展名
 }
-
-# 图片 MIME 类型
-IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/jpg"}
 
 # 单文件最大 50MB
 MAX_FILE_SIZE = 50 * 1024 * 1024
@@ -78,6 +82,9 @@ def _is_allowed_extension(filename: str) -> bool:
 
 def _get_content_type(filename: str) -> str:
     """获取文件 MIME 类型"""
+    image_type = IMAGE_CONTENT_TYPES.get(Path(filename).suffix.lower())
+    if image_type:
+        return image_type
     mime, _ = mimetypes.guess_type(filename)
     return mime or "application/octet-stream"
 
@@ -139,7 +146,7 @@ async def upload_files(files: list[UploadFile] = File(...)):
     """
     上传一个或多个文件
 
-    支持格式: png, jpg, jpeg, pdf, docx, txt, md, csv, yml, yaml, ymal
+    支持格式: png, jpg, jpeg, gif, webp, bmp, pdf, docx, txt, md, csv, yml, yaml, ymal
     单文件最大 50MB
     返回每个文件在 project 下的路径，供 agent 后续通过 read_file 工具读取
     """
@@ -165,7 +172,7 @@ async def upload_files(files: list[UploadFile] = File(...)):
         save_path.write_bytes(content)
 
         content_type = _get_content_type(filename)
-        is_image = content_type in IMAGE_MIME_TYPES
+        is_image = content_type in IMAGE_CONTENT_TYPES.values()
         project_path = get_file_project_path(file_id) or f"uploads/{file_id}"
 
         results.append(
@@ -214,5 +221,4 @@ async def get_uploaded_file(path: str = Query(..., description="Project-relative
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail="文件不存在")
 
-    mime, _ = mimetypes.guess_type(target.name)
-    return FileResponse(path=target, media_type=mime or "application/octet-stream")
+    return FileResponse(path=target, media_type=_get_content_type(target.name))

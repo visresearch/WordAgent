@@ -11,6 +11,7 @@ from langchain.agents.middleware import AgentMiddleware, ModelRequest
 from langgraph.config import get_stream_writer
 
 from app.core.logging import get_logger
+from app.services.middleware.document_view import DocumentViewError
 from app.services.tools.callback import _current_chat_id, is_stop_requested
 from app.services.utils import _get_env_float, _get_env_int
 
@@ -21,6 +22,8 @@ MODEL_STREAM_RETRY_DELAY = _get_env_float("WORDAGENT_MODEL_STREAM_RETRY_DELAY", 
 
 def is_transient_model_error(exc: Exception) -> bool:
     """Only retry transient model transport/availability errors, not bad requests."""
+    if isinstance(exc, DocumentViewError):
+        return False
     status = getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
     text = str(exc).lower()
     if status in (400, 401, 402, 403, 404, 413, 422, 429):

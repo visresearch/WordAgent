@@ -21,6 +21,7 @@ from app.services import document_view
 from app.services.middleware import document_view as view_middleware
 from app.services.middleware.document_view import DocumentViewMiddleware
 from app.services.middleware.image_paths import ImagePathMiddleware
+from app.services.middleware.model_stream_retry import ModelStreamRetryMiddleware
 from app.services.tools import document_tools
 
 
@@ -251,39 +252,16 @@ def test_vision_request_caps_total_images_across_tool_results(monkeypatch):
     assert len(request.messages) == 3
 
 
-def test_stalled_vision_cancels_two_then_one_image_and_continues_text_only(monkeypatch):
-    request = _vision_request(monkeypatch)
-    events = []
-    monkeypatch.setattr(view_middleware, "get_stream_writer", lambda: events.append)
-    middleware = DocumentViewMiddleware(first_token_timeout=0.03)
-    attempts = []
-    cancelled = []
-
-    async def model_handler(candidate):
-        count = len(view_middleware._attached_images(request, candidate))
-        attempts.append(count)
-        if count:
-            try:
-                await asyncio.sleep(10)
-            except asyncio.CancelledError:
-                cancelled.append(count)
-                raise
-        assert "vision model request failed" in candidate.messages[-1].content
-        assert "view_document" not in [tool.name for tool in candidate.tools]
-        return "completed from text"
-
-    async def run():
-        assert await middleware.awrap_model_call(request, model_handler) == "completed from text"
-        assert await middleware.awrap_model_call(request, model_handler) == "completed from text"
-
-    asyncio.run(run())
-    assert attempts == [2, 1, 0, 0]
-    assert cancelled == [2, 1]
-    assert len(events) == 2
-    assert "单张图片" in events[0]["content"]
-    assert "本轮停止图片查看" in events[1]["content"]
-    assert len(request.messages) == 2
-    assert request.model.callbacks is None
+@pytest.mark.parametrize("asynchronous", [True, False])
+def test_text_only_model_fails_before_any_visual_request(monkeypatch, asynchronous):
+    model = FakeMessagesListChatModel(responses=[], profile={"image_inputs": False})
+    request = _vision_request(monkeypatch, model=model)
+    middleware = DocumentViewMiddleware()
+    with pytest.raises(view_middleware.DocumentViewError, match="不支持图片"):
+        if asynchronous:
+            asyncio.run(middleware.awrap_model_call(request, lambda _: pytest.fail("Unexpected model call")))
+        else:
+            middleware.wrap_model_call(request, lambda _: pytest.fail("Unexpected model call"))
 
 
 def test_first_streaming_token_removes_first_response_deadline(monkeypatch):
@@ -300,10 +278,9 @@ def test_first_streaming_token_removes_first_response_deadline(monkeypatch):
     # Full streaming takes >0.15s, but the first token arrives in time.
     assert result.content == "1234567"
     assert attempts == [1]
-    assert not middleware._vision_unavailable
 
 
-def test_empty_responses_stream_events_do_not_prevent_vision_fallback(monkeypatch):
+def test_empty_responses_stream_events_time_out_without_resubmission(monkeypatch):
     request = _vision_request(monkeypatch)
     middleware = DocumentViewMiddleware(first_token_timeout=0.03)
     attempts = []
@@ -321,10 +298,9 @@ def test_empty_responses_stream_events_do_not_prevent_vision_fallback(monkeypatc
                 ),
             )
             await asyncio.sleep(10)
-        return "continued using text"
-
-    assert asyncio.run(middleware.awrap_model_call(request, model_handler)) == "continued using text"
-    assert attempts == [2, 1, 0]
+    with pytest.raises(view_middleware.DocumentViewError, match="未返回有效响应"):
+        asyncio.run(middleware.awrap_model_call(request, model_handler))
+    assert attempts == [2]
 
 
 def test_real_reasoning_delta_starts_idle_watchdog_and_does_not_replay_partial_response(monkeypatch):
@@ -345,30 +321,26 @@ def test_real_reasoning_delta_starts_idle_watchdog_and_does_not_replay_partial_r
         )
         await asyncio.sleep(10)
 
-    with pytest.raises(view_middleware._VisionInterruptedError):
+    with pytest.raises(view_middleware.DocumentViewError, match="长时间无响应"):
         asyncio.run(middleware.awrap_model_call(request, model_handler))
     assert len(attempts) == 1
 
 
-def test_single_image_retry_can_succeed_without_disabling_vision(monkeypatch):
+@pytest.mark.parametrize("error", [ValueError("model does not support image inputs"), ConnectionError("connection reset")])
+def test_rejected_images_fail_once_including_the_outer_model_retry(monkeypatch, error):
     request = _vision_request(monkeypatch)
-    middleware = DocumentViewMiddleware(first_token_timeout=0.03)
+    middleware = DocumentViewMiddleware()
+    retry = ModelStreamRetryMiddleware(retry_delay=0)
     attempts = []
 
     async def model_handler(candidate):
-        count = len(view_middleware._attached_images(request, candidate))
-        attempts.append(count)
-        if count == 2:
-            raise ConnectionError("stream disconnected before completion")
-        return "single image inspected"
+        attempts.append(len(view_middleware._attached_images(request, candidate)))
+        raise error
 
-    async def run():
-        assert await middleware.awrap_model_call(request, model_handler) == "single image inspected"
-        assert await middleware.awrap_model_call(request, model_handler) == "single image inspected"
-
-    asyncio.run(run())
-    assert attempts == [2, 1, 1]
-    assert not middleware._vision_unavailable
+    with pytest.raises(view_middleware.DocumentViewError, match="未能查看图片") as failed:
+        asyncio.run(retry.awrap_model_call(request, lambda req: middleware.awrap_model_call(req, model_handler)))
+    assert str(error) in str(failed.value)
+    assert attempts == [2]
 
 
 def test_vision_stream_error_after_first_token_is_not_replayed(monkeypatch):
@@ -381,7 +353,7 @@ def test_vision_stream_error_after_first_token_is_not_replayed(monkeypatch):
         candidate.model.callbacks[-1].on_llm_new_token("partial")
         raise ConnectionError("stream disconnected before completion")
 
-    with pytest.raises(ConnectionError):
+    with pytest.raises(view_middleware.DocumentViewError, match="stream disconnected"):
         asyncio.run(middleware.awrap_model_call(request, model_handler))
     assert len(attempts) == 1
 

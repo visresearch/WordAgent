@@ -1,10 +1,12 @@
 <template>
   <div>
     <!-- 已添加文件预览列表 -->
-    <div v-for="(file, index) in uploadedFiles" :key="`${file.name}-${file.size}-${file.lastModified}-${index}`" class="current-selection-bar">
+    <div v-for="(file, index) in uploadedFiles" :key="`${file.name}-${file.size}-${file.lastModified}`" class="current-selection-bar">
       <div class="selection-bar-content">
         <div class="selection-bar-icon">
-          <img :src="fileIcon" :alt="$t('chat.attachment')" class="selection-bar-icon-img" />
+          <AttachmentThumbnail :file="file">
+            <img :src="fileIcon" :alt="$t('chat.attachment')" class="selection-bar-icon-img" />
+          </AttachmentThumbnail>
         </div>
         <div class="selection-bar-info">
           <span class="selection-bar-preview">{{ file.name }} ({{ formatFileSize(file.size) }})</span>
@@ -66,6 +68,7 @@
           class="chat-input"
           rows="1"
           @keydown.enter.exact.prevent="sendMessage"
+          @paste="handlePaste"
           @input="autoResize"
         ></textarea>
         <div class="input-toolbar">
@@ -159,7 +162,7 @@
               ref="fileInput"
               type="file"
               class="file-input-hidden"
-              accept=".png,.jpg,.jpeg,.pdf,.docx,.txt,.md"
+              :accept="attachmentAccept"
               multiple
               @change="handleFileChange"
             />
@@ -196,6 +199,8 @@
 </template>
 
 <script>
+import AttachmentThumbnail from '../../../../shared/components/AttachmentThumbnail.vue';
+import { chatAttachmentInput } from '../../../../shared/js/chatAttachments.mjs';
 import UiIcon from '../../../../shared/components/UiIcon.vue';
 import addIcon from '../../../../shared/assets/icons/add.svg';
 import agentIcon from '../../../../shared/assets/icons/agent.svg?url';
@@ -205,7 +210,8 @@ import sendIcon from '../../../../shared/assets/icons/send.svg';
 import { t } from '../../i18n/index.js';
 
 export default {
-  components: { UiIcon },
+  mixins: [chatAttachmentInput],
+  components: { UiIcon, AttachmentThumbnail },
   name: 'ChatInput',
   props: {
     pendingQuestion: { type: Object, default: null },
@@ -396,37 +402,6 @@ export default {
       if (fileInput) {
         fileInput.click();
       }
-    },
-
-    handleFileChange(event) {
-      const fileList = event?.target?.files;
-      if (!fileList || fileList.length === 0) {
-        return;
-      }
-
-      const allowedExtensions = new Set(['png', 'jpg', 'jpeg', 'pdf', 'docx', 'txt', 'md']);
-      const validFiles = [];
-      const invalidFiles = [];
-
-      for (const file of Array.from(fileList)) {
-        const fileName = file.name || '';
-        const ext = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
-        if (allowedExtensions.has(ext)) {
-          validFiles.push(file);
-        } else {
-          invalidFiles.push(fileName || t('chat.unnamedFile'));
-        }
-      }
-
-      if (validFiles.length > 0) {
-        this.$emit('add-files', validFiles);
-      }
-
-      if (invalidFiles.length > 0) {
-        alert(t('chat.unsupportedFiles', { files: invalidFiles.join(', ') }));
-      }
-
-      event.target.value = '';
     },
 
     formatFileSize(size) {

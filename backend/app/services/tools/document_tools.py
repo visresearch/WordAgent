@@ -621,7 +621,13 @@ def _read_document_impl(
     )
 
     def read_failed(error: str) -> tuple[str, None]:
-        writer({"type": "status", "content": f"⚠️ 读取文档失败: {error}"})
+        writer({
+            "type": "read_complete",
+            "requestId": request_id,
+            "docId": resolved_doc_id,
+            "success": False,
+            "content": f"⚠️ 读取文档失败: {error}",
+        })
         return json.dumps(
             {
                 "success": False,
@@ -650,8 +656,18 @@ def _read_document_impl(
         actual_id = _parse_int_like(legacy_meta.get("documentId"))
     if actual_id is not None and resolved_doc_id not in (0, actual_id):
         return read_failed("编辑器返回了不同的文档")
-    writer({"type": "read_complete", "content": f"📑 文档读取完成（{range_desc}）", "docId": resolved_doc_id})
-    return _compact_doc_json(document), {"documentId": actual_id} if actual_id is not None else None
+    try:
+        content = _compact_doc_json(document)
+    except (AttributeError, TypeError, ValueError) as exc:
+        return read_failed(f"无法解析编辑器返回的文档内容：{exc}")
+    writer({
+        "type": "read_complete",
+        "requestId": request_id,
+        "docId": resolved_doc_id,
+        "success": True,
+        "content": f"📑 文档读取完成（{range_desc}）",
+    })
+    return content, {"documentId": actual_id} if actual_id is not None else None
 
 
 def _generate_document_impl(

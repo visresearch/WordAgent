@@ -9,7 +9,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.tools import tool
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
@@ -267,14 +267,16 @@ def test_python_tool_namespaces_are_not_shared_between_requests():
 
 
 def test_cancel_waits_for_native_async_stream_cleanup(monkeypatch):
-    entered, closed = asyncio.Event(), []
+    thinking_received, closed = asyncio.Event(), []
 
     class Graph:
         async def astream(self, **kwargs):
             try:
-                entered.set()
+                yield "messages", (
+                    AIMessageChunk(content="", additional_kwargs={"reasoning_content": "Still thinking"}),
+                    {"langgraph_node": "model"},
+                )
                 await asyncio.Event().wait()
-                yield None
             finally:
                 closed.append(True)
 
@@ -290,12 +292,13 @@ def test_cancel_waits_for_native_async_stream_cleanup(monkeypatch):
     monkeypatch.setattr(memory, "is_long_term_memory_enabled", lambda: False)
 
     async def collect():
-        async for _ in agent.process_writing_request_stream(message="cancel", chat_id="cancel-test"):
-            pass
+        async for chunk in agent.process_writing_request_stream(message="cancel", chat_id="cancel-test"):
+            if chunk.startswith("data: ") and json.loads(chunk[6:]).get("type") == "thinking":
+                thinking_received.set()
 
     async def run():
         task = asyncio.create_task(collect())
-        await asyncio.wait_for(entered.wait(), timeout=3)
+        await asyncio.wait_for(thinking_received.wait(), timeout=3)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
@@ -328,3 +331,45 @@ def test_canceled_worker_keeps_its_stop_signal_after_turn_registry_cleanup():
             callback._current_stop_event.reset(event_token)
 
     asyncio.run(run())
+
+
+def test_stop_after_reasoning_before_first_answer_releases_session(server, monkeypatch):
+    client, _ = server
+    first = turn()
+    second = turn(sessionId=first["sessionId"], windowId=first["windowId"])
+    closed = threading.Event()
+
+    async def reasoning_stream(**kwargs):
+        if kwargs["chat_id"] == first["chatId"]:
+            try:
+                yield 'data: {"type":"thinking","content":"Reasoning delta"}\n\n'
+                await asyncio.Event().wait()
+            finally:
+                closed.set()
+        else:
+            yield 'data: {"type":"text","content":"Second answer"}\n\n'
+
+    monkeypatch.setattr(chat, "single_agent_stream", reasoning_stream)
+    with client.websocket_connect("/api/chat/ws") as socket:
+        socket.send_json(first)
+        assert socket.receive_json()["type"] == "thinking"
+        socket.send_json(reply(first, type="stop"))
+        socket.send_json(second)
+        assert socket.receive_json() == reply(first, type="done")
+        assert closed.is_set()
+        assert [event["type"] for event in receive_done(socket)] == ["text", "done"]
+
+
+def test_read_error_replaces_pending_read_in_saved_history(server, monkeypatch):
+    client, persisted = server
+
+    async def stream(**kwargs):
+        for kind, content in [("read_document", "Reading"), ("read_complete", "Document closed")]:
+            event = {"type": kind, "requestId": "r", "content": content}
+            yield f"data: {json.dumps(event)}\n\n"
+
+    monkeypatch.setattr(chat, "single_agent_stream", stream)
+    with client.websocket_connect("/api/chat/ws") as socket:
+        socket.send_json(turn())
+        receive_done(socket)
+    assert [part["content"] for part in persisted[0]["content_parts"]] == ["Document closed"]

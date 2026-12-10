@@ -131,7 +131,7 @@ export default {
     chooseModel: 'モデルを選択', deleteParagraphs: '{count} 段落を削除', aiOperation: 'AI改訂: {actions} (保留中の確認)', revisionCount: '{count} 件の変更',
     acceptRevision: '採用', rejectRevision: '却下',
     context: 'コンテキスト: {current}k / {max}k トークン ({percentage}%)', unnamedFile: '名前なしのファイル',
-    unsupportedFiles: 'サポートされていないファイル: {files}。サポート形式: png, jpg, jpeg, pdf, docx, txt, md。',
+    unsupportedFiles: 'サポートされていないファイル: {files}。サポート形式: {formats}。',
     paragraphRange: '段落 {start} - {end}', showHistory: 'チャット履歴を表示', whatCanIDo: '何をできる？',
     documentation: 'ドキュメント', selectionRef: '参照選択 ({count})', fileRef: '参照ファイル ({count})',
     unknownFile: '不明なファイル', preparing: 'AIが準備中', thinking: '深い考える', thinkingDone: '深い考える (完了)',
@@ -162,7 +162,7 @@ export default {
       agentPlaceholder: '次に構築するものを説明', askPlaceholder: '質問を入力',
       chooseModel: 'モデルを選択', deleteParagraphs: '{count} 段落を削除', aiOperation: 'AI改訂: {actions} (保留中の確認)',
       context: 'コンテキスト: {current}k / {max}k トークン ({percentage}%)', unnamedFile: '名前なしのファイル',
-      unsupportedFiles: 'サポートされていないファイル: {files}。サポート形式: png, jpg, pdf, docx, txt, md。'
+      unsupportedFiles: 'サポートされていないファイル: {files}。サポート形式: {formats}。'
     },
     messages: {
       showHistory: 'チャット履歴を表示', empty: '何をできる？', docs: 'ドキュメント', selections: '参照選択 ({count})',

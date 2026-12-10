@@ -171,7 +171,7 @@
 <script>
 import UiIcon from '../../../../shared/components/UiIcon.vue';
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { getUiRect, getUiViewport, UI_ZOOM_EVENT } from '../../uiZoom.js';
+import { getUiRect, getUiViewport, UI_ZOOM_EVENT } from '../../../../shared/js/uiZoom.mjs';
 
 export default {
   components: { UiIcon },

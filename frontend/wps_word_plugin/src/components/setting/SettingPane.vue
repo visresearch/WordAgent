@@ -466,7 +466,7 @@ export default {
 <style scoped>
 .setting-container {
   display: flex;
-  height: var(--wps-viewport-height, 100vh);
+  height: var(--ui-viewport-height, 100vh);
   width: 100%;
   background: var(--ui-hover, #f5f5f5);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;

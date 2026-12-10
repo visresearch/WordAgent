@@ -6,7 +6,7 @@ import router from './router';
 import ribbon from './components/ribbon.js';
 import { i18n } from './i18n/index.js';
 import { startMcpBridge, stopMcpBridge } from './components/js/mcp-server.js';
-import { installUiZoom } from './uiZoom.js';
+import { installUiZoom } from '../../shared/js/uiZoom.mjs';
 import { installAppearance } from '../../shared/js/appearance.mjs';
 import api from './components/js/api.js';
 

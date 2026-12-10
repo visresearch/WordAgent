@@ -131,7 +131,7 @@ export default {
     chooseModel: '모델 선택', deleteParagraphs: '{count} 문단 삭제', aiOperation: 'AI 수정: {actions} (보류 중 확인)', revisionCount: '{count}개 변경 사항',
     acceptRevision: '수락', rejectRevision: '거부',
     context: '컨텍스트: {current}k / {max}k 토큰 ({percentage}%)', unnamedFile: '이름 없는 파일',
-    unsupportedFiles: '지원하지 않는 파일: {files}. 지원 형식: png, jpg, jpeg, pdf, docx, txt, md.',
+    unsupportedFiles: '지원하지 않는 파일: {files}. 지원 형식: {formats}.',
     paragraphRange: '문단 {start} - {end}', showHistory: '채팅 기록 표시', whatCanIDo: '무엇을 할 수 있나요?',
     documentation: '문서', selectionRef: '참조 선택 ({count})', fileRef: '참조 파일 ({count})',
     unknownFile: '알 수 없는 파일', preparing: 'AI가 준비 중', thinking: '생각하기', thinkingDone: '생각하기 (완료)',
@@ -162,7 +162,7 @@ export default {
       agentPlaceholder: '다음에 구축할 것을 설명', askPlaceholder: '질문 입력',
       chooseModel: '모델 선택', deleteParagraphs: '{count} 문단 삭제', aiOperation: 'AI 수정: {actions} (보류 중 확인)',
       context: '컨텍스트: {current}k / {max}k 토큰 ({percentage}%)', unnamedFile: '이름 없는 파일',
-      unsupportedFiles: '지원하지 않는 파일: {files}. 지원 형식: png, jpg, pdf, docx, txt, md.'
+      unsupportedFiles: '지원하지 않는 파일: {files}. 지원 형식: {formats}.'
     },
     messages: {
       showHistory: '채팅 기록 표시', empty: '무엇을 할 수 있나요?', docs: '문서', selections: '참조 선택 ({count})',
