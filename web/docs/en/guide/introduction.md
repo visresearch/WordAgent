@@ -103,6 +103,7 @@ uv run python main.py
 |---------|---------|
 | WPS Office (Linux) | 12.1.2.24722 or later |
 | WPS Office (Windows) | Below 12.1.0.28043 |
+| WPS Office (macOS) | A build with [WPS add-in support](./wps-plugin) |
 | Microsoft Word (Windows, Web) | LTSC 2024 or later, requiring WordApi 1.6 or later |
 
 ## Roadmap

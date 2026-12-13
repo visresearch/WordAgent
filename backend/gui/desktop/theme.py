@@ -1,10 +1,9 @@
-"""Desktop appearance and window preferences."""
+"""Shared text colors, SVG icons and Qt theme synchronization."""
 
-from PySide6.QtCore import QObject, QSettings, Qt
+from PySide6.QtCore import QObject, Qt
 from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QApplication
 from qfluentwidgets import FluentIconBase, Theme, drawIcon, isDarkThemeMode, setTheme, setThemeColor, theme
-
 
 # Light and dark text colors for labels and table items.
 SECONDARY_TEXT = ("#66666e", "#b8b8c2")
@@ -33,29 +32,20 @@ class DesktopSvg(FluentIconBase):
         drawIcon(self.icon(theme), painter, rect, **attributes)
 
 
-class DesktopPreferences(QObject):
-    def __init__(self, parent=None, store=None):
+class DesktopTheme(QObject):
+    """Keep Qt and Fluent widgets in sync with the selected appearance."""
+
+    def __init__(self, mode: str, parent: QObject):
         super().__init__(parent)
-        setThemeColor("#667eea")  # Match the switches and save button in the frontend settings.
-        self.store = store if store is not None else QSettings("WenCeAI", "WenCeAI")
+        setThemeColor("#667eea")
         self.app = QApplication.instance()
         self.hints = self.app.styleHints()
-        self.mode = self.store.value("desktop/appearance", "system")
-        if self.mode not in ("system", "light", "dark"):
-            self.mode = "system"
         self.hints.colorSchemeChanged.connect(self._apply_theme)
         self.app.paletteChanged.connect(self._palette_changed)
-        self._apply_mode()
+        self.set_mode(mode)
 
-    def set_mode(self, mode):
-        if mode == self.mode:
-            return
+    def set_mode(self, mode: str) -> None:
         self.mode = mode
-        self.store.setValue("desktop/appearance", mode)
-        self.store.sync()
-        self._apply_mode()
-
-    def _apply_mode(self):
         if self.mode == "system":
             self.hints.unsetColorScheme()
         else:
@@ -76,11 +66,3 @@ class DesktopPreferences(QObject):
         resolved = Theme.DARK if dark else Theme.LIGHT
         if theme() != resolved:
             setTheme(resolved)
-
-    @property
-    def close_to_tray(self):
-        return self.store.value("desktop/closeToTray", True, type=bool)
-
-    def set_close_to_tray(self, enabled):
-        self.store.setValue("desktop/closeToTray", enabled)
-        self.store.sync()

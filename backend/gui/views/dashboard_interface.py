@@ -27,8 +27,8 @@ from qfluentwidgets import (
     isDarkTheme,
     qconfig,
 )
+from gui.desktop.theme import ERROR_TEXT, SECONDARY_TEXT
 from gui.i18n import get_locale, t
-from gui.preferences import ERROR_TEXT, SECONDARY_TEXT
 
 
 SERIES = (

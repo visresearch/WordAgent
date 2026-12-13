@@ -103,6 +103,7 @@ uv run python main.py
 |---------|---------|
 | WPS Office（Linux） | 12.1.2.24722 以降 |
 | WPS Office（Windows） | 12.1.0.28043 未満 |
+| WPS Office（macOS） | [WPS アドイン](./wps-plugin) 対応版 |
 | Microsoft Word（Windows・Web 版） | LTSC 2024 以降（WordApi 1.6 以降必須） |
 
 ## 開発ロードマップ

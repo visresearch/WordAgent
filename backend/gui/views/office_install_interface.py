@@ -24,8 +24,8 @@ from qfluentwidgets import (
     isDarkTheme,
     qconfig,
 )
+from gui.desktop.theme import SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
 from gui.i18n import t
-from gui.preferences import SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
 
 from app.core.config import get_wence_data_dir
 from app.core.logging import get_logger

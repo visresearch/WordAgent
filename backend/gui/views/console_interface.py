@@ -27,8 +27,8 @@ from qfluentwidgets import (
     InfoBar,
     InfoBarPosition,
 )
+from gui.desktop.theme import SECONDARY_TEXT
 from gui.i18n import t
-from gui.preferences import SECONDARY_TEXT
 
 
 # ────────────────────────────────────────────────────────────

@@ -36,6 +36,9 @@ def _icon_path(name: str) -> str:
 
 def _find_wpscloudsvr():
     """查找 wpscloudsvr 可执行文件路径"""
+    if sys.platform == "darwin":
+        # macOS handles the WPS URL scheme when the user requests installation.
+        return None
     if IS_WINDOWS:
         candidates = []
         for env_var in ["LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)"]:

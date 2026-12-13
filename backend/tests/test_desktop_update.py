@@ -116,7 +116,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 from gui.update import dialog, install, release
-from gui.preferences import DesktopPreferences
+from gui.desktop.preferences import DesktopPreferences
 from gui.views import home_interface, settings_interface
 from gui.update.controller import UpdateController
 from PySide6.QtCore import QSettings

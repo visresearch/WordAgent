@@ -21,8 +21,8 @@ from qfluentwidgets import (
     InfoBar,
     InfoBarPosition,
 )
+from gui.desktop.theme import SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT, DesktopSvg
 from gui.i18n import subscribe_locale_changed, t
-from gui.preferences import DesktopSvg, SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
 
 
 class _InfoCard(CardWidget):

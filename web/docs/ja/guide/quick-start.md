@@ -19,7 +19,7 @@
 
 お使いのオフィスソフトに応じたガイドを参照してください：
 
-- [WPS Word アドインのインストール](./wps-plugin)：Windows・Linux の WPS Office 向け。
+- [WPS Word アドインのインストール](./wps-plugin)：Windows・Linux・macOS の WPS Office 向け。
 - [Microsoft Word アドインの起動](./msword-plugin)：Windows・macOS および Word for the web 向け。
 
 インストールが完了すると、Word のサイドバー（タスクウィンドウ）に WordAgent が表示されます。

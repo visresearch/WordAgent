@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 from qfluentwidgets import Theme, setTheme, theme
 
 from gui import i18n
-from gui.preferences import SECONDARY_TEXT, WARNING_TEXT
+from gui.desktop.theme import SECONDARY_TEXT, WARNING_TEXT
 from gui.update import dialog, release
 from gui.update.controller import UpdateController
 from gui.update.install import Target

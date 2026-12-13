@@ -19,7 +19,7 @@
 
 根据使用的办公软件选择对应说明：
 
-- [安装 WPS Word 加载项](./wps-plugin)：适用于 Windows、Linux 的 WPS Office。
+- [安装 WPS Word 加载项](./wps-plugin)：适用于 Windows、Linux 和 macOS 的 WPS Office。
 - [启动 Microsoft Word 加载项](./msword-plugin)：适用于 Windows、macOS 和 Word 网页版。
 
 安装成功后，文策 AI 会显示在 Word 侧边栏中。

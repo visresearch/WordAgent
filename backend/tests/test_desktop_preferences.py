@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication
 from qfluentwidgets import isDarkTheme, setTheme, theme
 
 from gui import autostart
-from gui.preferences import DesktopPreferences
+from gui.desktop.preferences import DesktopPreferences
 
 
 def test_theme_and_window_preferences(tmp_path):

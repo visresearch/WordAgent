@@ -19,7 +19,7 @@ Install and launch **WenCe AI / WordAgent**. For portable archives, Intel Mac, o
 
 Follow the guide for your office suite:
 
-- [Install WPS Word Add-in](./wps-plugin): for WPS Office on Windows and Linux.
+- [Install WPS Word Add-in](./wps-plugin): for WPS Office on Windows, Linux, and macOS.
 - [Launch Microsoft Word Add-in](./msword-plugin): for Windows, macOS, and Word for the web.
 
 Once installed, WordAgent appears in the Word task pane sidebar.

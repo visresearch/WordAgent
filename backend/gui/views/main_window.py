@@ -24,7 +24,8 @@ from qfluentwidgets import (
     setCustomStyleSheet,
 )
 
-from gui.preferences import DesktopPreferences, DesktopSvg
+from gui.desktop.preferences import DesktopPreferences
+from gui.desktop.theme import DesktopSvg
 from .settings_interface import SettingsInterface
 from .home_interface import HomeInterface
 from .wps_install_interface import InstallInterface

@@ -71,7 +71,7 @@ In addition, this project supports two types of pluggable extensions for custom 
 
 #### Supported Office Software
 
-- WPS Office: Linux version 12.1.2.24722 or later; Windows versions below 12.1.0.28043
+- WPS Office on Linux (12.1.2.24722 or later), Windows (below 12.1.0.28043), and [macOS with WPS add-in support](./web/docs/en/guide/wps-plugin.md).
 - Microsoft Word (Windows, Web), LTSC 2024 or later (WordApi 1.6 or later)
 
 ## 4. System Architecture

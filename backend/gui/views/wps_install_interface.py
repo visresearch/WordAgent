@@ -1,22 +1,27 @@
-"""Native WPS add-in installation page and local WPS relay client."""
+"""Native WPS add-in installation page."""
 
 from __future__ import annotations
 
-import base64
-import json
 import os
 import subprocess
 import sys
 import threading
 import time
 from contextlib import suppress
-from dataclasses import dataclass, replace
-from xml.etree import ElementTree
+from dataclasses import replace
 
 import httpx
 from PySide6.QtCore import Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QFontMetrics, QTextLayout, QTextOption
-from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QHeaderView, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QHBoxLayout,
+    QHeaderView,
+    QMessageBox,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 from qfluentwidgets import (
     Action,
     CaptionLabel,
@@ -39,13 +44,20 @@ from qfluentwidgets import (
 
 from app.core.config import settings
 from app.core.logging import get_logger
+from gui.desktop.theme import SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
 from gui.i18n import subscribe_locale_changed, t
-from gui.preferences import SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
+from gui.wps.addons import AddonRow, WpsAddon, published_addon
+from gui.wps.macos import CONFIG_ERRORS, manage_local_addon
+from gui.wps.relay import (
+    DEPLOYMENT_UNAVAILABLE,
+    RELAY_PROTOCOL,
+    RELAY_URL,
+    WpsRelay,
+    WpsRelayError,
+    WpsRelayUnavailableError,
+)
 
 logger = get_logger("gui.wps_install")
-
-RELAY_URL = "http://127.0.0.1:58890"
-RELAY_PROTOCOL = "ksoWPSCloudSvr://start=RelayHttpServer"
 
 COLUMNS = ("name", "manage", "status")
 STATUS_COLORS = {"valid": SUCCESS_TEXT, "timeout": WARNING_TEXT}
@@ -63,160 +75,6 @@ PrimaryPushButton:hover { background-color: #4067b1; }
 PrimaryPushButton:pressed { background-color: #2c4e94; }
 PrimaryPushButton:disabled { background-color: #373940; border-color: #474952; color: #aaaeb9; }
 """
-
-
-class WpsRelayError(Exception):
-    """The WPS relay returned an invalid response or rejected an operation."""
-
-
-class WpsRelayUnavailableError(WpsRelayError):
-    """The relay reports that its subserver has not started yet."""
-
-
-@dataclass(frozen=True)
-class WpsAddon:
-    name: str
-    addon_type: str
-    url: str
-    online: bool = True
-    version: str = ""
-    custom_domain: str = ""
-
-    @property
-    def key(self) -> tuple[str, str]:
-        return self.name, self.addon_type
-
-    @classmethod
-    def from_config(cls, config: dict) -> WpsAddon:
-        return cls(
-            name=str(config.get("name") or ""),
-            addon_type=str(config.get("addonType") or "wps"),
-            url=str(config.get("url") or ""),
-            online=str(config.get("online", "true")).lower() != "false",
-            version=str(config.get("version") or ""),
-            custom_domain=str(config.get("customDomain") or ""),
-        )
-
-    def matches(self, other: WpsAddon) -> bool:
-        return self.online == other.online and self.url == other.url and (self.online or self.version == other.version)
-
-    def deployment(self, command: str) -> dict:
-        data = {
-            "cmd": command,
-            "name": self.name,
-            "url": self.url,
-            "addonType": self.addon_type,
-            "online": "true" if self.online else "false",
-        }
-        if self.version:
-            data["version"] = self.version
-        if self.custom_domain:
-            data["customDomain"] = self.custom_domain
-        return data
-
-
-@dataclass(frozen=True)
-class AddonRow:
-    addon: WpsAddon
-    installed: WpsAddon | None = None
-    status: str = "checking"
-
-    @property
-    def action(self) -> str:
-        if self.installed is None:
-            return "enable"
-        return "disable" if self.addon.matches(self.installed) else "choose"
-
-
-def merge_addons(bundled: WpsAddon, installed: list[WpsAddon]) -> list[AddonRow]:
-    local = {addon.key: addon for addon in installed}
-    bundled_local = local.pop(bundled.key, None)
-    # Keep the currently published URL visible when an older configuration exists.
-    if bundled_local:
-        bundled = replace(bundled, custom_domain=bundled_local.custom_domain)
-    return [AddonRow(bundled, bundled_local), *(AddonRow(addon, addon) for addon in local.values())]
-
-
-class WpsRelay:
-    """The same single-user publish protocol used by the old publish.html."""
-
-    def __init__(self, client: httpx.Client):
-        self.client = client
-
-    def _post(self, endpoint: str, payload: bytes = b"", *, timeout=3) -> httpx.Response:
-        response = self.client.post(endpoint, content=payload, timeout=timeout)
-        if response.status_code != 200:
-            if "Subserver not available." in response.text:
-                raise WpsRelayUnavailableError(response.text[:160])
-            raise WpsRelayError(f"HTTP {response.status_code}: {response.text[:160]}")
-        return response
-
-    @staticmethod
-    def _encode(data: dict) -> bytes:
-        # WPS expects a base64-encoded UTF-8 JSON string, as sent by the publish SDK.
-        return base64.b64encode(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-
-    def version(self) -> str:
-        version = self._post("/version", b"{}").text.strip()
-        if not version or not version[0].isdigit():
-            raise WpsRelayError(version or "Empty WPS relay version")
-        return version
-
-    def list_addons(self) -> list[WpsAddon]:
-        response = self._post("/publishlist")
-        if not response.text.strip():
-            return []
-        result = response.json()
-        if result is None:
-            return []
-        if not isinstance(result, list):
-            raise WpsRelayError("Invalid WPS add-in list")
-        return [
-            WpsAddon.from_config(item)
-            for item in result
-            if isinstance(item, dict) and item.get("name") and str(item.get("enable", "true")).lower() != "false"
-        ]
-
-    def verify(self, addon: WpsAddon) -> str:
-        if not addon.url:
-            return "invalid"
-        url = addon.url.rstrip("/") + "/ribbon.xml" if addon.online else addon.url
-        data = self._encode({"method": "get", "url": url, "data": ""})
-        try:
-            content = self._post("/redirect/runParams", data, timeout=5).content
-        except httpx.TimeoutException:
-            return "timeout"
-        except (httpx.HTTPError, WpsRelayError):
-            return "invalid"
-        if not addon.online:
-            return "valid" if content.startswith(b"7z") else "invalid"
-        try:
-            root = ElementTree.fromstring(content)
-        except ElementTree.ParseError:
-            return "invalid"
-        return "valid" if root.tag.rsplit("}", 1)[-1] == "customUI" else "invalid"
-
-    def load_rows(self, bundled: WpsAddon) -> list[AddonRow]:
-        self.version()
-        rows = merge_addons(bundled, self.list_addons())
-        return [replace(row, status=self.verify(row.addon)) for row in rows]
-
-    def deploy(self, command: str, addon: WpsAddon | None = None) -> None:
-        data = addon.deployment(command) if addon is not None else {"cmd": command}
-        # WPS owns the trust/install dialog; its response can wait for the user.
-        # A read timeout must not automatically resend a deployment command.
-        response = self._post("/deployaddons/runParams", self._encode(data), timeout=httpx.Timeout(180, connect=3))
-        if response.text.strip() not in ("OK", ""):
-            raise WpsRelayError(response.text[:160])
-
-
-def _published_addon() -> WpsAddon:
-    host = settings.HOST
-    if host in ("0.0.0.0", "::", "localhost"):
-        host = "::1" if host == "::" else "127.0.0.1"
-    if ":" in host and not host.startswith("["):
-        host = f"[{host}]"
-    return WpsAddon("wence_word_plugin", "wps", f"http://{host}:{settings.PORT}/jsplugindir/")
 
 
 def _wrap_cell(text: str, font, width: int) -> str:
@@ -257,16 +115,20 @@ class InstallInterface(QWidget):
     """Manage local WPS add-ins without an embedded browser."""
 
     _finished = Signal(object, str, str, object, str)
+    _mac_confirmation = Signal(str)
+    _mac_finished = Signal(object, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("installInterface")
-        self._bundled = _published_addon()
+        self._bundled = published_addon(settings.HOST, settings.PORT)
         self._rows = [AddonRow(self._bundled)]
         self._busy = False
         self._message_key = ""
         self._buttons: list[PrimaryPushButton] = []
         self._finished.connect(self._on_finished, Qt.QueuedConnection)
+        self._mac_confirmation.connect(self._confirm_mac_operation, Qt.QueuedConnection)
+        self._mac_finished.connect(self._show_rows, Qt.QueuedConnection)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 24)
@@ -458,11 +320,22 @@ class InstallInterface(QWidget):
         try:
             if sys.platform == "win32":
                 os.startfile(RELAY_PROTOCOL)
+            elif sys.platform == "darwin":
+                # Older builds have no registered handler. Don't wait for a server
+                # that Launch Services couldn't start.
+                subprocess.run(
+                    ["open", RELAY_PROTOCOL],
+                    check=True,
+                    timeout=3,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
             else:
-                opener = "open" if sys.platform == "darwin" else "xdg-open"
-                subprocess.Popen([opener, RELAY_PROTOCOL], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError as exc:
+                subprocess.Popen(["xdg-open", RELAY_PROTOCOL], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError) as exc:
             logger.debug("WPS 本地协议无法唤起：%s", exc)
+            if sys.platform == "darwin":
+                raise WpsRelayUnavailableError("WPS protocol unavailable") from exc
 
     def _wait_for_relay(self, relay: WpsRelay):
         for _ in range(8):
@@ -472,7 +345,7 @@ class InstallInterface(QWidget):
                 return
             except (httpx.HTTPError, WpsRelayError):
                 continue
-        raise WpsRelayError("WPS local service unavailable")
+        raise WpsRelayUnavailableError("WPS local service unavailable")
 
     def _ensure_relay(self, relay: WpsRelay):
         try:
@@ -505,8 +378,19 @@ class InstallInterface(QWidget):
             return
         self._busy = True
         self._update_controls()
-        self._set_message("waiting" if command else "checking")
+        waiting = "macWaiting" if sys.platform == "darwin" else "waiting"
+        self._set_message(waiting if command else "checking")
         threading.Thread(target=self._run_operation, args=(command, addon), daemon=True).start()
+
+    def _can_deploy_locally(self, command: str, addon: WpsAddon | None, error: Exception) -> bool:
+        return (
+            sys.platform == "darwin"
+            and command in ("enable", "disable")
+            and addon is not None
+            and addon.key == self._bundled.key
+            and addon.online
+            and isinstance(error, DEPLOYMENT_UNAVAILABLE)
+        )
 
     def _run_operation(self, command: str, addon: WpsAddon | None):
         rows, refresh_error, action_error = None, "", ""
@@ -522,11 +406,18 @@ class InstallInterface(QWidget):
                     try:
                         self._deploy(relay, command, addon)
                     except Exception as exc:
+                        if self._can_deploy_locally(command, addon, exc):
+                            logger.debug("WPS 安装服务不可用，等待用户确认本地配置：%s", exc)
+                            self._mac_confirmation.emit(command)
+                            return
                         action_error = str(exc) or type(exc).__name__
                         logger.warning("WPS 加载项操作失败（%s）：%s", command, action_error)
                 try:
                     rows = relay.load_rows(self._bundled)
                 except Exception as exc:
+                    if sys.platform == "darwin" and not command:
+                        self._run_mac_operation("")
+                        return
                     refresh_error = str(exc) or type(exc).__name__
                     logger.debug("读取 WPS 加载项列表失败：%s", refresh_error)
         except Exception as exc:
@@ -537,17 +428,57 @@ class InstallInterface(QWidget):
         with suppress(RuntimeError):
             self._finished.emit(rows, refresh_error, command, addon, action_error)
 
-    @Slot(object, str, str, object, str)
-    def _on_finished(self, rows, refresh_error: str, command: str, addon, action_error: str):
+    @Slot(str)
+    def _confirm_mac_operation(self, command: str):
+        install = command == "enable"
+        dialog = QMessageBox(self)
+        dialog.setAttribute(Qt.WA_DeleteOnClose)
+        dialog.setWindowTitle(t("app.name"))
+        dialog.setTextFormat(Qt.PlainText)
+        dialog.setText(t("wps.mac.install" if install else "wps.mac.remove", name=self._bundled.name))
+        dialog.setInformativeText(t("wps.mac.trust", url=self._bundled.url) if install else t("wps.mac.uninstall"))
+        confirm = dialog.addButton(t("wps.mac.confirm" if install else "wps.actions.disable"), QMessageBox.AcceptRole)
+        cancel = dialog.addButton(t("common.cancel"), QMessageBox.RejectRole)
+        dialog.setDefaultButton(cancel)
+        dialog.setEscapeButton(cancel)
+
+        def finish():
+            if dialog.clickedButton() == confirm:
+                threading.Thread(target=self._run_mac_operation, args=(command,), daemon=True).start()
+            else:
+                self._busy = False
+                self._update_controls()
+                self._set_message("macLocal")
+
+        dialog.finished.connect(finish)
+        dialog.open()
+
+    def _run_mac_operation(self, command: str):
+        rows = None
+        try:
+            rows = [manage_local_addon(self._bundled, command)]
+            message = "macRestart" if command else "macLocal"
+        except FileNotFoundError:
+            message = "macStartWps"
+        except CONFIG_ERRORS as exc:
+            logger.warning("无法访问 WPS 加载项配置：%s", exc)
+            message = "macConfigError"
+        with suppress(RuntimeError):
+            self._mac_finished.emit(rows, message)
+
+    @Slot(object, str)
+    def _show_rows(self, rows, message: str):
         self._busy = False
         if rows is not None:
             self._rows = rows
-            self._set_message("")
         else:
             self._rows = [replace(row, status="disconnected") for row in self._rows]
-            self._set_message("disconnected")
+        self._set_message(message)
         self._render_rows()
 
+    @Slot(object, str, str, object, str)
+    def _on_finished(self, rows, refresh_error: str, command: str, addon, action_error: str):
+        self._show_rows(rows, "" if rows is not None else "disconnected")
         if not command:
             return
         if not action_error and rows is not None:

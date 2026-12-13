@@ -18,7 +18,7 @@ from qfluentwidgets import (
 )
 
 from gui import autostart
-from gui.preferences import DesktopSvg, SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
+from gui.desktop.theme import SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT, DesktopSvg
 from gui.i18n import SUPPORTED, get_locale, set_locale, subscribe_locale_changed, t
 
 LANGUAGE_NAMES = {
