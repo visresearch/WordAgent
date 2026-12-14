@@ -1,6 +1,6 @@
 ---
 name: data-visualization
-description: Create effective data visualizations with Python (matplotlib, seaborn, plotly). Use when building charts, choosing the right chart type for a dataset, creating publication-quality figures, or applying design principles like accessibility and color theory.
+description: Create effective data visualizations for Word and WPS with Python (Matplotlib, Seaborn, NumPy, pandas). Use when building charts, choosing the right chart type for a dataset, creating publication-quality figures, or applying design principles like accessibility and color theory.
 user-invocable: false
 ---
 
@@ -38,7 +38,27 @@ Chart selection guidance, Python visualization code patterns, design principles,
 
 ## Python Visualization Code Patterns
 
-### Setup and Style
+### Exporting a chart for Word or WPS
+
+Use `Python_REPL` in Agent mode. Create a new figure for each chart. Finish with `print(save_chart(fig))` to export a PNG and close that figure. Use the printed path unchanged as the image run's `url` in `generate_document`. Set only the width in points (for example, 360 for a standard page) so the editor preserves the aspect ratio. Use a centered paragraph and include meaningful `altText`.
+
+### Function Curve
+
+For a continuous function, sample the requested interval and leave gaps at discontinuities. Use the user's actual data points for measurements. The example below plots a sine wave from zero to two pi.
+
+```python
+import matplotlib.pyplot as plt
+import numpy as np
+
+x = np.linspace(0, 2 * np.pi, 400)
+fig, ax = plt.subplots(figsize=(7, 4))
+ax.plot(x, np.sin(x), color='#176B8C', linewidth=2)
+ax.set(xlabel='x (radians)', ylabel='sin(x)', title='Sine wave')
+ax.grid(alpha=0.2)
+print(save_chart(fig))
+```
+
+### Setup for Data Charts
 
 ```python
 import matplotlib.pyplot as plt
@@ -46,21 +66,6 @@ import matplotlib.ticker as mticker
 import seaborn as sns
 import pandas as pd
 import numpy as np
-
-# Professional style setup
-plt.style.use('seaborn-v0_8-whitegrid')
-plt.rcParams.update({
-    'figure.figsize': (10, 6),
-    'figure.dpi': 150,
-    'font.size': 11,
-    'axes.titlesize': 14,
-    'axes.titleweight': 'bold',
-    'axes.labelsize': 11,
-    'xtick.labelsize': 10,
-    'ytick.labelsize': 10,
-    'legend.fontsize': 10,
-    'figure.titlesize': 16,
-})
 
 # Colorblind-friendly palettes
 PALETTE_CATEGORICAL = ['#4C72B0', '#DD8452', '#55A868', '#C44E52', '#8172B3', '#937860']
@@ -86,8 +91,7 @@ ax.spines['right'].set_visible(False)
 # Format dates on x-axis
 fig.autofmt_xdate()
 
-plt.tight_layout()
-plt.savefig('trend_chart.png', dpi=150, bbox_inches='tight')
+print(save_chart(fig))
 ```
 
 ### Bar Chart (Comparison)
@@ -111,8 +115,7 @@ ax.set_xlabel('Metric Value')
 ax.spines['top'].set_visible(False)
 ax.spines['right'].set_visible(False)
 
-plt.tight_layout()
-plt.savefig('bar_chart.png', dpi=150, bbox_inches='tight')
+print(save_chart(fig))
 ```
 
 ### Histogram (Distribution)
@@ -135,8 +138,7 @@ ax.legend()
 ax.spines['top'].set_visible(False)
 ax.spines['right'].set_visible(False)
 
-plt.tight_layout()
-plt.savefig('histogram.png', dpi=150, bbox_inches='tight')
+print(save_chart(fig))
 ```
 
 ### Heatmap
@@ -154,8 +156,7 @@ ax.set_title('Metric by Row Dimension and Column Dimension', fontweight='bold')
 ax.set_xlabel('Column Dimension')
 ax.set_ylabel('Row Dimension')
 
-plt.tight_layout()
-plt.savefig('heatmap.png', dpi=150, bbox_inches='tight')
+print(save_chart(fig))
 ```
 
 ### Small Multiples
@@ -166,7 +167,7 @@ n_cats = len(categories)
 n_cols = min(3, n_cats)
 n_rows = (n_cats + n_cols - 1) // n_cols
 
-fig, axes = plt.subplots(n_rows, n_cols, figsize=(5*n_cols, 4*n_rows), sharex=True, sharey=True)
+fig, axes = plt.subplots(n_rows, n_cols, figsize=(5*n_cols, 4*n_rows), sharex=True, sharey=True, layout='constrained')
 axes = axes.flatten() if n_cats > 1 else [axes]
 
 for i, cat in enumerate(categories):
@@ -181,9 +182,8 @@ for i, cat in enumerate(categories):
 for j in range(i+1, len(axes)):
     axes[j].set_visible(False)
 
-fig.suptitle('Trends by Category', fontsize=14, fontweight='bold', y=1.02)
-plt.tight_layout()
-plt.savefig('small_multiples.png', dpi=150, bbox_inches='tight')
+fig.suptitle('Trends by Category', fontsize=14, fontweight='bold')
+print(save_chart(fig))
 ```
 
 ### Number Formatting Helpers
@@ -215,27 +215,6 @@ def format_number(val, format_type='number'):
 
 # Usage with axis formatter
 ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda x, p: format_number(x, 'currency')))
-```
-
-### Interactive Charts with Plotly
-
-```python
-import plotly.express as px
-import plotly.graph_objects as go
-
-# Simple interactive line chart
-fig = px.line(df, x='date', y='value', color='category',
-              title='Interactive Metric Trend',
-              labels={'value': 'Metric Value', 'date': 'Date'})
-fig.update_layout(hovermode='x unified')
-fig.write_html('interactive_chart.html')
-fig.show()
-
-# Interactive scatter with hover data
-fig = px.scatter(df, x='metric_a', y='metric_b', color='category',
-                 size='size_metric', hover_data=['name', 'detail_field'],
-                 title='Correlation Analysis')
-fig.show()
 ```
 
 ## Design Principles

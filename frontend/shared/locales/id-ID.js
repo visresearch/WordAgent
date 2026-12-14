@@ -83,6 +83,7 @@ export default {
     credentialsRequired: 'Masukkan API key dan base URL terlebih dahulu', fetchFailed: 'Gagal mengambil model: {error}', checkConfig: 'Periksa konfigurasi'
   },
   mcp: {
+    builtin: 'Bawaan', websearchDescription: 'Cari dan baca halaman web melalui layanan stdio lokal. Node.js sudah disertakan. Kata kunci dan URL dikirim ke mesin pencari atau situs terkait.',
     title: 'Konfigurasi server MCP', subtitle: 'Klik kartu server untuk membuka dan mengedit', add: 'Tambah server', addServer: 'Tambah server',
     empty: 'Belum ada server MCP. Gunakan “Tambah server” untuk memulai.', unnamed: 'Server tanpa nama', toggle: 'Aktifkan atau nonaktifkan server MCP',
     name: 'Nama server', serverName: 'Nama server', namePlaceholder: 'Contoh: local-filesystem', config: 'Konfigurasi server (JSON)',

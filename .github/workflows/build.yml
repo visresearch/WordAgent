@@ -30,6 +30,12 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Bundle open-websearch with the native Node.js runtime
+        working-directory: backend/resources/builtin_mcp/open-websearch
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -69,12 +75,12 @@ jobs:
           uv sync --locked
           uv pip install pyinstaller
 
-      - name: Test desktop updates on the native platform
+      - name: Test desktop startup and updates on the native platform
         working-directory: backend
         env:
           QT_QPA_PLATFORM: offscreen
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
-        run: uv run --with pytest python -m pytest -q tests/test_desktop_update.py tests/test_update_checker.py tests/test_home_update_status.py
+        run: uv run --with pytest python -m pytest -q tests/test_desktop_instance.py tests/test_desktop_update.py tests/test_update_checker.py tests/test_home_update_status.py
 
       - name: Build app directory with PyInstaller
         working-directory: backend
@@ -83,6 +89,13 @@ jobs:
           echo '{}' > config/config.json
           echo '{}' > config/user_settings.json
           uv run pyinstaller ../packaging/pyinstaller/package.spec --clean --noconfirm
+
+      - name: Check packaged open-websearch over stdio
+        working-directory: backend
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+          WENCE_TEST_PACKAGED_MCP: '1'
+        run: uv run --with pytest python -m pytest -q tests/test_builtin_mcp.py
 
       - name: Create full zip
         working-directory: backend
@@ -216,6 +229,12 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Bundle open-websearch with the native Node.js runtime
+        working-directory: backend/resources/builtin_mcp/open-websearch
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -249,12 +268,12 @@ jobs:
           uv sync --locked
           uv pip install pyinstaller
 
-      - name: Test desktop updates on the native platform
+      - name: Test desktop startup and updates on the native platform
         working-directory: backend
         env:
           QT_QPA_PLATFORM: offscreen
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
-        run: uv run --with pytest python -m pytest -q tests/test_desktop_update.py tests/test_update_checker.py tests/test_home_update_status.py
+        run: uv run --with pytest python -m pytest -q tests/test_desktop_instance.py tests/test_desktop_update.py tests/test_update_checker.py tests/test_home_update_status.py
 
       - name: Build app directory with PyInstaller
         working-directory: backend
@@ -263,6 +282,13 @@ jobs:
           echo '{}' > config/config.json
           echo '{}' > config/user_settings.json
           uv run pyinstaller ../packaging/pyinstaller/package.spec --clean --noconfirm
+
+      - name: Check packaged open-websearch over stdio
+        working-directory: backend
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+          WENCE_TEST_PACKAGED_MCP: '1'
+        run: uv run --with pytest python -m pytest -q tests/test_builtin_mcp.py
 
       - name: Create macOS packages
         run: bash packaging/darwin/build-packages.sh
@@ -336,6 +362,12 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Bundle open-websearch with the native Node.js runtime
+        working-directory: backend/resources/builtin_mcp/open-websearch
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -369,12 +401,12 @@ jobs:
           uv sync --locked
           uv pip install pyinstaller
 
-      - name: Test desktop updates on the native platform
+      - name: Test desktop startup and updates on the native platform
         working-directory: backend
         env:
           QT_QPA_PLATFORM: offscreen
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
-        run: uv run --with pytest python -m pytest -q tests/test_desktop_update.py tests/test_update_checker.py tests/test_home_update_status.py
+        run: uv run --with pytest python -m pytest -q tests/test_desktop_instance.py tests/test_desktop_update.py tests/test_update_checker.py tests/test_home_update_status.py
 
       - name: Build app directory with PyInstaller
         working-directory: backend
@@ -383,6 +415,13 @@ jobs:
           '{}' | Out-File -Encoding utf8 config/config.json
           '{}' | Out-File -Encoding utf8 config/user_settings.json
           uv run pyinstaller ..\packaging\pyinstaller\package.spec --clean --noconfirm
+
+      - name: Check packaged open-websearch over stdio
+        working-directory: backend
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+          WENCE_TEST_PACKAGED_MCP: '1'
+        run: uv run --with pytest python -m pytest -q tests/test_builtin_mcp.py
 
       - name: Create full zip
         working-directory: backend

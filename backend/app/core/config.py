@@ -104,16 +104,20 @@ def get_skills_dir() -> Path:
     return skills_dir
 
 
+def _bundled_resources_dir() -> Path:
+    root = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
+    return root / "resources"
+
+
 def get_builtin_skills_dir() -> Path:
     """获取随应用发布的内置 Skill 资源目录。"""
     override_dir = os.environ.get("WENCE_BUILTIN_SKILLS_DIR")
-    if override_dir:
-        return Path(override_dir)
+    return Path(override_dir) if override_dir else _bundled_resources_dir() / "builtin_skills"
 
-    if getattr(sys, "frozen", False):
-        return Path(sys._MEIPASS) / "resources" / "builtin_skills"
 
-    return Path(__file__).resolve().parent.parent.parent / "resources" / "builtin_skills"
+def get_builtin_mcp_dir() -> Path:
+    """获取随应用发布的内置 MCP 资源目录。"""
+    return _bundled_resources_dir() / "builtin_mcp"
 
 
 def get_user_settings_file() -> Path:

@@ -75,6 +75,7 @@ export default {
     credentialsRequired: 'Nhập trước API key và base URL', fetchFailed: 'Lấy mô hình thất bại: {error}', checkConfig: 'Kiểm tra cấu hình'
   },
   mcp: {
+    builtin: 'Tích hợp', websearchDescription: 'Tìm kiếm và đọc trang web qua dịch vụ stdio cục bộ. Node.js đã được tích hợp. Từ khóa và URL được gửi đến công cụ tìm kiếm hoặc trang web tương ứng.',
     title: 'Cấu hình máy chủ MCP', subtitle: 'Nhấn vào thẻ máy chủ để mở rộng và chỉnh sửa', add: 'Thêm máy chủ', addServer: 'Thêm máy chủ',
     empty: 'Chưa có máy chủ MCP nào. Sử dụng "Thêm máy chủ" để bắt đầu.', unnamed: 'Máy chủ không tên', toggle: 'Bật hoặc tắt máy chủ MCP',
     name: 'Tên máy chủ', serverName: 'Tên máy chủ', namePlaceholder: 'Ví dụ: local-filesystem', config: 'Cấu hình máy chủ (JSON)',

@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.7.0]
+
+### Added
+- Windows、Linux和macOS支持单实例运行，再次启动文策AI时自动唤起已有窗口。
+- Agent模式支持用Python绘制曲线图等图表，并以PNG图片插入Word或WPS文档。
+- 内置open-websearch MCP工具，Agent和问答模式均可搜索和读取网页。安装包已包含 Node.js，无需再安装node
+
+### Fixed
+
+### Changed
+- 更新py依赖
+- AI 聊天面板初始缩放改为 125%，滚轮和快捷键每次调整 25 个百分点。
+
 ## [v0.7.0-beta.3]
 
 ### Added

@@ -23,6 +23,7 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from app.core.logging import get_logger
+from gui.desktop.instance import DesktopInstance
 from gui.i18n import subscribe_locale_changed, t
 
 IS_WINDOWS = platform.system() == "Windows"
@@ -155,17 +156,33 @@ def ensure_wps_cloud_service():
     return False
 
 
-def start_gui(base_path=None):
-    """启动 GUI 窗口"""
-    ensure_wps_cloud_service()
-
+def start_gui(*, start_services=None):
+    """Reserve the desktop before starting the API, WPS or any windows."""
     qt_app = QApplication(sys.argv)
+    instance = DesktopInstance()
+    if not instance.acquire_or_notify():
+        return
+    try:
+        if start_services is not None:
+            start_services()
+        _run_gui(qt_app, instance)
+    finally:
+        # The packaged launcher uses os._exit(), so release explicitly.
+        instance.close()
+
+
+def _run_gui(qt_app: QApplication, instance: DesktopInstance):
+    ensure_wps_cloud_service()
     app_icon = QIcon(_icon_path("robot.png"))
     qt_app.setWindowIcon(app_icon)
 
     from gui.views import MainWindow
 
     window = MainWindow()
+    instance.activation_requested.connect(window.show_from_tray)
+    if sys.platform == "darwin":
+        # Finder and the Dock can reopen the app without spawning a process.
+        qt_app.applicationStateChanged.connect(window.on_application_state_changed)
     tray_icon = None
     if QSystemTrayIcon.isSystemTrayAvailable():
         window.set_tray_available(True)

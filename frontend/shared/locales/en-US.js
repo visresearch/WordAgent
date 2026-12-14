@@ -86,6 +86,7 @@ export default {
     credentialsRequired: 'Enter the API key and base URL first', fetchFailed: 'Failed to fetch models: {error}', checkConfig: 'Check the configuration'
   },
   mcp: {
+    builtin: 'Built-in', websearchDescription: 'Search and read web pages through a local stdio service. Node.js is included. Queries and URLs are sent to the relevant search engines or websites.',
     title: 'MCP server configuration', subtitle: 'Click a server card to expand and edit it', add: 'Add server', addServer: 'Add server',
     empty: 'No MCP servers yet. Use “Add server” to begin.', unnamed: 'Unnamed server', toggle: 'Enable or disable MCP server',
     name: 'Server name', serverName: 'Server name', namePlaceholder: 'For example: local-filesystem', config: 'Server configuration (JSON)',

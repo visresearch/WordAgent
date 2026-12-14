@@ -223,18 +223,18 @@ class MainWindow(QMainWindow):
         """设置是否启用托盘关闭行为。"""
         self._tray_available = available
 
+    def on_application_state_changed(self, state):
+        if state == Qt.ApplicationActive and (self.isHidden() or self.isMinimized()):
+            self.show_from_tray()
+
     def show_from_tray(self):
-        """从系统托盘恢复主窗口。"""
-        modal = QApplication.activeModalWidget()
-        if isinstance(modal, UpdateDialog):
-            modal.raise_()
-            modal.activateWindow()
-            return
+        """从托盘或再次启动时恢复窗口，保留最大化状态和正在进行的对话框。"""
         if self.isMinimized():
             self.setWindowState(self.windowState() & ~Qt.WindowMinimized)
         self.show()
-        self.raise_()
-        self.activateWindow()
+        target = QApplication.activeModalWidget() or self
+        target.raise_()
+        target.activateWindow()
 
     def quit_from_tray(self):
         """通过托盘菜单退出应用。"""

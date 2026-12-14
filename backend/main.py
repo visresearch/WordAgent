@@ -72,16 +72,6 @@ def _load_runtime_env() -> list[Path]:
     return loaded_paths
 
 
-def get_base_path():
-    """获取基础路径，支持 PyInstaller 打包后运行"""
-    if getattr(sys, "frozen", False):
-        # PyInstaller 打包后运行
-        return Path(sys._MEIPASS)
-    else:
-        # 正常 Python 运行
-        return Path(__file__).parent
-
-
 def start_api_server():
     """启动 FastAPI 服务"""
     try:
@@ -115,26 +105,7 @@ def start_api_server():
         get_logger("api").exception("API 服务启动失败: %s", e)
 
 
-def start_gui():
-    """启动 GUI 桌面程序"""
-    sys.path.insert(0, str(Path(__file__).parent))
-    from gui.main import start_gui as _start_gui
-
-    _start_gui(base_path=str(get_base_path()))
-
-
-if __name__ == "__main__":
-    loaded_env_paths = _load_runtime_env()
-
-    def signal_handler(sig, frame):
-        from app.core.logging import get_logger
-
-        get_logger("main").info("正在安全关闭服务")
-        sys.exit(0)
-
-    signal.signal(signal.SIGINT, signal_handler)
-    signal.signal(signal.SIGTERM, signal_handler)
-
+def _start_services(loaded_env_paths: list[Path]):
     # 尽早安装 OutputBuffer，这样 uvicorn / logging 拿到的
     # sys.stdout / sys.stderr 都是我们的 wrapper，终端界面才能显示所有输出
     from gui.views.console_interface import OutputBuffer
@@ -159,19 +130,29 @@ if __name__ == "__main__":
 ╚███╔███╔╝███████╗██║ ╚████║╚██████╗███████╗    ██║  ██║██║
  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝ ╚═════╝╚══════╝    ╚═╝  ╚═╝╚═╝""")
 
-    gui_proc = None
+    # 只有首次启动才可以占用 API 端口。
+    threading.Thread(target=start_api_server, daemon=True).start()
+    time.sleep(1)
+    logger.info("正在启动桌面程序")
+
+
+if __name__ == "__main__":
+    loaded_env_paths = _load_runtime_env()
+
+    from app.core.logging import get_logger
+    from gui.main import start_gui
+
+    logger = get_logger("main")
+
+    def signal_handler(sig, frame):
+        logger.info("正在安全关闭服务")
+        sys.exit(0)
+
+    signal.signal(signal.SIGINT, signal_handler)
+    signal.signal(signal.SIGTERM, signal_handler)
+
     try:
-        # 在后台线程启动 API 服务
-        api_thread = threading.Thread(target=start_api_server, daemon=True)
-        api_thread.start()
-
-        # 等待 1 秒确保 API 先就绪
-        time.sleep(1)
-
-        # 在主线程启动 GUI（Qt 必须在主线程运行）
-        logger.info("正在启动桌面程序")
-        start_gui()
-
+        start_gui(start_services=lambda: _start_services(loaded_env_paths))
         # GUI 关闭后退出
         logger.info("桌面程序已关闭，正在退出")
         os._exit(0)

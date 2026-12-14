@@ -4,6 +4,12 @@ MCP (Model Context Protocol) is an open protocol that lets you connect **externa
 
 This page explains how to add third-party tools for WordAgent's built-in agent under **Settings → MCP** in the add-in. If you want external agents such as Codex to operate on WPS / Microsoft Word documents, see [External Agent Document MCP Server](./mcp-server) and start the service from the desktop app's **MCP Server** page.
 
+## Built-in web search
+
+The Windows, Linux and macOS packages include Node.js and `open-websearch`. In **Settings → MCP**, expand **open-websearch** and click **Test connection** to check the local stdio handshake and tool list. You can skip installing Node.js or running npx.
+
+Web search is enabled by default in Agent and Ask modes. Queries and URLs go to the relevant search engines and websites using your saved proxy settings. A successful local test does not guarantee network access. To turn search off, disable the entry and save your settings.
+
 ## What Is MCP?
 
 With MCP, the AI can invoke external tools such as:
@@ -62,7 +68,7 @@ Disable MCP servers you are not actively using to avoid unintended tool calls an
 
 ## Verifying the Connection
 
-After saving, click **Test connection** to verify your MCP configuration. For remote servers, WordAgent performs a real MCP initialization handshake using the configured transport; a success banner confirms the handshake succeeded (an HTTP 200 from the local test endpoint only indicates the test result was returned). `Streamable HTTP` servers may legally return HTTP 405 on `GET` requests, so the test sends `POST` to initialize. For local `stdio` configurations, the test checks whether the command is available.
+After saving, click **Test connection** to verify your MCP configuration. For remote servers, WordAgent performs a real MCP initialization handshake using the configured transport; a success banner confirms the handshake succeeded (an HTTP 200 from the local test endpoint only indicates the test result was returned). `Streamable HTTP` servers may legally return HTTP 405 on `GET` requests, so the test sends `POST` to initialize. For manually added local `stdio` configurations, the test checks whether the command is available.
 
 ## Recommended MCP Servers (Ongoing)
 

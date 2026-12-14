@@ -1,27 +1,31 @@
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2;
-const ZOOM_STEP = 0.1;
+const ZOOM_STEP = 0.25;
 
 export const UI_ZOOM_EVENT = 'ui-zoom-change';
 
 let zoom = 1;
 
-function getStorageKey(host) {
+function getZoomContext(host) {
   const { hash = '', search = '', pathname = '' } = window.location || {};
   const route = hash.replace(/^#/, '');
   const queryIndex = route.indexOf('?');
   const params = new URLSearchParams(queryIndex >= 0 ? route.slice(queryIndex + 1) : search);
   const windowId = params.get('windowId');
   const panel = (route.split('?')[0] || pathname).split('/').filter(Boolean).pop();
+  // Word uses a memory router inside taskpane.html, WPS exposes the pane in its URL.
+  const isChat = panel === 'aichat' || (host === 'word' && pathname.endsWith('/taskpane.html'));
   // A page without an explicit owner keeps its zoom in memory only.
-  return windowId && panel ? `wence_${host}_ui_zoom:${windowId}:${panel}` : null;
+  const storageKey = windowId && panel ? `wence_${host}_ui_zoom:${windowId}:${panel}` : null;
+  return { storageKey, defaultZoom: isChat ? 1.25 : 1 };
 }
 
-function normalizeZoom(value) {
+function normalizeZoom(value, defaultZoom) {
   const number = Number(value);
+  // Keep legacy 10-point preferences and allow exact 25-point changes from them.
   return Number.isFinite(number) && number > 0
-    ? Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(number * 10) / 10))
-    : 1;
+    ? Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(number * 100) / 100))
+    : defaultZoom;
 }
 
 export function getUiZoom() {
@@ -43,7 +47,7 @@ export function getUiRect(element) {
 }
 
 export function installUiZoom(host = 'wps') {
-  const storageKey = getStorageKey(host);
+  const { storageKey, defaultZoom } = getZoomContext(host);
   const root = document.documentElement;
   const previousZoom = root.style.zoom;
   const viewportProperties = ['--ui-viewport-width', '--ui-viewport-height'];
@@ -58,7 +62,7 @@ export function installUiZoom(host = 'wps') {
   };
 
   const applyZoom = (value, persist = false) => {
-    const next = normalizeZoom(value);
+    const next = normalizeZoom(value, defaultZoom);
     const changed = next !== zoom;
     zoom = next;
     root.style.zoom = String(zoom);
@@ -82,8 +86,7 @@ export function installUiZoom(host = 'wps') {
     }
     // Prevent native browser zoom too, including when already at the limit.
     event.preventDefault();
-    // Windows and Linux CEF report different delta magnitudes/units. A wheel
-    // tick changes the scale by 10% on either platform, regardless of deltaMode.
+    // CEF wheel delta units vary by platform. Use only the direction for one step.
     applyZoom(zoom + (event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP), true);
   };
 

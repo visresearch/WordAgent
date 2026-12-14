@@ -32,6 +32,7 @@ from app.services.model_settings import (
     provider_key,
     save_model_parameters,
 )
+from app.services.tools import mcp_tools
 
 logger = get_logger(__name__)
 router = APIRouter()
@@ -100,12 +101,14 @@ async def get_settings():
                 data["temperature"] = _clamp_temperature(data.get("temperature", 0.5))
                 stored = await asyncio.to_thread(load_model_parameters)
                 data["providers"] = enrich_providers(data.get("providers", []), stored, data["temperature"])
-                return UserSettings(**data)
-        # 返回默认设置
-        return UserSettings()
+                settings = UserSettings(**data)
+        else:
+            settings = UserSettings()
     except Exception as e:
         logger.error(f"读取设置失败: {e}")
-        return UserSettings()
+        settings = UserSettings()
+    settings.mcpServers = mcp_tools.with_builtin_mcp(settings.mcpServers)
+    return settings
 
 
 @router.post("")
@@ -262,6 +265,14 @@ async def test_mcp_server(payload: MCPServerTestRequest):
             return {"success": False, "message": "服务器配置必须是 JSON 对象"}
 
         server_name = payload.name.strip() or str(config.get("name", "")).strip() or "未命名服务器"
+
+        if config.get("builtin") == mcp_tools.OPEN_WEBSEARCH:
+            try:
+                count = await mcp_tools.check_websearch_connection()
+                return {"success": True, "message": f"open-websearch 连接成功，已发现 {count} 个工具"}
+            except Exception as exc:
+                detail = _format_mcp_connection_error(exc, mcp_tools.WEBSEARCH_HANDSHAKE_TIMEOUT)
+                return {"success": False, "message": f"open-websearch 连接失败: {detail}"}
 
         # 优先按 URL 方式测试（SSE/HTTP MCP）
         url = str(config.get("url") or config.get("endpoint") or "").strip()

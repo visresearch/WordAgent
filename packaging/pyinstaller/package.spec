@@ -99,7 +99,20 @@ uv_executable = shutil.which("uv")
 if not uv_executable:
     raise FileNotFoundError("uv is required for installable Python plugins")
 
+websearch_dir = "resources/builtin_mcp/open-websearch"
+websearch_dist = os.path.join(backend_dir, websearch_dir, "dist")
+node_executable = os.path.join(websearch_dist, "node.exe" if sys.platform == "win32" else "node")
+if not os.path.isfile(node_executable):
+    raise FileNotFoundError(f"Build backend/{websearch_dir} with npm ci --ignore-scripts and npm run build first")
+for asset in ("open-websearch.mjs", "THIRD_PARTY_NOTICES.txt"):
+    datas.append(_data(os.path.join(websearch_dist, asset), websearch_dir))
+
 hiddenimports = [
+    # Imported dynamically by Agent Python_REPL queries.
+    "numpy",
+    "pandas",
+    "matplotlib.pyplot",
+    "seaborn",
     "uvicorn.logging",
     "uvicorn.loops",
     "uvicorn.loops.auto",
@@ -172,11 +185,11 @@ hiddenimports += collect_submodules("langgraph")
 a = Analysis(
     [os.path.join(backend_dir, "main.py")],
     pathex=[backend_dir],
-    binaries=[(uv_executable, "tools")],
+    binaries=[(uv_executable, "tools"), (node_executable, websearch_dir)],
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
-    hooksconfig={},
+    hooksconfig={"matplotlib": {"backends": ["Agg"]}},
     runtime_hooks=[],
     excludes=[
         "PySide6.QtWebEngineCore",
@@ -192,8 +205,6 @@ a = Analysis(
         "rapidocr_onnxruntime",
         "onnxruntime",
         "cv2",
-        "matplotlib",
-        "seaborn",
         "tkinter",
         "jupyter",
         "notebook",
@@ -248,6 +259,6 @@ coll = COLLECT(
     a.datas,
     strip=False,
     upx=True,
-    upx_exclude=[],
+    upx_exclude=["node", "node.exe"],
     name="wence_ai",
 )

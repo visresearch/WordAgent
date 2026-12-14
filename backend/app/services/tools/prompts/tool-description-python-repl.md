@@ -1,1 +1,1 @@
-Execute Python code supplied in `query` for calculations or small data transforms. Returns REPL output.
+Execute Python code in `query` for calculations, data transforms, and plots. Use `print()` for results. NumPy, pandas, Matplotlib and Seaborn are available. Use `print(save_chart(fig))` to export a Matplotlib figure as a PNG for `generate_document`.

@@ -6,7 +6,7 @@ import { getUiRect, getUiViewport, getUiZoom, installUiZoom, UI_ZOOM_EVENT } fro
 
 const STORAGE_KEY = 'wence_wps_ui_zoom:window-a:aichat';
 
-function page(t, storedValue, storageAvailable = true, location = { hash: '#/aichat?windowId=window-a' }) {
+function page(t, storedValue, storageAvailable = true, location = { hash: '#/aichat?windowId=window-a' }, host = 'wps') {
   const properties = new Map();
   const storage = new Map(storedValue === undefined ? [] : [[STORAGE_KEY, storedValue]]);
   const win = new EventTarget();
@@ -42,7 +42,7 @@ function page(t, storedValue, storageAvailable = true, location = { hash: '#/aic
   const previousDocument = globalThis.document;
   globalThis.window = win;
   globalThis.document = { documentElement: root };
-  const dispose = installUiZoom();
+  const dispose = installUiZoom(host);
   t.after(() => {
     dispose();
     globalThis.window = previousWindow;
@@ -58,11 +58,33 @@ function page(t, storedValue, storageAvailable = true, location = { hash: '#/aic
   };
 }
 
-test('Windows and Linux wheel deltas and units produce the same 10% zoom step', t => {
+test('new chat panes apply 125% before rendering without writing a preference', t => {
   const p = page(t);
+  assert.equal(p.root.style.zoom, '1.25');
+  assert.deepEqual(getUiViewport(), { width: 720, height: 480 });
+  assert.equal(p.storage.size, 0);
+});
+
+for (const [host, location, expected] of [
+  ['wps', { pathname: '/plugin/aichat', search: '?windowId=window-a' }, 1.25],
+  ['wps', { hash: '#/setting?windowId=window-a' }, 1],
+  ['wps', { hash: '#/templates' }, 1],
+  ['wps', { hash: '#/about' }, 1],
+  ['wps', { hash: '#/' }, 1],
+  ['word', { pathname: '/msoffice/taskpane.html' }, 1.25],
+  ['word', { pathname: '/msoffice/dialog.html', search: '?view=setting' }, 1]
+]) {
+  test(`${host} ${location.hash || location.pathname} defaults to ${expected * 100}%`, t => {
+    page(t, undefined, true, location, host);
+    assert.equal(getUiZoom(), expected);
+  });
+}
+
+test('Windows and Linux wheel deltas and units produce the same 25-point zoom step', t => {
+  const p = page(t, '1');
   for (const [deltaY, deltaMode] of [[-120, 0], [-100, 0], [-53, 0], [-3, 1], [-1, 2]]) {
     assert.equal(p.send('wheel', { ctrlKey: true, deltaY, deltaMode }).defaultPrevented, true);
-    assert.equal(getUiZoom(), 1.1);
+    assert.equal(getUiZoom(), 1.25);
     p.send('wheel', { ctrlKey: true, deltaY: -deltaY, deltaMode });
     assert.equal(getUiZoom(), 1);
   }
@@ -95,16 +117,16 @@ test('zoom stays within 50%-200%, suppresses native zoom at the limits, and Ctrl
 });
 
 test('Ctrl plus, equals, minus and keypad keys share the wheel zoom and limits', t => {
-  const p = page(t);
+  const p = page(t, '1');
   const keydown = values => p.send('keydown', values).defaultPrevented;
   for (const key of [{ key: '+', shiftKey: true }, { key: '=' }, { code: 'NumpadAdd', key: '+' }]) {
     assert.equal(keydown({ ctrlKey: true, ...key }), true);
   }
-  assert.equal(getUiZoom(), 1.3);
+  assert.equal(getUiZoom(), 1.75);
   assert.equal(keydown({ ctrlKey: true, key: '-' }), true);
   assert.equal(keydown({ ctrlKey: true, code: 'NumpadSubtract', key: '-' }), true);
-  assert.equal(getUiZoom(), 1.1);
-  assert.equal(p.storage.get(STORAGE_KEY), '1.1');
+  assert.equal(getUiZoom(), 1.25);
+  assert.equal(p.storage.get(STORAGE_KEY), '1.25');
   for (const modifiers of [{}, { ctrlKey: true, altKey: true }, { ctrlKey: true, metaKey: true }]) {
     assert.equal(keydown({ key: '+', ...modifiers }), false);
   }
@@ -137,32 +159,34 @@ test('saved pane zoom restores before rendering and ignores all external storage
 
 test('invalid saved values and storage failures do not break zoom', t => {
   const p = page(t, 'not-a-number', false);
-  assert.equal(getUiZoom(), 1);
+  assert.equal(getUiZoom(), 1.25);
   p.send('wheel', { ctrlKey: true, deltaY: -53 });
-  assert.equal(getUiZoom(), 1.1);
+  assert.equal(getUiZoom(), 1.5);
 });
 
-for (const [value, expected] of [['bad', 1], ['-5', 1], ['9', 2], ['0.1', 0.5]]) {
+for (const [value, expected] of [['bad', 1.25], ['-5', 1.25], ['1', 1], ['1.25', 1.25], ['9', 2], ['0.1', 0.5]]) {
   test(`saved pane zoom ${value} normalizes to ${expected}`, t => {
     page(t, value);
     assert.equal(getUiZoom(), expected);
   });
 }
 
-test('file-hosted panes resolve their owner from the URL query', t => {
-  const p = page(t, '1.5', true, { pathname: '/plugin/aichat', search: '?windowId=window-a' });
-  assert.equal(getUiZoom(), 1.5);
+test('file-hosted panes restore legacy zoom and change it by 25 points in both directions', t => {
+  const p = page(t, '1.2', true, { pathname: '/plugin/aichat', search: '?windowId=window-a' });
+  assert.equal(getUiZoom(), 1.2);
   p.send('wheel', { ctrlKey: true, deltaY: 53 });
-  assert.equal(p.storage.get(STORAGE_KEY), '1.4');
+  assert.equal(p.storage.get(STORAGE_KEY), '0.95');
+  p.send('keydown', { ctrlKey: true, key: '+' });
+  assert.equal(p.storage.get(STORAGE_KEY), '1.2');
 });
 
 test('panes without an owner do not use a shared zoom preference', t => {
-  const p = page(t, '1.5', true, { hash: '#/aichat' });
-  assert.equal(getUiZoom(), 1);
+  const p = page(t, '1.3', true, { hash: '#/aichat' });
+  assert.equal(getUiZoom(), 1.25);
   p.send('wheel', { ctrlKey: true, deltaY: -53 });
-  assert.equal(getUiZoom(), 1.1);
+  assert.equal(getUiZoom(), 1.5);
   assert.equal(p.storage.size, 1);
-  assert.equal(p.storage.get(STORAGE_KEY), '1.5');
+  assert.equal(p.storage.get(STORAGE_KEY), '1.3');
 });
 
 test('two WPS chat panes and settings zoom independently despite sharing localStorage', t => {
@@ -202,17 +226,18 @@ test('two WPS chat panes and settings zoom independently despite sharing localSt
   const a = open('window-a', 'aichat');
   const b = open('window-b', 'aichat');
   const settings = open('window-a', 'setting');
-  assert.deepEqual(panes.map(p => p.api.getUiZoom()), [1, 1, 1], 'old global preference is unused');
+  assert.deepEqual(panes.map(p => p.api.getUiZoom()), [1.25, 1.25, 1], 'old global preference is unused');
   send(a.win, 'wheel', { ctrlKey: true, deltaY: -120 });
-  assert.deepEqual(panes.map(p => p.api.getUiZoom()), [1.1, 1, 1]);
+  assert.deepEqual(panes.map(p => p.api.getUiZoom()), [1.5, 1.25, 1]);
   send(b.win, 'wheel', { ctrlKey: true, deltaY: 120 });
   send(settings.win, 'wheel', { ctrlKey: true, deltaY: -120 });
   send(settings.win, 'wheel', { ctrlKey: true, deltaY: -120 });
-  assert.deepEqual(panes.map(p => p.api.getUiZoom()), [1.1, 0.9, 1.2]);
+  assert.deepEqual(panes.map(p => p.api.getUiZoom()), [1.5, 1, 1.5]);
   send(a.win, 'keydown', { ctrlKey: true, key: '0' });
-  assert.deepEqual(panes.map(p => p.api.getUiZoom()), [1, 0.9, 1.2]);
-  assert.equal(open('window-b', 'aichat').api.getUiZoom(), 0.9);
-  assert.equal(open('window-a', 'setting').api.getUiZoom(), 1.2);
+  assert.deepEqual(panes.map(p => p.api.getUiZoom()), [1, 1, 1.5]);
+  assert.equal(open('window-b', 'aichat').api.getUiZoom(), 1);
+  assert.equal(open('window-a', 'aichat').api.getUiZoom(), 1);
+  assert.equal(open('window-a', 'setting').api.getUiZoom(), 1.5);
   assert.equal(open('window-b', 'setting').api.getUiZoom(), 1);
 });
 

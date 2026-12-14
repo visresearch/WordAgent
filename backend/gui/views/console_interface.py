@@ -1,11 +1,13 @@
 """终端界面 - 使用 qfluentwidgets 组件 + QWidget 基类
 
 核心思路：
-  OutputBuffer 在 QApplication 创建之前就替换 sys.stdout/stderr，
+  OutputBuffer 在后端服务启动前替换 sys.stdout/stderr，
   这样 uvicorn / logging 等拿到的 stream 引用也是我们的 wrapper。
   ConsoleInterface 通过 QTimer 以 100 ms 间隔轮询缓冲区并显示。
 """
 
+import atexit
+import os
 import sys
 import threading
 from collections import deque
@@ -49,6 +51,7 @@ class OutputBuffer:
             self._name = name
             self.original = original
             self.encoding = getattr(original, "encoding", "utf-8")
+            self._null_fd = None
 
         def write(self, text: str):
             if text:
@@ -64,7 +67,12 @@ class OutputBuffer:
         def fileno(self):
             if self.original:
                 return self.original.fileno()
-            raise OSError("no underlying fileno")
+            # Windowed Windows builds have no stderr. stdio MCP children need
+            # a real handle, but the GUI stream must stay flushable at exit.
+            if self._null_fd is None:
+                self._null_fd = os.open(os.devnull, os.O_WRONLY)
+                atexit.register(os.close, self._null_fd)
+            return self._null_fd
 
         def isatty(self):
             return False
