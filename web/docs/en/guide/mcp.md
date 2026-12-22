@@ -4,12 +4,6 @@ MCP (Model Context Protocol) is an open protocol that lets you connect **externa
 
 This page explains how to add third-party tools for WordAgent's built-in agent under **Settings → MCP** in the add-in. If you want external agents such as Codex to operate on WPS / Microsoft Word documents, see [External Agent Document MCP Server](./mcp-server) and start the service from the desktop app's **MCP Server** page.
 
-## Built-in web search
-
-The Windows, Linux and macOS packages include Node.js and `open-websearch`. In **Settings → MCP**, expand **open-websearch** and click **Test connection** to check the local stdio handshake and tool list. You can skip installing Node.js or running npx.
-
-Web search is enabled by default in Agent and Ask modes. Queries and URLs go to the relevant search engines and websites using your saved proxy settings. A successful local test does not guarantee network access. To turn search off, disable the entry and save your settings.
-
 ## What Is MCP?
 
 With MCP, the AI can invoke external tools such as:

@@ -1,4 +1,5 @@
 import { appearanceChanged, getAppearanceSnapshot, setAppearanceMode } from "../../shared/js/appearance.mjs";
+import { getInitialChatZoom, setInitialChatZoom } from "../../shared/js/uiZoom.mjs";
 
 const DIALOG_CONFIG = Object.freeze({
   setting: Object.freeze({ height: 75, width: 65 }),
@@ -21,6 +22,10 @@ export function createDialogUrl(view, baseUrl) {
 
   const url = new URL("dialog.html", baseUrl);
   url.searchParams.set("view", view);
+  const initialChatZoom = getInitialChatZoom();
+  if (view === "setting" && initialChatZoom) {
+    url.searchParams.set("initialChatZoom", String(initialChatZoom));
+  }
   const appearance = getAppearanceSnapshot();
   if (appearance) {
     url.searchParams.set("appearance", appearance.mode);
@@ -84,6 +89,10 @@ export function handleDialogMessage(
 
   if (message?.type === "set-appearance") {
     setAppearanceMode(message.mode);
+    return true;
+  }
+  if (message?.type === "set-initial-chat-zoom") {
+    setInitialChatZoom(message.value);
     return true;
   }
   if (message?.type !== OPEN_EXTERNAL_LINK_MESSAGE) {

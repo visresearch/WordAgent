@@ -50,6 +50,7 @@ from app.services.middleware.model_stream_retry import is_transient_model_error
 from app.services.middleware.notifying_summarization import MAX_CONTEXT_TOKENS
 from app.services.tools.tool_log import build_tool_json, set_current_tool_log
 from app.services.tools.callback import _current_stop_event
+from app.services.tools.python_tools import PythonTool
 from app.services.token_usage import normalize_usage_metadata
 from app.services.utils import try_init_langsmith
 
@@ -411,8 +412,18 @@ async def process_writing_request_stream(
     else:
         mcp_tools = []
         mcp_failed_servers = []
+    base_tools = get_base_tools_for_mode(mode)
+    # Preserve native tools when a server publishes a tool with the same name.
+    used_names = {t.name for t in base_tools}
+    for index, tool in enumerate(mcp_tools):
+        name = tool.name
+        while name in used_names:
+            name = f"mcp_{name}"
+        if name != tool.name:
+            mcp_tools[index] = tool.model_copy(update={"name": name})
+        used_names.add(name)
     mcp_tool_names = {t.name for t in mcp_tools}
-    tools = get_base_tools_for_mode(mode) + mcp_tools
+    tools = base_tools + mcp_tools
     logger.debug(f"[Agent] 已注册 {len(tools)} 个业务工具，中间件将追加 write_todos")
     logger.debug(f"[Agent] 工具列表: {[t.name for t in tools]}")
 
@@ -916,3 +927,6 @@ async def process_writing_request_stream(
                 await stream_task
         if chat_id:
             unregister_stop_event(chat_id, stop_event)
+        for tool in base_tools:
+            if isinstance(tool, PythonTool) and tool.is_running:
+                await asyncio.to_thread(tool.close)

@@ -74,7 +74,6 @@ _AGENT_LOGGERS = (
     "langchain_core",
     "langchain_openai",
     "langchain_anthropic",
-    "langchain_experimental",
     "langchain_mcp_adapters",
     "langgraph",
     "openai",

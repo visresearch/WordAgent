@@ -103,6 +103,38 @@ def test_two_windows_stream_and_route_tool_results_independently(server):
     ]
 
 
+def test_parallel_mcp_results_saved_with_their_own_arguments(server, monkeypatch):
+    client, persisted = server
+
+    async def stream(**kwargs):
+        for key in ("a", "b", "c"):
+            call = {"type": "mcp_tool_call", "toolName": "search", "toolCallId": key, "args": {"query": key}}
+            yield f"data: {json.dumps(call)}\n\n"
+        for key in ("b", "a", "c"):
+            result = {
+                "type": "mcp_tool_result",
+                "toolName": "search",
+                "toolCallId": key,
+                "outputPreview": key,
+                "isError": key == "b",
+            }
+            yield f"data: {json.dumps(result)}\n\n"
+        yield 'data: {"type":"text","content":"done"}\n\n'
+        yield "data: [DONE]\n\n"
+
+    monkeypatch.setattr(chat, "single_agent_stream", stream)
+    with client.websocket_connect("/api/chat/ws") as socket:
+        socket.send_json(turn())
+        events = receive_done(socket)
+    assert [e["toolCallId"] for e in events if e["type"] == "mcp_tool_result"] == ["b", "a", "c"]
+    parts = [part for part in persisted[0]["content_parts"] if part["type"] == "mcp"]
+    assert [(json.loads(p["argsText"])["query"], p["outputText"], p["isError"]) for p in parts] == [
+        ("a", "a", False),
+        ("b", "b", True),
+        ("c", "c", False),
+    ]
+
+
 def test_list_document_response_is_routed_to_its_waiting_chat(server):
     client, persisted = server
     request = turn(message="list documents")
@@ -261,9 +293,14 @@ def test_python_tool_namespaces_are_not_shared_between_requests():
 
     first = next(tool for tool in get_base_tools_for_mode("agent") if tool.name == "Python_REPL")
     second = next(tool for tool in get_base_tools_for_mode("agent") if tool.name == "Python_REPL")
-    assert first.python_repl is not second.python_repl
-    first.python_repl.globals["owner"] = "first"
-    assert "owner" not in second.python_repl.globals
+    try:
+        first.invoke({"query": "owner = 'first'"})
+        second.invoke({"query": "owner = 'second'"})
+        assert first.invoke({"query": "print(owner)"}) == "first\n"
+        assert second.invoke({"query": "print(owner)"}) == "second\n"
+    finally:
+        first.close()
+        second.close()
 
 
 def test_cancel_waits_for_native_async_stream_cleanup(monkeypatch):

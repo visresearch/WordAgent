@@ -16,9 +16,6 @@
   English | <a href="README.zh-CN.md">中文文档</a>
 </p>
 
-> [!caution]
-> If the WPS add-in freezes on recent Windows versions, switch the window management mode to multi-component mode in Settings. See [issue #1](https://github.com/visresearch/WordAgent/issues/1) for details.
-
 ## 1. Project Overview
 
 This project is an AI-assisted writing system based on an agent workflow: **WenCe AI**. After installing the **add-in** in office software such as **WPS or Microsoft Word**, users can interact with the AI agent through natural language to get **writing suggestions**, **content generation**, **structure optimization**, and more.

@@ -99,16 +99,8 @@ uv_executable = shutil.which("uv")
 if not uv_executable:
     raise FileNotFoundError("uv is required for installable Python plugins")
 
-websearch_dir = "resources/builtin_mcp/open-websearch"
-websearch_dist = os.path.join(backend_dir, websearch_dir, "dist")
-node_executable = os.path.join(websearch_dist, "node.exe" if sys.platform == "win32" else "node")
-if not os.path.isfile(node_executable):
-    raise FileNotFoundError(f"Build backend/{websearch_dir} with npm ci --ignore-scripts and npm run build first")
-for asset in ("open-websearch.mjs", "THIRD_PARTY_NOTICES.txt"):
-    datas.append(_data(os.path.join(websearch_dist, asset), websearch_dir))
-
 hiddenimports = [
-    # Imported dynamically by Agent Python_REPL queries.
+    # Imported by the Python worker's numerical and chart APIs.
     "numpy",
     "pandas",
     "matplotlib.pyplot",
@@ -143,7 +135,6 @@ hiddenimports = [
     "langchain_core",
     "langchain_openai",
     "langchain_anthropic",
-    "langchain_community",
     "langgraph",
     "dotenv",
     "PySide6.QtCharts",
@@ -185,7 +176,7 @@ hiddenimports += collect_submodules("langgraph")
 a = Analysis(
     [os.path.join(backend_dir, "main.py")],
     pathex=[backend_dir],
-    binaries=[(uv_executable, "tools"), (node_executable, websearch_dir)],
+    binaries=[(uv_executable, "tools")],
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],

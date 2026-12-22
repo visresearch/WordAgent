@@ -115,11 +115,6 @@ def get_builtin_skills_dir() -> Path:
     return Path(override_dir) if override_dir else _bundled_resources_dir() / "builtin_skills"
 
 
-def get_builtin_mcp_dir() -> Path:
-    """获取随应用发布的内置 MCP 资源目录。"""
-    return _bundled_resources_dir() / "builtin_mcp"
-
-
 def get_user_settings_file() -> Path:
     """获取用户设置文件路径（固定在 wence_data 目录）"""
     new_dir = get_wence_data_dir()

@@ -32,7 +32,7 @@ from app.services.model_settings import (
     provider_key,
     save_model_parameters,
 )
-from app.services.tools import mcp_tools
+from app.services.tools.mcp_tools import user_mcp_servers
 
 logger = get_logger(__name__)
 router = APIRouter()
@@ -102,12 +102,12 @@ async def get_settings():
                 stored = await asyncio.to_thread(load_model_parameters)
                 data["providers"] = enrich_providers(data.get("providers", []), stored, data["temperature"])
                 settings = UserSettings(**data)
+                settings.mcpServers = user_mcp_servers(settings.mcpServers)
         else:
             settings = UserSettings()
     except Exception as e:
         logger.error(f"读取设置失败: {e}")
         settings = UserSettings()
-    settings.mcpServers = mcp_tools.with_builtin_mcp(settings.mcpServers)
     return settings
 
 
@@ -127,6 +127,8 @@ async def save_settings(settings: UserSettings):
         # 合并：只用实际传入的字段覆盖，未传入的保留原值
         updates = settings.model_dump(exclude_unset=True)
         merged = {**existing_data, **updates}
+        if isinstance(merged.get("mcpServers"), list):
+            merged["mcpServers"] = user_mcp_servers(merged["mcpServers"])
         merged.pop("proofreadMode", None)
         merged["temperature"] = _clamp_temperature(merged.get("temperature", 0.5))
 
@@ -265,14 +267,6 @@ async def test_mcp_server(payload: MCPServerTestRequest):
             return {"success": False, "message": "服务器配置必须是 JSON 对象"}
 
         server_name = payload.name.strip() or str(config.get("name", "")).strip() or "未命名服务器"
-
-        if config.get("builtin") == mcp_tools.OPEN_WEBSEARCH:
-            try:
-                count = await mcp_tools.check_websearch_connection()
-                return {"success": True, "message": f"open-websearch 连接成功，已发现 {count} 个工具"}
-            except Exception as exc:
-                detail = _format_mcp_connection_error(exc, mcp_tools.WEBSEARCH_HANDSHAKE_TIMEOUT)
-                return {"success": False, "message": f"open-websearch 连接失败: {detail}"}
 
         # 优先按 URL 方式测试（SSE/HTTP MCP）
         url = str(config.get("url") or config.get("endpoint") or "").strip()

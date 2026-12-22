@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from app.services.agent.tools import get_base_tools_for_mode
-from app.services.tools import python_tools
+from app.services.python_sandbox.worker import render_chart
 from app.services.tools.document_tools import _ensure_image_payload_shape
 from app.services.tools.schemas import DocumentOutput
 
@@ -28,7 +28,10 @@ sns.lineplot(data=data, x="x", y="y", ax=ax)
 print(save_chart(fig))
 assert not plt.fignum_exists(fig.number)
 """
-    url = asyncio.run(tool.ainvoke({"query": query})).strip()
+    try:
+        url = asyncio.run(tool.ainvoke({"query": query})).strip()
+    finally:
+        tool.close()
     assert re.fullmatch(r"temp/image_[0-9a-f]{64}\.png", url), url
     path = tmp_path / "project" / url
     with Image.open(path) as image:
@@ -49,15 +52,15 @@ assert not plt.fignum_exists(fig.number)
 def test_save_chart_closes_only_exported_figure_on_error(monkeypatch):
     import matplotlib.pyplot as plt
 
-    def fail_save(content, media_type):
-        raise OSError("Storage unavailable")
+    def fail_save(*args, **kwargs):
+        raise OSError("Encoding failed")
 
-    monkeypatch.setattr(python_tools, "save_image_bytes", fail_save)
     other = plt.figure()
     try:
         fig = plt.figure()
-        with pytest.raises(OSError, match="Storage unavailable"):
-            python_tools._save_chart(fig)
+        monkeypatch.setattr(fig, "savefig", fail_save)
+        with pytest.raises(OSError, match="Encoding failed"):
+            render_chart(fig)
         assert not plt.fignum_exists(fig.number)
         assert plt.fignum_exists(other.number)
     finally:

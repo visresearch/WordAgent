@@ -91,6 +91,7 @@ import ChatInput from './ChatInput.vue';
 import SessionPane from './SessionPane.vue';
 import { sessionState } from '../../sessionState.js';
 import { getUiViewport, UI_ZOOM_EVENT } from '../../../../shared/js/uiZoom.mjs';
+import { applyToolEvent } from '../../../../shared/js/toolParts.mjs';
 import { chatState } from '../../chatState.js';
 import { t } from '../../i18n/index.js';
 
@@ -328,86 +329,6 @@ export default {
         }
       }
       return null;
-    },
-
-    _formatMcpText(value) {
-      if (value === null || value === undefined) {
-        return "";
-      }
-
-      let raw = "";
-      if (typeof value === "string") {
-        raw = value;
-      } else {
-        try {
-          raw = JSON.stringify(value, null, 2);
-        } catch (e) {
-          raw = String(value);
-        }
-      }
-
-      return raw;
-    },
-
-    _upsertMcpCallPart(msg, toolName, argsPayload = null) {
-      if (!msg.contentParts) {
-        msg.contentParts = [];
-      }
-
-      const safeToolName = toolName || "unknown_tool";
-      const argsText = this._formatMcpText(argsPayload);
-
-      const lastPart = msg.contentParts.length > 0 ? msg.contentParts[msg.contentParts.length - 1] : null;
-      if (
-        lastPart &&
-        lastPart.type === "mcp" &&
-        lastPart.toolName === safeToolName &&
-        !lastPart.completed
-      ) {
-        if (!lastPart.argsText && argsText) {
-          lastPart.argsText = argsText;
-        }
-        return;
-      }
-
-      msg.contentParts.push({
-        type: "mcp",
-        toolName: safeToolName,
-        preview: t('chat.callMcp', { name: safeToolName }),
-        argsText: argsText || t('chat.noArguments'),
-        outputText: t('chat.mcpWaiting'),
-        completed: false,
-        isError: false,
-      });
-    },
-
-    _attachMcpResultPart(msg, toolName, outputPreview, isError = false) {
-      if (!msg.contentParts) {
-        msg.contentParts = [];
-      }
-
-      const safeToolName = toolName || "unknown_tool";
-      const outputText = this._formatMcpText(outputPreview);
-
-      for (let i = msg.contentParts.length - 1; i >= 0; i--) {
-        const part = msg.contentParts[i];
-        if (part.type === "mcp" && part.toolName === safeToolName && !part.completed) {
-          part.outputText = outputText || t('chat.noOutput');
-          part.completed = true;
-          part.isError = !!isError;
-          return;
-        }
-      }
-
-      msg.contentParts.push({
-        type: "mcp",
-        toolName: safeToolName,
-        preview: t('chat.callMcp', { name: safeToolName }),
-        argsText: t('chat.unknownArguments'),
-        outputText: outputText || t('chat.noOutput'),
-        completed: true,
-        isError: !!isError,
-      });
     },
 
     toggleThinking(index) {
@@ -1587,13 +1508,8 @@ export default {
         return;
       }
 
-      if (data.type === "mcp_tool_call") {
-        this._upsertMcpCallPart(msg, data.toolName, data.args);
-        return;
-      }
-
-      if (data.type === "mcp_tool_result") {
-        this._attachMcpResultPart(msg, data.toolName, data.outputPreview, data.isError);
+      if (data.type === 'mcp_tool_call' || data.type === 'mcp_tool_result') {
+        applyToolEvent(msg, data, t);
         return;
       }
 
@@ -1622,7 +1538,7 @@ export default {
               // 保留原始字符串
             }
           }
-          this._upsertMcpCallPart(msg, toolName, argsPayload || null);
+          applyToolEvent(msg, { type: 'mcp_tool_call', toolName, args: argsPayload }, t);
           return;
         }
 

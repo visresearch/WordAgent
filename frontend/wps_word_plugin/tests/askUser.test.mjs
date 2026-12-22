@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { applyToolEvent } from '../../shared/js/toolParts.mjs';
 import { readFileSync } from 'node:fs';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
@@ -92,8 +93,8 @@ function chatPane(t, apiOverrides = {}) {
     getSession: async () => ({ success: true, data: { pendingQuestion: null } }),
     ...apiOverrides
   };
-  const pane = new Function('api', 't', 'ChatMessages', 'ChatInput', 'SessionPane', 'sessionState',
-    paneScript.replace('export default', 'return'))(api, key => key, {}, {}, {}, {});
+  const pane = new Function('applyToolEvent', 'api', 't', 'ChatMessages', 'ChatInput', 'SessionPane', 'sessionState',
+    paneScript.replace('export default', 'return'))(applyToolEvent, api, key => key, {}, {}, {}, {});
   const container = { scrollTop: 42 };
   const vm = {
     ...pane.data(), currentSessionId: 'session-a', scrollCalls: 0,
@@ -167,6 +168,23 @@ test('session creation and uploads reserve the pane before the first await', asy
   assert.equal(streams.length, 0);
 });
 const pendingQuestion = () => ({ type: 'ask_user', questions: [{ id: 'i:0', question: '采用哪种风格？', options: ['正式', '轻松'] }] });
+test('parallel MCP calls retain their own arguments, results and errors', t => {
+  const { vm, streams } = chatPane(t);
+  vm._sendStreamRequest('调研', null);
+  const { onMessage } = streams[0];
+  const toolName = 'mcp_search';
+  for (const id of ['a', 'b', 'c']) {
+    onMessage({ type: 'mcp_tool_call', toolName, toolCallId: id, args: { query: id } });
+  }
+  for (const id of ['b', 'a', 'c']) {
+    onMessage({ type: 'mcp_tool_result', toolName, toolCallId: id, outputPreview: id, isError: id === 'b' });
+  }
+  const parts = vm.messages[0].contentParts.filter(part => part.type === 'mcp');
+  assert.deepEqual(parts.map(p => [JSON.parse(p.argsText).query, p.outputText, p.isError]), [
+    ['a', 'a', false], ['b', 'b', true], ['c', 'c', false]
+  ]);
+});
+
 function pauseWithHistory(vm, streams) {
   vm._sendStreamRequest('整理文档', null);
   const events = streams[0];

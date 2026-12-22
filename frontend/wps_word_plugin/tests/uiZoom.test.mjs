@@ -2,15 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { getUiRect, getUiViewport, getUiZoom, installUiZoom, UI_ZOOM_EVENT } from '../../shared/js/uiZoom.mjs';
+import {
+  CHAT_ZOOM_OPTIONS, getInitialChatZoom, getUiRect, getUiViewport, getUiZoom,
+  installUiZoom, setInitialChatZoom, UI_ZOOM_EVENT
+} from '../../shared/js/uiZoom.mjs';
 
 const STORAGE_KEY = 'wence_wps_ui_zoom:window-a:aichat';
 
-function page(t, storedValue, storageAvailable = true, location = { hash: '#/aichat?windowId=window-a' }, host = 'wps') {
+function page(t, storedValue, storageAvailable = true, location = { hash: '#/aichat?windowId=window-a' }, host = 'wps', hostApi = {}) {
   const properties = new Map();
   const storage = new Map(storedValue === undefined ? [] : [[STORAGE_KEY, storedValue]]);
   const win = new EventTarget();
   Object.assign(win, {
+    ...hostApi,
     innerWidth: 900,
     innerHeight: 600,
     location,
@@ -60,12 +64,16 @@ function page(t, storedValue, storageAvailable = true, location = { hash: '#/aic
 
 test('new chat panes apply 125% before rendering without writing a preference', t => {
   const p = page(t);
+  assert.deepEqual(CHAT_ZOOM_OPTIONS, [1, 1.25, 1.5]);
+  assert.equal(getInitialChatZoom(), 1.25);
   assert.equal(p.root.style.zoom, '1.25');
   assert.deepEqual(getUiViewport(), { width: 720, height: 480 });
   assert.equal(p.storage.size, 0);
 });
 
 for (const [host, location, expected] of [
+  ['wps', { pathname: '/jsplugindir/index.html' }, 1.25],
+  ['wps', { pathname: '/jsplugindir/', hash: '#/' }, 1.25],
   ['wps', { pathname: '/plugin/aichat', search: '?windowId=window-a' }, 1.25],
   ['wps', { hash: '#/setting?windowId=window-a' }, 1],
   ['wps', { hash: '#/templates' }, 1],
@@ -79,6 +87,12 @@ for (const [host, location, expected] of [
     assert.equal(getUiZoom(), expected);
   });
 }
+
+test('the native WPS ribbon stays at 100% on the same URL as the browser chat entry', t => {
+  page(t, undefined, true, { pathname: '/jsplugindir/index.html' }, 'wps', { Application: {} });
+  setInitialChatZoom(1.5);
+  assert.equal(getUiZoom(), 1);
+});
 
 test('Windows and Linux wheel deltas and units produce the same 25-point zoom step', t => {
   const p = page(t, '1');
@@ -99,7 +113,7 @@ test('Windows and Linux wheel deltas and units produce the same 25-point zoom st
   }
 });
 
-test('zoom stays within 50%-200%, suppresses native zoom at the limits, and Ctrl+0 resets it', t => {
+test('zoom stays within 75%-200%, suppresses native zoom at the limits, and Ctrl+0 resets it', t => {
   const p = page(t);
   for (let n = 0; n < 30; n++) {
     assert.equal(p.send('wheel', { ctrlKey: true, deltaY: -53 }).defaultPrevented, true);
@@ -108,9 +122,9 @@ test('zoom stays within 50%-200%, suppresses native zoom at the limits, and Ctrl
   for (let n = 0; n < 30; n++) {
     assert.equal(p.send('wheel', { ctrlKey: true, deltaY: 53 }).defaultPrevented, true);
   }
-  assert.equal(getUiZoom(), 0.5);
+  assert.equal(getUiZoom(), 0.75);
   assert.equal(p.send('keydown', { key: '0' }).defaultPrevented, false);
-  assert.equal(getUiZoom(), 0.5);
+  assert.equal(getUiZoom(), 0.75);
   assert.equal(p.send('keydown', { ctrlKey: true, key: '0', code: 'Numpad0' }).defaultPrevented, true);
   assert.equal(getUiZoom(), 1);
   assert.equal(p.storage.get(STORAGE_KEY), '1');
@@ -131,10 +145,10 @@ test('Ctrl plus, equals, minus and keypad keys share the wheel zoom and limits',
     assert.equal(keydown({ key: '+', ...modifiers }), false);
   }
   for (let n = 0; n < 20; n++) assert.equal(keydown({ ctrlKey: true, key: '-' }), true);
-  assert.equal(getUiZoom(), 0.5);
+  assert.equal(getUiZoom(), 0.75);
 });
 
-test('saved pane zoom restores before rendering and ignores all external storage events', t => {
+test('saved pane zoom restores before rendering and ignores other panes’ manual adjustments', t => {
   const p = page(t, '1.5');
   assert.equal(getUiZoom(), 1.5);
   assert.equal(p.root.style.zoom, '1.5');
@@ -162,9 +176,12 @@ test('invalid saved values and storage failures do not break zoom', t => {
   assert.equal(getUiZoom(), 1.25);
   p.send('wheel', { ctrlKey: true, deltaY: -53 });
   assert.equal(getUiZoom(), 1.5);
+  setInitialChatZoom(1);
+  assert.equal(getInitialChatZoom(), 1);
+  assert.equal(getUiZoom(), 1);
 });
 
-for (const [value, expected] of [['bad', 1.25], ['-5', 1.25], ['1', 1], ['1.25', 1.25], ['9', 2], ['0.1', 0.5]]) {
+for (const [value, expected] of [['bad', 1.25], ['-5', 1.25], ['1', 1], ['1.25', 1.25], ['9', 2], ['0.5', 0.75], ['0.1', 0.75]]) {
   test(`saved pane zoom ${value} normalizes to ${expected}`, t => {
     page(t, value);
     assert.equal(getUiZoom(), expected);
@@ -189,7 +206,7 @@ test('panes without an owner do not use a shared zoom preference', t => {
   assert.equal(p.storage.get(STORAGE_KEY), '1.3');
 });
 
-test('two WPS chat panes and settings zoom independently despite sharing localStorage', t => {
+function sharedPages(t) {
   const source = readFileSync(new URL('../../shared/js/uiZoom.mjs', import.meta.url), 'utf8').replace(/^export /gm, '');
   const storage = new Map([['wence_wps_ui_zoom', '1.8']]);
   const panes = [];
@@ -215,7 +232,7 @@ test('two WPS chat panes and settings zoom independently despite sharing localSt
       }
     });
     // Each WPS WebView has its own JS realm but shares the same origin storage.
-    const api = runInNewContext(`${source}\n({ installUiZoom, getUiZoom });`, {
+    const api = runInNewContext(`${source}\n({ installUiZoom, getUiZoom, getInitialChatZoom, setInitialChatZoom });`, {
       window: win, document: { documentElement: root }, Event, URLSearchParams
     });
     t.after(api.installUiZoom());
@@ -223,6 +240,11 @@ test('two WPS chat panes and settings zoom independently despite sharing localSt
     panes.push(pane);
     return pane;
   }
+  return { open, panes, send, storage };
+}
+
+test('two WPS chat panes and settings zoom independently despite sharing localStorage', t => {
+  const { open, panes, send } = sharedPages(t);
   const a = open('window-a', 'aichat');
   const b = open('window-b', 'aichat');
   const settings = open('window-a', 'setting');
@@ -239,6 +261,39 @@ test('two WPS chat panes and settings zoom independently despite sharing localSt
   assert.equal(open('window-a', 'aichat').api.getUiZoom(), 1);
   assert.equal(open('window-a', 'setting').api.getUiZoom(), 1.5);
   assert.equal(open('window-b', 'setting').api.getUiZoom(), 1);
+});
+
+test('selecting an initial zoom overrides old chat zoom, leaving settings and manual zoom independent', t => {
+  const { open, send, storage } = sharedPages(t);
+  storage.set(STORAGE_KEY, '0.5');
+  const chat = open('window-a', 'aichat');
+  const settings = open('window-a', 'setting');
+  assert.equal(chat.api.getUiZoom(), 0.75);
+  assert.equal(settings.api.getInitialChatZoom(), 1.25);
+  for (const value of [1.25, 1, 1.5]) {
+    settings.api.setInitialChatZoom(value);
+    assert.equal(chat.api.getUiZoom(), value);
+    assert.equal(settings.api.getUiZoom(), 1);
+    assert.equal(open('window-a', 'aichat').api.getUiZoom(), value);
+  }
+  send(chat.win, 'keydown', { ctrlKey: true, key: '-' });
+  assert.equal(chat.api.getUiZoom(), 1.25);
+  assert.equal(chat.api.getInitialChatZoom(), 1.5);
+  assert.equal(open('window-a', 'aichat').api.getUiZoom(), 1.5);
+  assert.equal(open('window-b', 'aichat').api.getUiZoom(), 1.5);
+  assert.equal(open('window-b', 'setting').api.getInitialChatZoom(), 1.5);
+  assert.equal(open('window-a', 'templates').api.getUiZoom(), 1);
+});
+
+test('unsupported initial zoom levels and other hosts cannot change chat zoom', t => {
+  const { open, storage } = sharedPages(t);
+  storage.set('wence_wps_initial_chat_zoom', '0.75');
+  storage.set('wence_word_initial_chat_zoom', '1.5');
+  const chat = open('window-a', 'aichat');
+  const settings = open('window-a', 'setting');
+  for (const value of [0.75, 1.2, 2, 'bad', null]) settings.api.setInitialChatZoom(value);
+  assert.equal(chat.api.getUiZoom(), 1.25);
+  assert.equal(settings.api.getInitialChatZoom(), 1.25);
 });
 
 test('popup rectangles use layout coordinates in legacy and modern CEF at high DPI', t => {

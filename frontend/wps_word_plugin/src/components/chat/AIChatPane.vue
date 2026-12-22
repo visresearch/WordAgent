@@ -84,6 +84,7 @@ import SessionPane from './SessionPane.vue';
 import { sessionState } from '../../sessionState.js';
 import { t } from '../../i18n/index.js';
 import { getUiViewport, UI_ZOOM_EVENT } from '../../../../shared/js/uiZoom.mjs';
+import { applyToolEvent } from '../../../../shared/js/toolParts.mjs';
 
 export default {
   name: 'AIChatPane',
@@ -488,86 +489,6 @@ export default {
         preview: this._buildGeneratedDocumentPreview(paragraphCount, tableCount)
       };
       this.pendingDocumentMsg = insertions[insertions.length - 1]?.msg || null;
-    },
-
-    _formatMcpText(value) {
-      if (value === null || value === undefined) {
-        return '';
-      }
-
-      let raw = '';
-      if (typeof value === 'string') {
-        raw = value;
-      } else {
-        try {
-          raw = JSON.stringify(value, null, 2);
-        } catch (e) {
-          raw = String(value);
-        }
-      }
-
-      return raw;
-    },
-
-    _upsertMcpCallPart(msg, toolName, argsPayload = null) {
-      if (!msg.contentParts) {
-        msg.contentParts = [];
-      }
-
-      const safeToolName = toolName || 'unknown_tool';
-      const argsText = this._formatMcpText(argsPayload);
-
-      const lastPart = msg.contentParts.length > 0 ? msg.contentParts[msg.contentParts.length - 1] : null;
-      if (
-        lastPart &&
-        lastPart.type === 'mcp' &&
-        lastPart.toolName === safeToolName &&
-        !lastPart.completed
-      ) {
-        if (!lastPart.argsText && argsText) {
-          lastPart.argsText = argsText;
-        }
-        return;
-      }
-
-      msg.contentParts.push({
-        type: 'mcp',
-        toolName: safeToolName,
-        preview: t('chat.callMcp', { name: safeToolName }),
-        argsText: argsText || t('chat.noArguments'),
-        outputText: t('chat.mcpWaiting'),
-        completed: false,
-        isError: false
-      });
-    },
-
-    _attachMcpResultPart(msg, toolName, outputPreview, isError = false) {
-      if (!msg.contentParts) {
-        msg.contentParts = [];
-      }
-
-      const safeToolName = toolName || 'unknown_tool';
-      const outputText = this._formatMcpText(outputPreview);
-
-      for (let i = msg.contentParts.length - 1; i >= 0; i--) {
-        const part = msg.contentParts[i];
-        if (part.type === 'mcp' && part.toolName === safeToolName && !part.completed) {
-          part.outputText = outputText || t('chat.noOutput');
-          part.completed = true;
-          part.isError = !!isError;
-          return;
-        }
-      }
-
-      msg.contentParts.push({
-        type: 'mcp',
-        toolName: safeToolName,
-        preview: t('chat.callMcp', { name: safeToolName }),
-        argsText: t('chat.unknownArguments'),
-        outputText: outputText || t('chat.noOutput'),
-        completed: true,
-        isError: !!isError
-      });
     },
 
     /**
@@ -1958,22 +1879,12 @@ export default {
         return;
       }
 
-      if (data.type === 'mcp_tool_call') {
-        this._upsertMcpCallPart(msg, data.toolName, data.args);
+      if (data.type === 'mcp_tool_call' || data.type === 'mcp_tool_result') {
+        applyToolEvent(msg, data, t);
         this.scrollToBottom();
         return;
       }
 
-      if (data.type === 'mcp_tool_result') {
-        this._attachMcpResultPart(
-          msg,
-          data.toolName,
-          data.outputPreview,
-          data.isError
-        );
-        this.scrollToBottom();
-        return;
-      }
       // 其他消息类型：text, json, status, thinking 等
       if (data.type === 'thinking' && data.content) {
         if (!msg.thinkingStartTime) {
@@ -2001,7 +1912,7 @@ export default {
               // 保留原始字符串
             }
           }
-          this._upsertMcpCallPart(msg, toolName, argsPayload || null);
+          applyToolEvent(msg, { type: 'mcp_tool_call', toolName, args: argsPayload }, t);
           this.scrollToBottom();
           return;
         }

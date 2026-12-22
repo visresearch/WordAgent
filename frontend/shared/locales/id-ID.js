@@ -47,6 +47,7 @@ export default {
     appearanceModes: { light: 'Terang', dark: 'Gelap', host: 'Ikuti {host}' },
     title: 'Pengaturan dasar', subtitle: 'Konfigurasikan perilaku saat startup dan mode tampilan', language: 'Bahasa antarmuka',
     simplifiedChinese: '简体中文', english: 'English', indonesian: 'Bahasa Indonesia', japanese: 'Bahasa Jepang', korean: 'Bahasa Korea', vietnamese: 'Bahasa Vietnam',
+    initialChatZoom: 'Zoom awal panel AI',
     showPanel: 'Tampilkan panel AI saat startup', proxy: 'Proxy jaringan',
     proxyTitle: 'Proxy jaringan', proxyDesc: 'Konfigurasikan server proxy untuk permintaan HTTP/HTTPS',
     proxySubtitle: 'Konfigurasikan server proxy untuk permintaan HTTP/HTTPS', enableProxy: 'Aktifkan proxy',
@@ -83,7 +84,6 @@ export default {
     credentialsRequired: 'Masukkan API key dan base URL terlebih dahulu', fetchFailed: 'Gagal mengambil model: {error}', checkConfig: 'Periksa konfigurasi'
   },
   mcp: {
-    builtin: 'Bawaan', websearchDescription: 'Cari dan baca halaman web melalui layanan stdio lokal. Node.js sudah disertakan. Kata kunci dan URL dikirim ke mesin pencari atau situs terkait.',
     title: 'Konfigurasi server MCP', subtitle: 'Klik kartu server untuk membuka dan mengedit', add: 'Tambah server', addServer: 'Tambah server',
     empty: 'Belum ada server MCP. Gunakan “Tambah server” untuk memulai.', unnamed: 'Server tanpa nama', toggle: 'Aktifkan atau nonaktifkan server MCP',
     name: 'Nama server', serverName: 'Nama server', namePlaceholder: 'Contoh: local-filesystem', config: 'Konfigurasi server (JSON)',

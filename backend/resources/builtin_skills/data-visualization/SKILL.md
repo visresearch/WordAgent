@@ -40,7 +40,7 @@ Chart selection guidance, Python visualization code patterns, design principles,
 
 ### Exporting a chart for Word or WPS
 
-Use `Python_REPL` in Agent mode. Create a new figure for each chart. Finish with `print(save_chart(fig))` to export a PNG and close that figure. Use the printed path unchanged as the image run's `url` in `generate_document`. Set only the width in points (for example, 360 for a standard page) so the editor preserves the aspect ratio. Use a centered paragraph and include meaningful `altText`.
+Use `Python_REPL` in Agent mode. Its restricted Python subset supports calculations on in-memory data. Read files through the dedicated file tools. Create a new figure for each chart. Finish with `print(save_chart(fig))` to export a PNG and close that figure. Use the printed path unchanged as the image run's `url` in `generate_document`. Set only the width in points (for example, 360 for a standard page) so the editor preserves the aspect ratio. Use a centered paragraph and include meaningful `altText`.
 
 ### Function Curve
 
@@ -188,34 +188,15 @@ print(save_chart(fig))
 
 ### Number Formatting Helpers
 
-```python
-def format_number(val, format_type='number'):
-    """Format numbers for chart labels."""
-    if format_type == 'currency':
-        if abs(val) >= 1e9:
-            return f'${val/1e9:.1f}B'
-        elif abs(val) >= 1e6:
-            return f'${val/1e6:.1f}M'
-        elif abs(val) >= 1e3:
-            return f'${val/1e3:.1f}K'
-        else:
-            return f'${val:,.0f}'
-    elif format_type == 'percent':
-        return f'{val:.1f}%'
-    elif format_type == 'number':
-        if abs(val) >= 1e9:
-            return f'{val/1e9:.1f}B'
-        elif abs(val) >= 1e6:
-            return f'{val/1e6:.1f}M'
-        elif abs(val) >= 1e3:
-            return f'{val/1e3:.1f}K'
-        else:
-            return f'{val:,.0f}'
-    return str(val)
+For ratios between zero and one, format the axis as percentages before exporting.
 
-# Usage with axis formatter
-ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda x, p: format_number(x, 'currency')))
+```python
+import matplotlib.ticker as mticker
+
+ax.yaxis.set_major_formatter(mticker.PercentFormatter(xmax=1))
 ```
+
+For currency or large numbers, scale the values first and include the unit in the axis label. Use f-strings for individual bar labels.
 
 ## Design Principles
 

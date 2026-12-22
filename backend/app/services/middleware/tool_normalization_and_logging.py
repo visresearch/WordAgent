@@ -29,7 +29,7 @@ _TOOL_LABELS = {
     "insert_break": "插入分隔符",
     "list_file": "列出文件",
     "load_skill_context": "加载技能",
-    "python_repl": "执行 Python 代码",
+    "Python_REPL": "执行 Python 代码",
     "read_document": "读取文档",
     "list_document": "列出打开的文档",
     "read_file": "读取文件",

@@ -10,6 +10,13 @@ import time
 import os
 from pathlib import Path
 
+if __name__ == "__main__":
+    # PyInstaller launches Python workers through this executable. Divert
+    # children before loading .env, Qt or the single-instance application.
+    from multiprocessing import freeze_support
+
+    freeze_support()
+
 
 def configure_gui_environment() -> None:
     """在导入 Qt 前配置渲染，兼容 Linux 驱动和打包环境。"""

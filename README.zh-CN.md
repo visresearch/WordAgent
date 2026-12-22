@@ -16,9 +16,6 @@
   <a href="README.md">English</a> | 中文文档
 </p>
 
-> [!caution]
-> 针对windows新版本wps插件运行卡死的问题，可以在“设置-切换窗口管理模式”中改为多组件模式来规避bug，详情请看[issue #1](https://github.com/visresearch/WordAgent/issues/1)
-
 ## 一、项目概述
 
 本项目是一个基于智能体的AI辅助写作系统：文策AI，用户在 **办公软件(如WPS、Microsoft Word)** 中安装 **加载项** 后，可以通过自然语言与AI智能体进行交互，获取**写作建议**、**内容生成**、**结构优化**等服务。

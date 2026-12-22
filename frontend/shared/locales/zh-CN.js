@@ -47,6 +47,7 @@ export default {
     appearanceModes: { light: '浅色', dark: '深色', host: '跟随 {host}' },
     title: '基础设置', subtitle: '配置应用的启动行为和显示模式', language: '界面语言',
     simplifiedChinese: '简体中文', english: 'English', indonesian: 'Bahasa Indonesia', japanese: '日语', korean: '韩语', vietnamese: '越南语',
+    initialChatZoom: 'AI 面板初始缩放',
     showPanel: '启动时显示 AI 面板', proxy: '网络代理',
     proxyTitle: '网络代理', proxyDesc: '配置 HTTP/HTTPS 请求的代理服务器',
     proxySubtitle: '配置 HTTP/HTTPS 请求的代理服务器', enableProxy: '启用代理',
@@ -87,7 +88,6 @@ export default {
     credentialsRequired: '请先填写 API Key 和 Base URL', fetchFailed: '获取模型失败：{error}', checkConfig: '请检查配置'
   },
   mcp: {
-    builtin: '内置', websearchDescription: '通过本地 stdio 服务搜索和读取网页，无需安装 Node.js。搜索词和网址会发送到相应的搜索引擎或网站。',
     title: 'MCP 服务器配置', subtitle: '点击服务器卡片可展开编辑，不会打开新窗口', add: '添加服务器', addServer: '添加服务器',
     empty: '还没有 MCP 服务器，点击上方“添加服务器”开始配置。', unnamed: '未命名服务器',
     toggle: '启用/禁用 MCP 服务器', name: '服务器名称', serverName: '服务器名称', namePlaceholder: '例如：local-filesystem',

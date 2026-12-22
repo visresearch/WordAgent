@@ -11,6 +11,7 @@ from langgraph.config import get_stream_writer
 
 from app.services.agent import agent as single_agent
 from app.services.agent.middleware import build_agent_middleware
+from app.services.agent.tools import AGENT_BASE_TOOLS, ASK_BASE_TOOLS
 from app.services.middleware import (
     _BUILTIN_TOOL_NAMES,
     MAX_CONTEXT_TOKENS,
@@ -27,6 +28,7 @@ from app.services.middleware import (
     NotifyingSummarizationMiddleware,
     get_summarization_limits,
 )
+from app.services.tools.tool_log import set_current_tool_log
 
 
 class _BindableFakeChatModel(FakeMessagesListChatModel):
@@ -158,6 +160,31 @@ def test_agent_reenters_model_after_invalid_tool_call(caplog) -> None:
     assert any(getattr(message, "name", "") == "echo" for message in output["messages"])
     assert "调用工具：MCP 工具 echo" in caplog.text
     assert "工具已返回：MCP 工具 echo，耗时" in caplog.text
+
+
+def test_registered_tools_have_builtin_labels():
+    assert {tool.name for tool in AGENT_BASE_TOOLS + ASK_BASE_TOOLS} <= _BUILTIN_TOOL_NAMES
+
+
+def test_python_repl_reports_builtin_in_console_and_history(caplog):
+    caplog.set_level("INFO")
+    python = next(tool for tool in AGENT_BASE_TOOLS if tool.name == "Python_REPL")
+    call = _tool_call(python.name)
+    call.tool_calls[0]["args"] = {"query": "print(2 + 3)"}
+    model = _BindableFakeChatModel(responses=[call, AIMessage(content="完成")])
+    agent = create_agent(model=model, tools=[python], middleware=_middleware(model))
+    history = []
+    set_current_tool_log(history)
+    try:
+        agent.invoke({"messages": [{"role": "user", "content": "计算"}]})
+    finally:
+        set_current_tool_log(None)
+
+    assert "调用工具：执行 Python 代码（Python_REPL）" in caplog.text
+    assert "工具已返回：执行 Python 代码（Python_REPL）" in caplog.text
+    assert "MCP 工具 Python_REPL" not in caplog.text
+    assert history[0]["tool"] == "Python_REPL"
+    assert history[0]["is_mcp"] is False
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

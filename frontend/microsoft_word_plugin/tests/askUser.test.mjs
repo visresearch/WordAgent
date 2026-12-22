@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { applyToolEvent } from '../../shared/js/toolParts.mjs';
 import { readFileSync } from 'node:fs';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
@@ -89,8 +90,8 @@ function chatPane(t, apiOverrides = {}) {
     getSession: async () => ({ success: true, data: { pendingQuestion: null } }),
     ...apiOverrides
   };
-  const pane = new Function('api', 't', 'ChatMessages', 'ChatInput', 'SessionPane', 'sessionState', 'chatState', 'assertRevisionDocumentTarget',
-    paneScript.replace('export default', 'return'))(api, key => key, {}, {}, {}, {}, {}, () => {});
+  const pane = new Function('applyToolEvent', 'api', 't', 'ChatMessages', 'ChatInput', 'SessionPane', 'sessionState', 'chatState', 'assertRevisionDocumentTarget',
+    paneScript.replace('export default', 'return'))(applyToolEvent, api, key => key, {}, {}, {}, {}, {}, () => {});
   const container = { scrollTop: 42 };
   const vm = {
     ...pane.data(), currentSessionId: 'session-a', scrollCalls: 0,
@@ -201,6 +202,23 @@ test('a new Word request can receive output after the stopped stream has complet
   assert.equal(vm.messages[1].thinkingDone, true);
   assert.equal(vm.isLoading, false);
   assert.deepEqual(sent.map(body => body.type), ['chat', 'stop', 'chat']);
+});
+
+test('parallel MCP calls retain their own arguments, results and errors', t => {
+  const { vm, streams } = chatPane(t);
+  vm._sendStreamRequest('调研', null);
+  const { onMessage } = streams[0];
+  const toolName = 'mcp_search';
+  for (const id of ['a', 'b', 'c']) {
+    onMessage({ type: 'mcp_tool_call', toolName, toolCallId: id, args: { query: id } });
+  }
+  for (const id of ['b', 'a', 'c']) {
+    onMessage({ type: 'mcp_tool_result', toolName, toolCallId: id, outputPreview: id, isError: id === 'b' });
+  }
+  const parts = vm.messages[0].contentParts.filter(part => part.type === 'mcp');
+  assert.deepEqual(parts.map(p => [JSON.parse(p.argsText).query, p.outputText, p.isError]), [
+    ['a', 'a', false], ['b', 'b', true], ['c', 'c', false]
+  ]);
 });
 
 function pauseWithHistory(vm, streams) {

@@ -15,86 +15,9 @@
       </div>
 
       <div class="setting-row">
-        <span class="setting-label">{{ $t('general.language') }}</span>
-        <div
-          ref="languagePicker"
-          class="language-picker"
-          @keydown.esc="closeLanguageMenu"
-        >
-          <button
-            type="button"
-            class="language-trigger"
-            :class="{ open: languageMenuOpen }"
-            aria-haspopup="listbox"
-            :aria-expanded="languageMenuOpen"
-            @click="toggleLanguageMenu"
-          >
-            <span>{{ selectedLanguageLabel }}</span>
-            <span class="language-chevron" aria-hidden="true"></span>
-          </button>
-          <div v-if="languageMenuOpen" class="language-menu" role="listbox">
-            <button
-              type="button"
-              class="language-option"
-              :class="{ selected: localSettings.language === 'zh-CN' }"
-              role="option"
-              :aria-selected="localSettings.language === 'zh-CN'"
-              @click="selectLanguage('zh-CN')"
-            >
-              {{ $t('general.simplifiedChinese') }}
-            </button>
-            <button
-              type="button"
-              class="language-option"
-              :class="{ selected: localSettings.language === 'id-ID' }"
-              role="option"
-              :aria-selected="localSettings.language === 'id-ID'"
-              @click="selectLanguage('id-ID')"
-            >
-              {{ $t('general.indonesian') }}
-            </button>
-            <button
-              type="button"
-              class="language-option"
-              :class="{ selected: localSettings.language === 'en-US' }"
-              role="option"
-              :aria-selected="localSettings.language === 'en-US'"
-              @click="selectLanguage('en-US')"
-            >
-              {{ $t('general.english') }}
-            </button>
-            <button
-              type="button"
-              class="language-option"
-              :class="{ selected: localSettings.language === 'ja-JP' }"
-              role="option"
-              :aria-selected="localSettings.language === 'ja-JP'"
-              @click="selectLanguage('ja-JP')"
-            >
-              {{ $t('general.japanese') }}
-            </button>
-            <button
-              type="button"
-              class="language-option"
-              :class="{ selected: localSettings.language === 'ko-KR' }"
-              role="option"
-              :aria-selected="localSettings.language === 'ko-KR'"
-              @click="selectLanguage('ko-KR')"
-            >
-              {{ $t('general.korean') }}
-            </button>
-            <button
-              type="button"
-              class="language-option"
-              :class="{ selected: localSettings.language === 'vi-VN' }"
-              role="option"
-              :aria-selected="localSettings.language === 'vi-VN'"
-              @click="selectLanguage('vi-VN')"
-            >
-              {{ $t('general.vietnamese') }}
-            </button>
-          </div>
-        </div>
+        <label for="language" class="setting-label">{{ $t('general.language') }}</label>
+        <SettingDropdown id="language" :model-value="localSettings.language" :options="languageOptions"
+          @update:model-value="selectLanguage" />
       </div>
 
       <div class="setting-row appearance-row">
@@ -106,6 +29,12 @@
             <span><img :src="option.icon" alt="" />{{ $t('general.appearanceModes.' + option.mode, { host: hostName }) }}</span>
           </label>
         </div>
+      </div>
+
+      <div class="setting-row">
+        <label for="initial-chat-zoom" class="setting-label">{{ $t('general.initialChatZoom') }}</label>
+        <SettingDropdown id="initial-chat-zoom" :model-value="initialChatZoom" :options="chatZoomOptions"
+          @update:model-value="setInitialChatZoom" />
       </div>
 
       <!-- 启动时显示AI面板 -->
@@ -177,15 +106,17 @@
 
 <script>
 import { appearanceChanged, getAppearanceMode, setAppearanceMode } from '../../js/appearance.mjs';
+import { CHAT_ZOOM_OPTIONS, INITIAL_CHAT_ZOOM_EVENT, getInitialChatZoom, setInitialChatZoom } from '../../js/uiZoom.mjs';
 import lightIcon from '../../assets/icons/light.svg';
 import darkIcon from '../../assets/icons/dark.svg';
 import hostIcon from '../../assets/icons/follow_system.svg';
 import UiIcon from '../UiIcon.vue';
+import SettingDropdown from './SettingDropdown.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from '../../js/i18n.mjs';
 
 export default {
-  components: { UiIcon },
+  components: { UiIcon, SettingDropdown },
   name: 'GeneralSetting',
   props: {
     hostName: { type: String, required: true },
@@ -198,6 +129,10 @@ export default {
   setup(props, { emit }) {
     const { setLocale, t } = useI18n();
     const appearanceMode = ref(getAppearanceMode());
+    const initialChatZoom = ref(getInitialChatZoom());
+    const syncInitialChatZoom = () => { initialChatZoom.value = getInitialChatZoom(); };
+    onMounted(() => window.addEventListener(INITIAL_CHAT_ZOOM_EVENT, syncInitialChatZoom));
+    onBeforeUnmount(() => window.removeEventListener(INITIAL_CHAT_ZOOM_EVENT, syncInitialChatZoom));
     const syncAppearance = () => { appearanceMode.value = getAppearanceMode(); };
     onMounted(() => window.addEventListener(appearanceChanged, syncAppearance));
     onBeforeUnmount(() => window.removeEventListener(appearanceChanged, syncAppearance));
@@ -206,8 +141,15 @@ export default {
       { mode: 'light', icon: lightIcon },
       { mode: 'dark', icon: darkIcon }
     ];
-    const languagePicker = ref(null);
-    const languageMenuOpen = ref(false);
+    const chatZoomOptions = CHAT_ZOOM_OPTIONS.map(value => ({ value, label: `${value * 100}%` }));
+    const languageOptions = computed(() => [
+      { value: 'zh-CN', label: t('general.simplifiedChinese') },
+      { value: 'id-ID', label: t('general.indonesian') },
+      { value: 'en-US', label: t('general.english') },
+      { value: 'ja-JP', label: t('general.japanese') },
+      { value: 'ko-KR', label: t('general.korean') },
+      { value: 'vi-VN', label: t('general.vietnamese') }
+    ]);
     const localSettings = ref({
       language: props.settings.language ?? 'zh-CN',
       showPanelOnStart: props.settings.showPanelOnStart ?? true,
@@ -234,48 +176,18 @@ export default {
       });
     };
 
-    const selectedLanguageLabel = computed(() => {
-      if (localSettings.value.language === 'en-US') return t('general.english');
-      if (localSettings.value.language === 'id-ID') return t('general.indonesian');
-      if (localSettings.value.language === 'ja-JP') return t('general.japanese');
-      if (localSettings.value.language === 'ko-KR') return t('general.korean');
-      if (localSettings.value.language === 'vi-VN') return t('general.vietnamese');
-      return t('general.simplifiedChinese');
-    });
-
-    const closeLanguageMenu = () => {
-      languageMenuOpen.value = false;
-    };
-
-    const toggleLanguageMenu = () => {
-      languageMenuOpen.value = !languageMenuOpen.value;
-    };
-
     const selectLanguage = (language) => {
       localSettings.value.language = language;
       setLocale(language);
       emitChange();
-      closeLanguageMenu();
     };
-
-    const handleOutsideClick = (event) => {
-      if (languagePicker.value && !languagePicker.value.contains(event.target)) {
-        closeLanguageMenu();
-      }
-    };
-
-    onMounted(() => document.addEventListener('mousedown', handleOutsideClick));
-    onBeforeUnmount(() => document.removeEventListener('mousedown', handleOutsideClick));
 
     return {
       appearanceMode, appearanceOptions, setAppearanceMode,
-      languagePicker,
-      languageMenuOpen,
+      initialChatZoom, chatZoomOptions, setInitialChatZoom,
       localSettings,
-      selectedLanguageLabel,
       emitChange,
-      closeLanguageMenu,
-      toggleLanguageMenu,
+      languageOptions,
       selectLanguage
     };
   }
@@ -321,92 +233,6 @@ export default {
 .appearance-option img { width: 15px; height: 15px; }
 .appearance-option input:checked + span { color: var(--ui-accent, #4f5fca); border-color: #667eea; background: var(--ui-selected, #eef1ff); }
 .appearance-option input:focus-visible + span { outline: 2px solid #667eea; outline-offset: 2px; }
-
-.language-picker {
-  position: relative;
-  width: 148px;
-  flex-shrink: 0;
-}
-
-.language-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  height: 34px;
-  padding: 0 11px;
-  border: 1px solid var(--ui-line, #d8dce3);
-  border-radius: 6px;
-  background: var(--ui-panel, #fff);
-  color: var(--ui-text, #333);
-  font-size: 13px;
-  cursor: pointer;
-  text-align: left;
-}
-
-.language-trigger:hover,
-.language-trigger:focus,
-.language-trigger.open {
-  border-color: #667eea;
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.12);
-}
-
-.language-chevron {
-  width: 7px;
-  height: 7px;
-  margin: -3px 2px 0 10px;
-  border-right: 1.5px solid #667085;
-  border-bottom: 1.5px solid #667085;
-  transform: rotate(45deg);
-  transition: transform 0.16s ease;
-}
-
-.language-trigger.open .language-chevron {
-  margin-top: 3px;
-  transform: rotate(225deg);
-}
-
-.language-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 30;
-  width: 100%;
-  padding: 4px;
-  border: 1px solid var(--ui-line, #d8dce3);
-  border-radius: 6px;
-  background: var(--ui-panel, #fff);
-  box-shadow: 0 8px 20px rgba(31, 41, 55, 0.14);
-  box-sizing: border-box;
-}
-
-.language-option {
-  display: block;
-  width: 100%;
-  min-height: 32px;
-  padding: 7px 9px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-text, #333);
-  font-size: 13px;
-  line-height: 18px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.language-option:hover,
-.language-option:focus {
-  background: var(--ui-hover, #f3f5f9);
-  outline: none;
-}
-
-.language-option.selected {
-  background: var(--ui-hover, #eef1ff);
-  color: var(--ui-accent, #4f5fca);
-  font-weight: 500;
-}
 
 /* 开关样式 */
 .switch {

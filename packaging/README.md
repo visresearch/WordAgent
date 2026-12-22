@@ -7,7 +7,7 @@ This directory contains the release packaging route used by GitHub Actions.
 - `darwin/build-packages.sh` wraps that directory into `backend/package/wence_ai-macos-arm64-app.zip` and `backend/package/wence_ai-macos-arm64.dmg`.
 - `windows/wence_ai.iss` and `windows/build-installer.ps1` wrap that directory into `backend/package/wence_ai-windows-x86_64-installer.exe` with Inno Setup.
 
-Before running PyInstaller locally, build [the bundled web search server](../backend/resources/builtin_mcp/open-websearch/README.md) on the target platform with an official standalone Node.js 22 installation. The release workflow performs this step and checks the packaged stdio server on each native runner.
+Node.js is used to build the add-ins and is not shipped in the desktop app.
 
 Release artifacts:
 

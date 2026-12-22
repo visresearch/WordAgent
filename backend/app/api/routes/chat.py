@@ -571,39 +571,35 @@ async def _run_ws_stream(
             _append_status_part(str(payload.get("content") or ""))
         elif ptype == "tool_compress":
             content_parts.append({"type": "tool_compress", "content": str(payload.get("content") or "")})
-        elif ptype == "mcp_tool_call":
+        elif ptype in {"mcp_tool_call", "mcp_tool_result"}:
+            tool_name = payload.get("toolName") or "unknown_tool"
+            call_id = payload.get("toolCallId")
+            completed = ptype == "mcp_tool_result"
+            result = {
+                "outputText": str(payload.get("outputPreview") or ""),
+                "completed": completed,
+                "isError": bool(payload.get("isError")),
+            }
+            if completed:
+                for part in reversed(content_parts):
+                    if (
+                        part.get("type") == "mcp"
+                        and part.get("toolName") == tool_name
+                        and part.get("toolCallId") == call_id
+                        and not part.get("completed")
+                    ):
+                        part.update(result)
+                        return
             content_parts.append(
                 {
                     "type": "mcp",
-                    "toolName": payload.get("toolName") or "unknown_tool",
-                    "preview": f"🔧 调用 MCP 工具: {payload.get('toolName') or 'unknown_tool'}",
-                    "argsText": json.dumps(payload.get("args") or {}, ensure_ascii=False),
-                    "outputText": "",
-                    "completed": False,
-                    "isError": False,
+                    "toolName": tool_name,
+                    "toolCallId": call_id,
+                    "preview": f"🔧 调用 MCP 工具: {tool_name}",
+                    "argsText": "参数未知" if completed else json.dumps(payload.get("args") or {}, ensure_ascii=False),
+                    **result,
                 }
             )
-        elif ptype == "mcp_tool_result":
-            tool_name = payload.get("toolName") or "unknown_tool"
-            output_text = str(payload.get("outputPreview") or "")
-            for part in reversed(content_parts):
-                if part.get("type") == "mcp" and part.get("toolName") == tool_name and not part.get("completed"):
-                    part["outputText"] = output_text
-                    part["completed"] = True
-                    part["isError"] = bool(payload.get("isError"))
-                    break
-            else:
-                content_parts.append(
-                    {
-                        "type": "mcp",
-                        "toolName": tool_name,
-                        "preview": f"🔧 调用 MCP 工具: {tool_name}",
-                        "argsText": "参数未知",
-                        "outputText": output_text,
-                        "completed": True,
-                        "isError": bool(payload.get("isError")),
-                    }
-                )
 
     async def _send(payload: str):
         async with send_lock:

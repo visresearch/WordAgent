@@ -216,30 +216,6 @@ test('settings load failure blocks empty overwrites and exposes retry', async t 
   assert.equal(saves, 1);
 });
 
-test('built-in web search can be tested and switched off without editing its launch command', async t => {
-  let saved;
-  let tested;
-  const builtin = { name: 'open-websearch', enabled: true, config: { builtin: 'open-websearch', transport: 'stdio' } };
-  const parent = panel(t, 'SettingPane', {}, {
-    getSettings: async () => ({ ...initialSettings(), mcpServers: [builtin] }),
-    saveSettings: async data => { saved = data; }
-  });
-  await parent.loadSettings();
-  const child = panel(t, 'MCPserverSetting', { mcpServers: parent.settings.mcpServers }, {
-    testMcpServer: async data => { tested = data; return { success: true }; }
-  }, (_, servers) => parent.onMcpServersChange(servers));
-  child.removeServer(0);
-  assert.equal(child.localServers.value[0].builtin, true);
-  await child.testConnection(0);
-  assert.equal(tested.config.builtin, 'open-websearch');
-  assert.equal(child.localServers.value[0].testSuccess, true);
-  child.localServers.value[0].enabled = false;
-  child.emitChange();
-  await parent.saveSettings();
-  assert.equal(saved.mcpServers[0].enabled, false);
-  assert.deepEqual(JSON.parse(saved.mcpServers[0].configSource), builtin.config);
-});
-
 test('invalid enabled MCP drafts prevent false successful saves and can be corrected', async t => {
   let saves = 0;
   const parent = panel(t, 'SettingPane', {}, {

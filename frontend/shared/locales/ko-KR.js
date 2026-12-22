@@ -47,6 +47,7 @@ export default {
     appearanceModes: { light: '라이트', dark: '다크', host: '{host} 설정 따르기' },
     title: '기본 설정', subtitle: '시작 동작 및 표시 모드를 구성', language: '인터페이스 언어',
     simplifiedChinese: '简体中文', english: 'English', indonesian: 'Bahasa Indonesia', japanese: '일본어', korean: '한국어', vietnamese: '베트남어',
+    initialChatZoom: 'AI 패널 초기 배율',
     showPanel: '시작 시 AI 패널 표시', proxy: '네트워크 프록시',
     proxyTitle: '네트워크 프록시', proxyDesc: 'HTTP/HTTPS 요청을 위한 프록시 서버를 구성',
     proxySubtitle: '네트워크 프록시', enableProxy: '프록시 사용',
@@ -75,7 +76,6 @@ export default {
     credentialsRequired: '먼저 API 키와 베이스 URL을 입력해주세요', fetchFailed: '모델 가져오기 실패: {error}', checkConfig: '구성 확인'
   },
   mcp: {
-    builtin: '내장', websearchDescription: '로컬 stdio 서비스로 웹을 검색하고 페이지를 읽습니다. Node.js가 포함되어 있습니다. 검색어와 URL은 해당 검색 엔진 또는 웹사이트로 전송됩니다.',
     title: 'MCP 서버 구성', subtitle: '서버 카드를 클릭하여 확장하고 편집', add: '서버 추가', addServer: '서버 추가',
     empty: 'MCP 서버가 아직 없습니다. "서버 추가"를 사용해주세요.', unnamed: '이름 없는 서버', toggle: 'MCP 서버 활성화/비활성화',
     name: '서버 이름', serverName: '서버 이름', namePlaceholder: '예: local-filesystem', config: '서버 구성 (JSON)',

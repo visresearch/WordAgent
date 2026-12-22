@@ -47,6 +47,7 @@ export default {
     appearanceModes: { light: 'ライト', dark: 'ダーク', host: '{host} に合わせる' },
     title: '基本設定', subtitle: '起動動作と表示モードを構成', language: 'インターフェース言語',
     simplifiedChinese: '简体中文', english: 'English', indonesian: 'Bahasa Indonesia', japanese: '日本語', korean: '韓国語', vietnamese: 'ベトナム語',
+    initialChatZoom: 'AI パネルの初期表示倍率',
     showPanel: '起動時にAIパネルを表示', proxy: 'ネットワークプロキシ',
     proxyTitle: 'ネットワークプロキシ', proxyDesc: 'HTTP/HTTPSリクエストのためのプロキシサーバーを構成',
     proxySubtitle: 'ネットワークプロキシ', enableProxy: 'プロキシを有効化',
@@ -75,7 +76,6 @@ export default {
     credentialsRequired: '先にAPIキーとベースURLを入力してください', fetchFailed: 'モデルの取得に失敗: {error}', checkConfig: '構成を確認'
   },
   mcp: {
-    builtin: '内蔵', websearchDescription: 'ローカルの stdio サービスでウェブ検索とページの読み取りができます。Node.js は同梱されています。検索語や URL は対象の検索エンジンやサイトに送信されます。',
     title: 'MCPサーバー構成', subtitle: 'サーバーカードをクリックして展開し編集', add: 'サーバーを追加', addServer: 'サーバーを追加',
     empty: 'MCPサーバーがまだありません。「サーバーを追加」を使用してください。', unnamed: '名前なしのサーバー', toggle: 'MCPサーバーを有効/無効化',
     name: 'サーバー名', serverName: 'サーバー名', namePlaceholder: '例: local-filesystem', config: 'サーバー構成 (JSON)',

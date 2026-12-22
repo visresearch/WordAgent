@@ -43,22 +43,20 @@
               height="12"
             />
             <span class="server-name">{{ server.name || $t('mcp.unnamed') }}</span>
-            <span v-if="server.builtin" class="builtin-badge">{{ $t('mcp.builtin') }}</span>
           </div>
           <div class="server-actions" @click.stop>
             <label class="switch switch-sm" :title="$t('mcp.toggle')">
               <input v-model="server.enabled" type="checkbox" @change="emitChange" />
               <span class="slider"></span>
             </label>
-            <button v-if="!server.builtin" class="action-btn delete" :title="$t('common.delete')" @click.stop="removeServer(index)">
+            <button class="action-btn delete" :title="$t('common.delete')" @click.stop="removeServer(index)">
               <UiIcon name="trash" width="14" height="14" />
             </button>
           </div>
         </div>
 
         <div v-if="server.expanded" class="server-body">
-          <p v-if="server.builtin" class="builtin-description">{{ $t('mcp.websearchDescription') }}</p>
-          <div v-else class="form-row">
+          <div class="form-row">
             <label class="field-label">{{ $t('mcp.serverName') }}</label>
             <input
               v-model="server.name"
@@ -69,7 +67,7 @@
             />
           </div>
 
-          <div v-if="!server.builtin" class="form-row">
+          <div class="form-row">
             <label class="field-label">{{ $t('mcp.config') }}</label>
             <div class="json-editor-wrapper">
               <div :ref="(el) => setLineNumberRef(index, el)" class="json-line-numbers">
@@ -130,7 +128,6 @@ function normalizeServer(server = {}) {
   return {
     name,
     config,
-    builtin: config.builtin === 'open-websearch',
     enabled: server.enabled !== false,
     configSource,
     expanded: server.expanded ?? false,
@@ -281,7 +278,6 @@ export default {
     };
 
     const removeServer = (index) => {
-      if (localServers.value[index]?.builtin) return;
       localServers.value.splice(index, 1);
       emitChange();
     };
@@ -428,18 +424,6 @@ export default {
   font-size: 14px;
   font-weight: 500;
   color: var(--ui-text, #111827);
-}
-
-.builtin-badge {
-  font-size: 12px;
-  color: var(--ui-secondary, #6b7280);
-}
-
-.builtin-description {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--ui-secondary, #6b7280);
 }
 
 .server-actions {

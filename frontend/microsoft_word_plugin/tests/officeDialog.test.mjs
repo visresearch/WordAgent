@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getInitialChatZoom, getUiZoom, installUiZoom, setInitialChatZoom } from "../../shared/js/uiZoom.mjs";
 
 import {
   createExternalLinkMessage,
@@ -62,6 +63,47 @@ test("creates a same-origin URL for the requested dialog view", () => {
     createDialogUrl("setting", "https://localhost:3000/taskpane.html"),
     "https://localhost:3000/dialog.html?view=setting"
   );
+});
+
+test("Word settings and task pane exchange the starting zoom even with separate storage", t => {
+  const paneStorage = new Map([["wence_word_initial_chat_zoom", "1.5"]]);
+  const mount = (pathname, storage, options) => {
+    globalThis.window = Object.assign(new EventTarget(), {
+      location: { pathname }, innerWidth: 900, innerHeight: 600,
+      localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+    });
+    const style = { zoom: "", getPropertyValue() {}, setProperty() {}, removeProperty() {} };
+    globalThis.document = { documentElement: { style } };
+    return installUiZoom("word", options);
+  };
+  let dispose = mount("/taskpane.html", paneStorage);
+  t.after(() => { dispose(); delete globalThis.window; delete globalThis.document; });
+  assert.equal(getUiZoom(), 1.5);
+  const url = new URL(createDialogUrl("setting", "https://localhost/taskpane.html"));
+  assert.equal(url.searchParams.get("initialChatZoom"), "1.5");
+  dispose();
+
+  let selected;
+  dispose = mount("/dialog.html", new Map(), {
+    initialChatZoom: url.searchParams.get("initialChatZoom"),
+    onSelect: value => { selected = value; },
+  });
+  assert.equal(getInitialChatZoom(), 1.5);
+  assert.equal(getUiZoom(), 1);
+  setInitialChatZoom(1.25);
+  assert.equal(selected, 1.25);
+  assert.equal(getUiZoom(), 1);
+  dispose();
+
+  dispose = mount("/taskpane.html", paneStorage);
+  const send = value => handleDialogMessage({ message: JSON.stringify({ type: "set-initial-chat-zoom", value }) });
+  send(0.75);
+  assert.equal(getUiZoom(), 1.5);
+  send(selected);
+  assert.equal(getUiZoom(), 1.25);
+  dispose();
+  dispose = mount("/taskpane.html", paneStorage);
+  assert.equal(getUiZoom(), 1.25);
 });
 
 test("opens settings through the Office dialog API", () => {

@@ -15,11 +15,14 @@ import { installAppearance, readOfficeScheme, receiveAppearance } from "../../..
 // A new dialog takes the parent's current preference. On reload its URL
 // still describes the opening state, so restore the locally saved selection.
 const reloaded = window.performance?.getEntriesByType?.("navigation")[0]?.type === "reload";
-const appearanceQuery = new URLSearchParams(window.location.search);
-installUiZoom("word");
+const dialogQuery = new URLSearchParams(window.location.search);
+installUiZoom("word", {
+  initialChatZoom: reloaded ? undefined : dialogQuery.get("initialChatZoom"),
+  onSelect: value => window.Office?.context?.ui?.messageParent?.(JSON.stringify({ type: "set-initial-chat-zoom", value }))
+});
 installAppearance("word", {
-  initialMode: reloaded ? undefined : appearanceQuery.get("appearance"),
-  initialScheme: appearanceQuery.get("hostScheme"),
+  initialMode: reloaded ? undefined : dialogQuery.get("appearance"),
+  initialScheme: dialogQuery.get("hostScheme"),
   readHost: () => readOfficeScheme(window.Office) ?? undefined,
   onSelect: mode => window.Office?.context?.ui?.messageParent?.(JSON.stringify({ type: "set-appearance", mode }))
 });
@@ -54,7 +57,7 @@ const views = {
   },
 };
 
-const requestedView = new URLSearchParams(window.location.search).get("view");
+const requestedView = dialogQuery.get("view");
 const view = views[requestedView] ?? views.setting;
 
 document.title = `${t(view.title)} - WenCe AI`;

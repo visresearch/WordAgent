@@ -13,7 +13,7 @@ import threading
 from collections import deque
 
 from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices, QFont, QTextCursor, QColor, QTextCharFormat
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QTextCharFormat, QTextCursor, QTextOption
 from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
@@ -124,7 +124,6 @@ class ConsoleInterface(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("consoleInterface")
-        self._maxLines = 5000
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 24)
@@ -179,7 +178,11 @@ class ConsoleInterface(QWidget):
             }
             """
         )
-        self._textEdit.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self._textEdit.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        self._textEdit.setWordWrapMode(QTextOption.WrapMode.WrapAnywhere)
+        self._textEdit.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # 按原始日志行保留记录，调整窗口宽度时折行不计入上限。
+        self._textEdit.setMaximumBlockCount(5000)
         card_layout.addWidget(self._textEdit)
         layout.addWidget(card, 1)
 
@@ -218,15 +221,6 @@ class ConsoleInterface(QWidget):
         cursor = self._textEdit.textCursor()
         cursor.movePosition(QTextCursor.End)
         cursor.insertText(text, self._formatForLogText(text, stream_name))
-
-        if self._textEdit.blockCount() > self._maxLines:
-            cursor.movePosition(QTextCursor.Start)
-            cursor.movePosition(
-                QTextCursor.Down,
-                QTextCursor.KeepAnchor,
-                self._textEdit.blockCount() - self._maxLines,
-            )
-            cursor.removeSelectedText()
 
         self._textEdit.setTextCursor(cursor)
         self._textEdit.ensureCursorVisible()
