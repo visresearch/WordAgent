@@ -1,30 +1,33 @@
 """MS Office 加载项安装界面"""
 
 import asyncio
-import datetime
 import os
 import sys
+import threading
 import webbrowser
+from contextlib import suppress
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal, Slot
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QFileDialog
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import (
-    SubtitleLabel,
+    BodyLabel,
     CaptionLabel,
     CardWidget,
-    PushButton,
-    BodyLabel,
     InfoBar,
     InfoBarPosition,
+    PushButton,
+    SubtitleLabel,
     isDarkTheme,
     qconfig,
 )
-from gui.desktop.theme import SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
-from gui.i18n import t
 
 from app.core.config import get_wence_data_dir
 from app.core.logging import get_logger
+from app.services.integrations.office_certificates import ensure_localhost_cert
+from gui.desktop.macos_certificates import check_word_certificate
+from gui.desktop.theme import ERROR_TEXT, SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
+from gui.i18n import t
 
 logger = get_logger("gui.office_install")
 
@@ -86,75 +89,15 @@ def _get_persistent_cert_dir() -> Path:
     return get_wence_data_dir() / "certs"
 
 
-def _generate_localhost_cert(target_dir: Path) -> tuple[Path, Path]:
-    """生成自签名 localhost 证书和私钥。"""
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import rsa
-    from cryptography.x509.oid import NameOID
-
-    target_dir.mkdir(parents=True, exist_ok=True)
-    cert_file = target_dir / "localhost.crt"
-    key_file = target_dir / "localhost-key.pem"
-
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    subject = issuer = x509.Name(
-        [
-            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "WenCe AI"),
-            x509.NameAttribute(NameOID.COMMON_NAME, "localhost"),
-        ]
-    )
-
-    cert = (
-        x509.CertificateBuilder()
-        .subject_name(subject)
-        .issuer_name(issuer)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(datetime.datetime.now(datetime.UTC))
-        .not_valid_after(datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=365))
-        .add_extension(
-            x509.SubjectAlternativeName(
-                [
-                    x509.DNSName("localhost"),
-                ]
-            ),
-            critical=False,
-        )
-        .sign(key, hashes.SHA256())
-    )
-
-    key_file.write_bytes(
-        key.private_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PrivateFormat.TraditionalOpenSSL,
-            encryption_algorithm=serialization.NoEncryption(),
-        )
-    )
-    cert_file.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
-    return cert_file, key_file
-
-
 def _get_cert_paths() -> tuple[Path, Path]:
-    """获取 HTTPS 证书路径。优先复用，缺失时自动生成。"""
-    persistent_dir = _get_persistent_cert_dir()
-    cert_file = persistent_dir / "localhost.crt"
-    key_file = persistent_dir / "localhost-key.pem"
-    if cert_file.exists() and key_file.exists():
-        return cert_file, key_file
-
-    try:
-        return _generate_localhost_cert(persistent_dir)
-    except Exception as e:
-        raise FileNotFoundError(
-            f"未找到可用 localhost 证书，且自动生成失败：{e}。请检查 wence_data/certs 目录权限。"
-        ) from e
+    return ensure_localhost_cert(_get_persistent_cert_dir(), macos=sys.platform == "darwin")
 
 
 class OfficeInstallInterface(QWidget):
     """MS Office 加载项安装管理界面"""
 
     _service_finished = Signal(object, bool, object)
+    _certificate_finished = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -166,6 +109,9 @@ class OfficeInstallInterface(QWidget):
         self._busy = False
         self._ready_retries = 0
         self._service_finished.connect(self._service_result)
+        self._certificate_finished.connect(self._certificate_result)
+        self._cert_state = ""
+        self._cert_paths: tuple[Path, Path] | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 24)
@@ -194,6 +140,12 @@ class OfficeInstallInterface(QWidget):
 
         self._service_status_label = BodyLabel("", card)
         card_layout.addWidget(self._service_status_label)
+
+        self._cert_label = BodyLabel("", card)
+        self._cert_label.setTextFormat(Qt.PlainText)
+        self._cert_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self._cert_label.setWordWrap(True)
+        card_layout.addWidget(self._cert_label)
 
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(12)
@@ -232,9 +184,17 @@ class OfficeInstallInterface(QWidget):
 
     def _update_usage_text(self):
         link_color = "#93baff" if isDarkTheme() else "#2563eb"
-        self._usage_label.setText(f"<style>a {{ color: {link_color}; }}</style>" + t("office.usage"))
+        usage = "office.mac.usage" if sys.platform == "darwin" else "office.usage"
+        self._usage_label.setText(f"<style>a {{ color: {link_color}; }}</style>" + t(usage))
 
     def _update_service_status(self):
+        self._install_cert_btn.setEnabled(not self._busy or sys.platform != "darwin")
+        self._cert_label.setVisible(bool(self._cert_state))
+        if self._cert_state:
+            path = _get_persistent_cert_dir() / "localhost.crt"
+            self._cert_label.setText(t(f"office.mac.{self._cert_state}", path=path))
+            color = {"trusted": SUCCESS_TEXT, "failed": ERROR_TEXT, "untrusted": WARNING_TEXT}
+            self._cert_label.setTextColor(*color.get(self._cert_state, SECONDARY_TEXT))
         running = self._server is not None
         if running:
             self._service_status_label.setText(t("office.status.running", host=self._host, port=self._port))
@@ -290,7 +250,7 @@ class OfficeInstallInterface(QWidget):
             )
 
     def _on_open_browser(self):
-        """用系统浏览器打开服务地址，让用户接受自签名证书。"""
+        """用系统浏览器检查加载项页面。"""
         url = f"https://{self._host}:{self._port}/taskpane.html"
         try:
             webbrowser.open(url)
@@ -311,7 +271,11 @@ class OfficeInstallInterface(QWidget):
             )
 
     def _on_install_cert(self):
-        """打开 .crt 文件，让用户在系统证书界面手动安装。"""
+        """Mac 通过登录钥匙串授权，其他平台沿用文件安装向导。"""
+        if sys.platform == "darwin":
+            if not self._busy:
+                self._start_certificate_check(install=True)
+            return
         try:
             cert_file, _ = _get_cert_paths()
 
@@ -329,17 +293,45 @@ class OfficeInstallInterface(QWidget):
             )
         except Exception as e:
             InfoBar.error(
-                title=t("office.infobar.certFailed.title"),
+                title=t("office.infobar.certFailed.title", path=_get_persistent_cert_dir() / "localhost.crt"),
                 content=str(e),
                 parent=self,
                 position=InfoBarPosition.TOP,
                 duration=5000,
             )
 
+    def _start_certificate_check(self, *, install: bool):
+        self._busy = True
+        self._cert_state = "installing" if install else "checking"
+        self._update_service_status()
+        # 运行期间始终核对启动时使用的证书，禁止在授权过程中静默换证。
+        port = self._port if self._server is not None else None
+        active_paths = self._cert_paths if port is not None else None
+
+        def run():
+            try:
+                cert, key = active_paths or _get_cert_paths()
+                trusted = check_word_certificate(cert, key, port=port, install=install)
+                state = "trusted" if trusted else ("failed" if install else "untrusted")
+            except Exception as exc:
+                logger.warning("Word macOS 证书操作未完成：%s %s", exc, getattr(exc, "stderr", "") or "")
+                state = "failed"
+            with suppress(RuntimeError):  # 用户等待系统授权时可能关闭窗口
+                self._certificate_finished.emit(state)
+
+        threading.Thread(target=run, name="word-keychain", daemon=True).start()
+
+    @Slot(str)
+    def _certificate_result(self, state: str):
+        self._cert_state = state
+        self._busy = False
+        self._update_service_status()
+
     def _on_start_service(self):
         if self._server is not None or self._busy:
             return
         self._busy = True
+        self._cert_state = ""
         self._ready_retries = 0
         self._update_service_status()
         self._start_when_ready()
@@ -359,6 +351,7 @@ class OfficeInstallInterface(QWidget):
             if not dist_dir:
                 raise FileNotFoundError(t("office.infobar.startFailed.contentMissingDist"))
             cert, key = _get_cert_paths()
+            self._cert_paths = (cert, key)
             self._schedule(server, True, server.start(dist_dir, cert, key, self._port))
         except Exception as exc:
             self._service_result(None, True, exc)
@@ -389,6 +382,8 @@ class OfficeInstallInterface(QWidget):
         self._busy = False
         if error is None:
             self._server = server if starting else None
+            if starting and sys.platform == "darwin":
+                self._start_certificate_check(install=False)
             key = "office.infobar.startSuccess" if starting else "office.infobar.stopped"
             InfoBar.success(
                 title=t(f"{key}.title"),
@@ -420,7 +415,7 @@ class OfficeInstallInterface(QWidget):
         self._stop_btn.setText(t("office.buttons.stop"))
         self._update_service_status()
 
-    def closeEvent(self, event):
+    def closeEvent(self, event):  # noqa: N802 - Qt override
         if self._server is not None and not self._busy and self._server.loop.is_running():
             asyncio.run_coroutine_threadsafe(self._server.stop(), self._server.loop)
         super().closeEvent(event)

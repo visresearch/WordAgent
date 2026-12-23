@@ -2,15 +2,12 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from importlib import import_module
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.services.mcp_runtime import runtime
-
-wps_mcp = import_module("app.services.mcp-server")
-
+from app.services.integrations import mcp_server as wps_mcp
+from app.services.integrations.mcp_runtime import runtime
 
 HEADERS = {"accept": "application/json, text/event-stream", "content-type": "application/json"}
 

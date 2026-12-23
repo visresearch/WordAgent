@@ -9,8 +9,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.routes.templates import router
-from app.services import templates
-from app.services.word_sections import SectionEdit, apply_section_edits, describe_sections
+from app.services.documents import templates
+from app.services.documents.sections import SectionEdit, apply_section_edits, describe_sections
 
 
 def archive(tmp_path, monkeypatch, doc):

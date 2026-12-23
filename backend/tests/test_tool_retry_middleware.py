@@ -401,7 +401,8 @@ def test_single_agent_create_agent_streams_sse_and_tool_events(monkeypatch) -> N
     monkeypatch.setattr(single_agent, "get_base_tools_for_mode", lambda _mode: [emitting_tool])
     monkeypatch.setattr(single_agent, "build_skills_prompt", lambda: "")
 
-    from app.services import llm_client, memory
+    from app.services import memory
+    from app.services.llm import client as llm_client
 
     monkeypatch.setattr(memory, "is_long_term_memory_enabled", lambda: False)
     monkeypatch.setattr(llm_client, "get_custom_prompt", lambda: "")

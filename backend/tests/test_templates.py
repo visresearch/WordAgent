@@ -6,14 +6,14 @@ from uuid import UUID, uuid4
 from zipfile import ZipFile
 
 import pytest
-
 from docx import Document
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.routes.templates import router
-from app.services import templates
-from app.services.tools import document_tools, file_tools
+from app.services.documents import templates
+from app.services.tools import callback, file_tools
+from app.services.tools.document_tools import bridge, history
 
 
 def test_archives_docx_full_json_and_instructions_then_makes_independent_copies(tmp_path, monkeypatch):
@@ -103,6 +103,7 @@ def test_template_prompt_updates_are_persistent_and_conflicts_keep_newer_edit(tm
 
 def test_archive_exposes_current_instructions_and_native_media_to_file_tools(tmp_path, monkeypatch):
     from PIL import Image
+
     from app.services.agent.tools import list_file, read_file
 
     monkeypatch.setattr(templates, "get_wence_project_dir", lambda: tmp_path)
@@ -272,8 +273,8 @@ def test_main_agent_archives_the_read_document_and_writes_from_edited_guide(tmp_
             pytest.fail(f"Unexpected editor event {event}")
         return {"success": True}
 
-    monkeypatch.setattr(document_tools, "get_stream_writer", lambda: emit)
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_response", editor_reply)
+    monkeypatch.setattr(bridge, "get_stream_writer", lambda: emit)
+    monkeypatch.setattr(bridge, "wait_for_frontend_response", editor_reply)
 
     class Model(FakeMessagesListChatModel):
         def bind_tools(self, tools, **kwargs):
@@ -289,7 +290,7 @@ def test_main_agent_archives_the_read_document_and_writes_from_edited_guide(tmp_
         assert not [(m.name, m.content) for m in results if m.status != "success"]
         return [message.content for message in results]
 
-    token = document_tools._current_chat_id.set("template-roundtrip")
+    token = callback._current_chat_id.set("template-roundtrip")
     try:
         guide, _, receipt = turn(
             "总结参考.docx为模板",
@@ -338,7 +339,7 @@ def test_main_agent_archives_the_read_document_and_writes_from_edited_guide(tmp_
         assert json.loads(writes[-1])["success"]
         assert (tmp_path / folder / "original.docx").read_bytes() == original.getvalue()
     finally:
-        document_tools._current_chat_id.reset(token)
+        callback._current_chat_id.reset(token)
 
 
 def test_summary_requires_one_confirmed_source_in_the_current_turn():
@@ -351,9 +352,9 @@ def test_summary_requires_one_confirmed_source_in_the_current_turn():
         ToolMessage(name="read_document", tool_call_id=str(i), content=json.dumps({"meta": {"documentId": i}}))
         for i in (1, 2)
     ]
-    assert document_tools._summary_source([requests, *reads]) is None
-    assert document_tools._summary_source([requests, reads[0]]) is None
-    assert document_tools._summary_source([requests, *reads, HumanMessage(content="总结这份")]) is None
+    assert history.summary_source([requests, *reads]) is None
+    assert history.summary_source([requests, reads[0]]) is None
+    assert history.summary_source([requests, *reads, HumanMessage(content="总结这份")]) is None
 
 
 def test_existing_chat_download_link_still_serves_its_archived_draft(tmp_path, monkeypatch):

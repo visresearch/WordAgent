@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from app.services.tools import document_tools
+from app.services.documents import content
 
 
 class CompactDocumentPageRangeTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class CompactDocumentPageRangeTests(unittest.TestCase):
             ],
         }
 
-        ordered = document_tools._order_document_blocks(document)
+        ordered = content.order_document_blocks(document)
 
         self.assertNotIn("tables", ordered)
         self.assertEqual(ordered["paragraphs"][0]["runs"][0]["text"], "before")
@@ -39,8 +39,8 @@ class CompactDocumentPageRangeTests(unittest.TestCase):
             "tables": [{"paraIndex": 2, "endParaIndex": 2, "cells": [[{"text": "cell"}]]}],
         }
 
-        with patch.object(document_tools, "_MAX_DOC_JSON_CHARS", 1):
-            compact = json.loads(document_tools._compact_doc_json(document))
+        with patch.object(content, "MAX_DOC_JSON_CHARS", 1):
+            compact = json.loads(content.compact_doc_json(document))
 
         self.assertNotIn("tables", compact)
         self.assertEqual(compact["paragraphs"][1]["tables"][0]["cellTexts"], [["cell"]])
@@ -55,7 +55,7 @@ class CompactDocumentPageRangeTests(unittest.TestCase):
             "styles": {"rS_1": ["Arial", 12, False, False, 0, "#000000", "#000000", 0, False, False, False]},
         }
 
-        ordered = document_tools._order_document_blocks(document)
+        ordered = content.order_document_blocks(document)
 
         self.assertNotIn("tables", ordered)
         self.assertEqual(ordered["paragraphs"], document["paragraphs"])
@@ -74,8 +74,8 @@ class CompactDocumentPageRangeTests(unittest.TestCase):
             "styles": {"rS_1": ["Arial", 12, False, False, 0, "#000000", "#000000", 0, False, False, False]},
         }
 
-        with patch.object(document_tools, "_MAX_DOC_JSON_CHARS", 1):
-            compact = json.loads(document_tools._compact_doc_json(document))
+        with patch.object(content, "MAX_DOC_JSON_CHARS", 1):
+            compact = json.loads(content.compact_doc_json(document))
 
         self.assertEqual(compact["paragraphs"][0]["pageStart"], 2)
         self.assertEqual(compact["paragraphs"][0]["pageEnd"], 3)
@@ -92,8 +92,8 @@ class CompactDocumentPageRangeTests(unittest.TestCase):
             ]
         }
 
-        with patch.object(document_tools, "_MAX_DOC_JSON_CHARS", 1):
-            compact = json.loads(document_tools._compact_doc_json(document))
+        with patch.object(content, "MAX_DOC_JSON_CHARS", 1):
+            compact = json.loads(content.compact_doc_json(document))
 
         self.assertNotIn("pageStart", compact["paragraphs"][0])
         self.assertNotIn("pageEnd", compact["paragraphs"][0])
@@ -113,8 +113,8 @@ def test_compaction_keeps_table_boundary_ids_and_pages():
         "pageEnd": 2,
         "cells": [[{"text": "cell"}]],
     }
-    with patch.object(document_tools, "_MAX_DOC_JSON_CHARS", 1):
-        compact = json.loads(document_tools._compact_doc_json({"paragraphs": [{"tables": [table]}]}))
+    with patch.object(content, "MAX_DOC_JSON_CHARS", 1):
+        compact = json.loads(content.compact_doc_json({"paragraphs": [{"tables": [table]}]}))
     result = compact["paragraphs"][0]["tables"][0]
     assert {key: result[key] for key in ("paraID", "endParaID", "pageStart", "pageEnd")} == {
         "paraID": 101,

@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-from app.services.mcp_runtime import McpRuntime, runtime
+from app.services.integrations.mcp_runtime import McpRuntime, runtime
 from gui.views.mcp_server_interface import McpServerInterface
 
 
@@ -37,7 +37,7 @@ def test_panel_starts_stops_and_displays_client():
 
 def test_inactive_clients_expire(monkeypatch):
     current = [1000.0]
-    monkeypatch.setattr("app.services.mcp_runtime.time.monotonic", lambda: current[0])
+    monkeypatch.setattr("app.services.integrations.mcp_runtime.time.monotonic", lambda: current[0])
     state = McpRuntime()
     state.set_ready(True)
     assert state.start()

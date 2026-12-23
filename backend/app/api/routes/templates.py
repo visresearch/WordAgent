@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from app.services import templates
+from app.services.documents import templates
 
 router = APIRouter(prefix="/templates")
 
@@ -128,8 +128,10 @@ def preview_page(template_id: UUID, page: int):
 def live_section_layout(original: UploadFile = File(), edit: str | None = Form(None)):
     """Inspect the Word host's in-memory DOCX export or return a separately patched copy."""
     from io import BytesIO
+
     from pydantic import TypeAdapter
-    from app.services.word_sections import SectionEdit, apply_section_edits, describe_sections, drop_unused_stories
+
+    from app.services.documents.sections import SectionEdit, apply_section_edits, describe_sections, drop_unused_stories
 
     data = original.file.read(templates.MAX_TEMPLATE_BYTES + 1)
     try:

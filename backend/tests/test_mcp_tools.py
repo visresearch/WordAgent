@@ -78,6 +78,39 @@ def test_mcp_wrapper_preserves_server_errors_and_pairs_parallel_calls(monkeypatc
     assert {calls[e["toolCallId"]]: e["isError"] for e in results} == {"ok": False, "blocked": True}
 
 
+def test_mcp_fallback_only_for_sse_and_isolates_failed_servers(monkeypatch):
+    from langchain_mcp_adapters import client
+
+    attempts = []
+
+    async def ready():
+        """Return a test result."""
+        return "ok"
+
+    class FakeClient:
+        def __init__(self, config):
+            self.name, options = next(iter(config.items()))
+            self.transport = options["transport"]
+
+        async def get_tools(self):
+            attempts.append((self.name, self.transport))
+            if self.transport != "streamable_http":
+                raise ValueError("unavailable")
+            return [StructuredTool.from_function(coroutine=ready)]
+
+    servers = {"legacy": {"transport": "sse"}, "other": {"transport": "http"}}
+    monkeypatch.setattr(client, "MultiServerMCPClient", FakeClient)
+    monkeypatch.setattr(mcp_tools, "read_user_settings", lambda _: {})
+    monkeypatch.setattr(mcp_tools, "_apply_proxy_to_environ", lambda _: None)
+    monkeypatch.setattr(mcp_tools, "_load_mcp_server_configs", lambda _: servers)
+    tools, clients, failures = asyncio.run(mcp_tools.load_mcp_tools())
+    assert attempts == [("legacy", "sse"), ("legacy", "streamable_http"), ("other", "http")]
+    assert [t.name for t in tools] == ["ready"]
+    assert [c.name for c in clients] == ["legacy"]
+    assert failures == [{"name": "other", "error": "unavailable"}]
+    assert servers["legacy"]["transport"] == "sse"
+
+
 def test_windowed_gui_supplies_child_stderr_and_exits_cleanly():
     # Use a fresh interpreter to include the final flush after atexit handlers.
     program = """

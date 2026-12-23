@@ -17,12 +17,13 @@ from matplotlib.figure import Figure
 from PIL import Image
 
 from app.api.routes import files
-from app.services import document_view
+from app.services.documents import view as document_view
 from app.services.middleware import document_view as view_middleware
 from app.services.middleware.document_view import DocumentViewMiddleware
 from app.services.middleware.image_paths import ImagePathMiddleware
 from app.services.middleware.model_stream_retry import ModelStreamRetryMiddleware
-from app.services.tools import document_tools
+from app.services.tools import callback, document_tools
+from app.services.tools.document_tools import bridge
 
 
 @pytest.fixture
@@ -82,7 +83,7 @@ def test_view_document_sends_image_and_saved_path_only_to_next_model_request(
 ):
     events = []
     received = []
-    monkeypatch.setattr(document_tools, "get_stream_writer", lambda: events.append)
+    monkeypatch.setattr(bridge, "get_stream_writer", lambda: events.append)
 
     def finish_render(request_id, timeout):
         pending = events[-1]
@@ -98,7 +99,7 @@ def test_view_document_sends_image_and_saved_path_only_to_next_model_request(
         )
         return {"success": True, "documentId": 83, "documentName": "Copy.docx"}
 
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_response", finish_render)
+    monkeypatch.setattr(bridge, "wait_for_frontend_response", finish_render)
 
     class VisionRecorder(FakeMessagesListChatModel):
         def bind_tools(self, tools, **kwargs):
@@ -133,14 +134,14 @@ def test_view_document_sends_image_and_saved_path_only_to_next_model_request(
     )
     config = {"configurable": {"thread_id": "document-view"}}
     conversation = {"messages": [HumanMessage(content="Show pages 2 and 3.")]}
-    chat_token = document_tools._current_chat_id.set("document-view-chat")
+    chat_token = callback._current_chat_id.set("document-view-chat")
     try:
         if async_model:
             asyncio.run(graph.ainvoke(conversation, config))
         else:
             graph.invoke(conversation, config)
     finally:
-        document_tools._current_chat_id.reset(chat_token)
+        callback._current_chat_id.reset(chat_token)
 
     visible_message = received[1][-1]
     assert isinstance(visible_message, HumanMessage)
@@ -158,11 +159,11 @@ def test_view_document_sends_image_and_saved_path_only_to_next_model_request(
 
 
 def test_view_document_rejects_render_from_a_different_document(monkeypatch):
-    monkeypatch.setattr(document_tools, "get_stream_writer", lambda: lambda event: None)
+    monkeypatch.setattr(bridge, "get_stream_writer", lambda: lambda event: None)
     monkeypatch.setattr(
-        document_tools, "_wait_for_frontend_response", lambda *args, **kwargs: {"success": True, "documentId": 14}
+        bridge, "wait_for_frontend_response", lambda *args, **kwargs: {"success": True, "documentId": 14}
     )
-    token = document_tools._current_chat_id.set("verify-render-target")
+    token = callback._current_chat_id.set("verify-render-target")
     try:
         result = document_tools.view_document.invoke(
             {
@@ -173,7 +174,7 @@ def test_view_document_rejects_render_from_a_different_document(monkeypatch):
             }
         )
     finally:
-        document_tools._current_chat_id.reset(token)
+        callback._current_chat_id.reset(token)
     assert "did not confirm the requested document" in result.content
     assert result.artifact is None
 
@@ -182,7 +183,7 @@ def test_agent_rejects_more_than_two_pages_before_asking_editor(monkeypatch):
     def unexpected_writer():
         pytest.fail("An oversized vision range must not reach the editor")
 
-    monkeypatch.setattr(document_tools, "get_stream_writer", unexpected_writer)
+    monkeypatch.setattr(bridge, "get_stream_writer", unexpected_writer)
     for mode in ("single", "combine"):
         result = document_tools.view_document.invoke(
             {

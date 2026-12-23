@@ -90,7 +90,8 @@ def test_single_agent_summary_tokens_not_forwarded(monkeypatch) -> None:
     monkeypatch.setattr(single_agent, "build_agent_middleware", lambda **_kwargs: [])
     monkeypatch.setattr(single_agent, "create_agent", lambda **_kwargs: FakeGraph())
 
-    from app.services import llm_client, memory
+    from app.services import memory
+    from app.services.llm import client as llm_client
 
     monkeypatch.setattr(memory, "is_long_term_memory_enabled", lambda: False)
     monkeypatch.setattr(llm_client, "get_custom_prompt", lambda: "")
@@ -140,7 +141,8 @@ def test_premature_responses_stream_disconnect_never_replays_graph(monkeypatch, 
     monkeypatch.setattr(single_agent, "build_agent_middleware", lambda **_kwargs: [])
     monkeypatch.setattr(single_agent, "create_agent", lambda **_kwargs: FakeGraph())
 
-    from app.services import llm_client, memory
+    from app.services import memory
+    from app.services.llm import client as llm_client
 
     monkeypatch.setattr(memory, "is_long_term_memory_enabled", lambda: False)
     monkeypatch.setattr(llm_client, "get_custom_prompt", lambda: "")
@@ -293,7 +295,8 @@ def test_single_agent_image_is_not_saved_in_checkpoint_input(monkeypatch) -> Non
     monkeypatch.setattr(single_agent, "create_agent", lambda **_kwargs: FakeGraph())
 
     from app.api.routes import files
-    from app.services import llm_client, memory
+    from app.services import memory
+    from app.services.llm import client as llm_client
 
     monkeypatch.setattr(files, "get_file_path", fail_if_base64_is_read)
     monkeypatch.setattr(memory, "is_long_term_memory_enabled", lambda: False)

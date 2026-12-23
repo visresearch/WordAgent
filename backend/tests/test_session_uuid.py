@@ -5,7 +5,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.db import Base, _initialize_schema
-from app.services.session_service import SessionService
+from app.services.memory.sessions import SessionService
 from app.services.utils import generate_uuid7, normalize_uuid
 
 

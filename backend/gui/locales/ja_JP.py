@@ -153,6 +153,20 @@ STRINGS = {
     "office": {
         "title": "Microsoft Wordアドイン",
         "subtitle": "Microsoft WordのWeb版とデスクトップ版アドインのインストールを管理",
+        "mac": {
+            "usage": (
+                "1. HTTPS サービスは自動的に起動します。「証明書をインストール」をクリックし、macOS の確認画面で許可してください。現在のユーザーに限り、localhost の SSL 接続を信頼します。<br/>"
+                "2. 信頼を確認後、「ブラウザで開く」をクリックし、証明書の警告が出ないことを確認します。<br/>"
+                "3. manifest.xml をダウンロードします。Mac 版 Word は完全に終了し、以下のフォルダにファイルを保存してから再起動します。<br/>"
+                "~/Library/Containers/com.microsoft.Word/Data/Documents/wef/<br/><br/>"
+                "<a href='https://word.cloud.microsoft/'>Web 版 Word</a> では「個人用アドイン」から manifest.xml をアップロードします。"
+            ),
+            "checking": "macOS で localhost 証明書の信頼状態を確認中…",
+            "installing": "証明書をインストールして検証しています。macOS の確認画面が表示されたら許可してください。",
+            "untrusted": "macOS はこの証明書をまだ信頼していません。「証明書をインストール」をクリックしてください。",
+            "trusted": "macOS で localhost 証明書の信頼を確認しました。Word が開いている場合は完全に終了し、再起動してください。",
+            "failed": "証明書の検証に失敗しました。HTTPS サービスを再起動し、再度インストールしてください。必要に応じてキーチェーンアクセスで証明書と SSL の信頼設定を確認してください。\n{path}",
+        },
         "usage": (
             "証明書のインストール:<br/>"
             "1. 「HTTPSサービスを開始」が実行されていることを確認してください。（このページを開くと自動的に開始されます）<br/>"

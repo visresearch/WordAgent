@@ -1,14 +1,14 @@
 import unittest
 from unittest.mock import patch
 
-from app.services.tools.document_tools import _insert_break_impl, build_insert_break
+from app.services.tools.document_tools.layout import _insert_break_impl, build_insert_break
 
 
 class InsertBreakToolTests(unittest.TestCase):
     def test_emits_normalized_break_event_for_each_type(self):
         for break_type in ("wdLineBreak", "wdPageBreak", "wdSectionBreakNextPage"):
             events = []
-            with patch("app.services.tools.document_tools.get_stream_writer", return_value=events.append):
+            with patch("app.services.tools.document_tools.bridge.get_stream_writer", return_value=events.append):
                 result = _insert_break_impl("+42", break_type, docId="-29")
 
             self.assertEqual(result["breakType"], break_type)
@@ -39,8 +39,10 @@ class InsertBreakToolTests(unittest.TestCase):
             },
         }
         with (
-            patch("app.services.tools.document_tools.get_stream_writer", return_value=lambda _: None),
-            patch("app.services.tools.document_tools._wait_for_frontend_response", return_value=frontend_response),
+            patch("app.services.tools.document_tools.bridge.get_stream_writer", return_value=lambda _: None),
+            patch(
+                "app.services.tools.document_tools.bridge.wait_for_frontend_response", return_value=frontend_response
+            ),
         ):
             result = _insert_break_impl(42, "wdPageBreak")
 
@@ -60,8 +62,10 @@ class InsertBreakToolTests(unittest.TestCase):
             },
         }
         with (
-            patch("app.services.tools.document_tools.get_stream_writer", return_value=lambda _: None),
-            patch("app.services.tools.document_tools._wait_for_frontend_response", return_value=frontend_response),
+            patch("app.services.tools.document_tools.bridge.get_stream_writer", return_value=lambda _: None),
+            patch(
+                "app.services.tools.document_tools.bridge.wait_for_frontend_response", return_value=frontend_response
+            ),
         ):
             result = _insert_break_impl(42, "wdPageBreak")
 

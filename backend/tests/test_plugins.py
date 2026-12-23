@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import sys
+from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.error import HTTPError
@@ -487,6 +488,7 @@ def test_pyinstaller_collects_catalog_and_host_without_downloadable_plugin_paylo
     ]
     context = {
         "os": os,
+        "import_module": import_module,
         "backend_dir": str(backend),
         "frontend_dir": str(backend.parent / "frontend"),
         "_data": lambda source, target: (source, target),

@@ -6,7 +6,7 @@ from datetime import datetime
 from math import ceil, floor, log10
 
 from PySide6.QtCharts import QBarSet, QCategoryAxis, QChart, QChartView, QStackedBarSeries
-from PySide6.QtCore import QMargins, QObject, QPointF, QRectF, QRunnable, QThreadPool, QTimer, Signal, Slot, Qt
+from PySide6.QtCore import QMargins, QObject, QPointF, QRectF, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QCursor, QFontMetricsF, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect,
@@ -27,9 +27,9 @@ from qfluentwidgets import (
     isDarkTheme,
     qconfig,
 )
+
 from gui.desktop.theme import ERROR_TEXT, SECONDARY_TEXT
 from gui.i18n import get_locale, t
-
 
 SERIES = (
     ("cachedTokens", "dashboard.metrics.cachedTokens", QColor("#3b82f6")),
@@ -57,7 +57,7 @@ class _UsageLoadWorker(QRunnable):
     @Slot()
     def run(self):
         try:
-            from app.services.token_usage import query_token_usage_sync
+            from app.services.llm.usage import query_token_usage_sync
 
             payload = query_token_usage_sync(self.period, full_day=True)
         except Exception as exc:
@@ -166,7 +166,7 @@ class DashboardInterface(QWidget):
         # The API and Qt GUI normally share one process, so a successful Token
         # write can refresh the visible dashboard immediately. The timer below
         # is a cheap file-stamp fallback for separate-process development runs.
-        from app.services.token_usage import subscribe_token_usage_updates
+        from app.services.llm.usage import subscribe_token_usage_updates
 
         self.usageRecorded.connect(self._on_usage_recorded, Qt.QueuedConnection)
         self._unsubscribe_usage_updates = subscribe_token_usage_updates(self._emit_usage_recorded)

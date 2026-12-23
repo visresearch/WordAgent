@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import BodyLabel, CaptionLabel, CardWidget, InfoBar, InfoBarPosition, PushButton, SubtitleLabel
 
 from app.core.config import settings
-from app.services.mcp_runtime import runtime
+from app.services.integrations.mcp_runtime import runtime
 from gui.desktop.theme import ERROR_TEXT, SECONDARY_TEXT, SUCCESS_TEXT, WARNING_TEXT
 from gui.i18n import subscribe_locale_changed, t, unsubscribe_locale_changed
 

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import contextvars
-import json
 from typing import Any
+
+from app.services.utils.serialization import to_jsonable
 
 _current_tool_log: contextvars.ContextVar[list[dict] | None] = contextvars.ContextVar("_current_tool_log", default=None)
 
@@ -12,31 +13,6 @@ _current_tool_log: contextvars.ContextVar[list[dict] | None] = contextvars.Conte
 def set_current_tool_log(log: list[dict] | None):
     """Bind the current worker thread to a mutable tool log list."""
     _current_tool_log.set(log)
-
-
-def _json_safe(value: Any) -> Any:
-    if value is None or isinstance(value, (int, float, bool)):
-        return value
-    if isinstance(value, str):
-        stripped = value.strip()
-        if stripped.startswith(("{", "[")):
-            try:
-                parsed = json.loads(stripped)
-                if isinstance(parsed, (dict, list)):
-                    return _json_safe(parsed)
-            except Exception:
-                pass
-        return value
-    if isinstance(value, dict):
-        return {str(k): _json_safe(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set)):
-        return [_json_safe(v) for v in value]
-    if hasattr(value, "model_dump"):
-        try:
-            return _json_safe(value.model_dump())
-        except Exception:
-            pass
-    return str(value)
 
 
 def append_tool_call(
@@ -56,8 +32,8 @@ def append_tool_call(
 
     item = {
         "tool": tool,
-        "input": _json_safe(input),
-        "output": _json_safe(output),
+        "input": to_jsonable(input, expand=True),
+        "output": to_jsonable(output, expand=True),
         "error": bool(error),
     }
     if agent:
@@ -71,4 +47,4 @@ def append_tool_call(
 
 def build_tool_json(log: list[dict]) -> dict:
     """Return the persisted tool_json payload."""
-    return {"calls": _json_safe(log)}
+    return {"calls": to_jsonable(log, expand=True)}

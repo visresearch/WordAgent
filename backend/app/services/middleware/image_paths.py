@@ -6,7 +6,7 @@ from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import RemoveMessage
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 
-from app.services.image_storage import persist_inline_images
+from app.services.documents.image_storage import persist_inline_images
 
 
 class ImagePathMiddleware(AgentMiddleware):

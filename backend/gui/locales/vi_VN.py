@@ -149,6 +149,20 @@ STRINGS = {
     "office": {
         "title": "Tiện ích Microsoft Word",
         "subtitle": "Quản lý cài đặt tiện ích web và máy tính để bàn Microsoft Word",
+        "mac": {
+            "usage": (
+                "1. Dịch vụ HTTPS tự khởi động. Nhấp Cài đặt chứng thực và cho phép khi macOS yêu cầu. Chỉ tài khoản của bạn tin cậy kết nối SSL tới localhost.<br/>"
+                "2. Sau khi xác minh, nhấp Mở trong trình duyệt và kiểm tra xem có cảnh báo chứng chỉ không.<br/>"
+                "3. Tải manifest.xml xuống. Với Word trên Mac, thoát hẳn Word, lưu tệp vào thư mục bên dưới rồi mở lại Word.<br/>"
+                "~/Library/Containers/com.microsoft.Word/Data/Documents/wef/<br/><br/>"
+                "Với <a href='https://word.cloud.microsoft/'>Word trên web</a>, tải manifest.xml lên trong Phần bổ trợ của tôi."
+            ),
+            "checking": "Đang kiểm tra độ tin cậy của chứng chỉ localhost trên macOS…",
+            "installing": "Đang cài đặt và xác minh chứng chỉ. Hãy cho phép khi macOS yêu cầu.",
+            "untrusted": "macOS chưa tin cậy chứng chỉ này. Nhấp Cài đặt chứng thực.",
+            "trusted": "macOS đã tin cậy chứng chỉ localhost. Nếu Word đang mở, hãy thoát hẳn rồi mở lại.",
+            "failed": "Không thể xác minh chứng chỉ. Khởi động lại dịch vụ HTTPS và thử cài đặt lại. Nếu cần, kiểm tra chứng chỉ và độ tin cậy SSL trong Truy cập chuỗi khóa.\n{path}",
+        },
         "usage": (
             "Cài đặt chứng thực:<br/>"
             '1. Đảm bảo "Bắt đầu dịch vụ HTTPS" đang chạy. (Tự động bắt đầu khi bạn mở trang này)<br/>'

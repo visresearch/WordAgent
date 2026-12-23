@@ -3,6 +3,7 @@ from langchain_core.language_models.fake_chat_models import FakeMessagesListChat
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.services.agent.prompts import get_compaction_summary_prompt, get_summarization_middleware_prompt
+from app.services.llm.tokens import latest_input_tokens
 from app.services.middleware import NotifyingSummarizationMiddleware
 from app.services.middleware import notifying_summarization as middleware_module
 
@@ -80,3 +81,31 @@ def test_failed_summary_never_reports_completed(monkeypatch, caplog) -> None:
 
     assert [event["status"] for event in events] == ["started", "failed"]
     assert "上下文压缩失败" in caplog.text
+
+
+def test_summary_resets_usage_calibration_but_preserves_last_checkpoint_count():
+    messages = [
+        AIMessage(content="旧回答", usage_metadata={"input_tokens": 5000, "output_tokens": 1, "total_tokens": 5001}),
+        HumanMessage(content="摘要", additional_kwargs={"lc_source": "summarization"}),
+        AIMessage(content="无用量信息"),
+    ]
+    assert latest_input_tokens(messages) == (0, 5000)
+    assert latest_input_tokens(messages, since_summary=True) is None
+    messages.append(
+        AIMessage(content="新回答", usage_metadata={"input_tokens": 15, "output_tokens": 1, "total_tokens": 16})
+    )
+    assert latest_input_tokens(messages, since_summary=True) == (3, 15)
+
+
+@pytest.mark.asyncio
+async def test_async_summary_uses_same_progress_and_token_calculation(monkeypatch):
+    events = []
+    monkeypatch.setattr(middleware_module, "get_stream_writer", lambda: events.append)
+    middleware = _notifying_middleware()
+    messages = [HumanMessage(content="A" * 80), AIMessage(content="B" * 80)]
+    state = {"messages": messages}
+    sync_update = middleware.before_model(state, None)
+    async_update = await middleware.abefore_model(state, None)
+    assert [event["status"] for event in events] == ["started", "completed"] * 2
+    assert events[:2] == events[2:]
+    assert [m.content for m in async_update["messages"]] == [m.content for m in sync_update["messages"]]

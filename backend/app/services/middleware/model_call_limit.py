@@ -2,9 +2,9 @@
 
 from langchain.agents.middleware import ModelCallLimitMiddleware
 
-from app.services.utils import _get_env_int
+from app.services.utils import get_env_int
 
-MODEL_CALL_RUN_LIMIT = _get_env_int("WORDAGENT_AGENT_RECURSION_LIMIT", 50)
+MODEL_CALL_RUN_LIMIT = get_env_int("WORDAGENT_AGENT_RECURSION_LIMIT", 50)
 MODEL_CALL_LIMIT_EXIT_BEHAVIOR = "end"
 
 MODEL_CALL_LIMIT_MIDDLEWARE = ModelCallLimitMiddleware(

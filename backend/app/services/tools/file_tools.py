@@ -127,6 +127,23 @@ def _ocr_image_text(file_path: Path) -> str:
     return _truncate_text(text) if text else "OCR completed but no readable text was detected."
 
 
+def ocr_attachment_context(project_paths: list[str]) -> str:
+    """Supply image text directly when an image must be sent to a text-only model."""
+    from app.services.plugins.manager import has_capability
+
+    if not project_paths or not has_capability("ocr"):
+        return ""
+
+    lines = ["[OCR text from attached images]"]
+    for path in project_paths:
+        try:
+            image = _resolve_project_path(path, must_exist=True)
+            lines.append(f"{path}:\n{_ocr_image_text(image)}")
+        except (OSError, ValueError) as exc:
+            lines.append(f"{path}: OCR unavailable ({exc})")
+    return "\n".join(lines)
+
+
 def _get_image_metadata(file_path: Path) -> str:
     """Return image size/format metadata if available."""
     size_bytes = file_path.stat().st_size if file_path.exists() else 0
@@ -221,11 +238,6 @@ def build_read_file(description: str):
         """
         writer = get_stream_writer()
         if writer:
-            range_desc = (
-                f"start_line={start_line}, end_line={end_line}"
-                if (start_line is not None or end_line is not None)
-                else "line_range=auto"
-            )
             writer(
                 {
                     "type": "status",
@@ -297,4 +309,4 @@ def build_edit_file(description: str):
     return edit_file
 
 
-__all__ = ["build_list_file", "build_read_file", "build_edit_file"]
+__all__ = ["ocr_attachment_context", "build_list_file", "build_read_file", "build_edit_file"]

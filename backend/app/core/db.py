@@ -64,7 +64,7 @@ def _initialize_schema(connection) -> None:
 
     Base.metadata.create_all(connection)
 
-    from app.services.model_settings import migrate_model_parameters
+    from app.services.llm.settings import migrate_model_parameters
 
     migrate_model_parameters(connection)
 

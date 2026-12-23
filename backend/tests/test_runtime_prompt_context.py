@@ -6,8 +6,9 @@ from types import SimpleNamespace
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
-from app.services import llm_client, memory
-from app.services.agent import agent, prompts
+from app.services import memory
+from app.services.agent import agent, context, prompts
+from app.services.llm import client as llm_client
 
 
 @pytest.fixture
@@ -44,10 +45,10 @@ def runtime(monkeypatch):
     monkeypatch.setattr(agent, "get_base_tools_for_mode", lambda _mode: [])
     monkeypatch.setattr(agent, "build_mcp_tools_prompt", lambda _tools: "Fixed MCP description")
     monkeypatch.setattr(agent, "build_skills_prompt", lambda: "Fixed skills description")
-    monkeypatch.setattr(agent, "_ocr_attachment_context", lambda _paths: "")
+    monkeypatch.setattr(context, "ocr_attachment_context", lambda _paths: "")
     monkeypatch.setattr(agent, "build_agent_middleware", middleware)
     monkeypatch.setattr(agent, "create_agent", create_agent)
-    monkeypatch.setattr(agent, "datetime", SimpleNamespace(now=lambda: state.now))
+    monkeypatch.setattr(context, "datetime", SimpleNamespace(now=lambda: state.now))
     monkeypatch.setattr(agent, "_langsmith_enabled", False)
     monkeypatch.setattr(llm_client, "get_custom_prompt", lambda: state.custom_prompt)
     monkeypatch.setattr(memory, "is_long_term_memory_enabled", lambda: bool(state.memory))
@@ -192,7 +193,7 @@ def test_image_attachments_use_paths_and_retain_runtime_context(runtime):
 
 def test_image_paths_can_include_ocr_text_without_embedding_images(runtime, monkeypatch):
     monkeypatch.setattr(
-        agent, "_ocr_attachment_context", lambda paths: f"[OCR text from attached images]\n{paths[0]}: 发票金额 120 元"
+        context, "ocr_attachment_context", lambda paths: f"[OCR text from attached images]\n{paths[0]}: 发票金额 120 元"
     )
     collect(
         message="读取这张图片",

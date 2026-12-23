@@ -5,13 +5,13 @@ import json
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain.agents import create_agent
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.api.routes import files
-from app.services import image_storage
+from app.services.documents import image_storage
 from app.services.middleware.image_paths import ImagePathMiddleware
 from app.services.tools import callback
 

@@ -1,11 +1,4 @@
-"""共享层中的 run_sub_agent 工具（仅单智能体模式使用）。
-
-虽然只有 agent 模式会装上这个工具，但实现仍然放在共享层，统一通过工厂函数
-注入 description；这样 `agent/tools.py` 入口可以保持极简。
-
-延迟导入 `app.services.agent.subAgents` 是有意为之：执行时才加载子智能体
-模块，避免共享层在 import 期反向依赖 agent 包。
-"""
+"""可选子 Agent 工具。主 Agent 默认不注册，在真正调用时加载执行器。"""
 
 from __future__ import annotations
 
@@ -35,7 +28,7 @@ def build_run_sub_agent(description: str):
         - general-purpose: 通用目的智能体，执行复杂任务
         """
         # 延迟导入避免循环依赖
-        from app.services.agent.subAgents import run_sub_agent_task
+        from app.services.agent.subagents import run_sub_agent_task
 
         context = _current_request_context.get(None) or {}
         document_range = context.get("document_range") if isinstance(context, dict) else None

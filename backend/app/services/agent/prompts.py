@@ -2,7 +2,9 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
+from app.services.agent import normalize_mode
 from app.services.tools.prompts import get_tool_description, read_tool_prompt
+from app.services.utils import read_prompt
 
 # 非工具类片段仍放在 agent/prompts
 _PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
@@ -39,8 +41,6 @@ _AGENT_MUTATION_TOOL_PROMPT_FILES = [
     "system-prompt-tool-usage-delete-document.md",
     "system-prompt-tool-usage-edit-document.md",
     "system-prompt-tool-usage-insert-break.md",
-    # 单智能体模式暂时停用子智能体提示词；保留文件，后续恢复功能时再启用。
-    # "system-prompt-tool-usage-subagent-guidance.md",
     "system-prompt-tool-usage-python-repl.md",
 ]
 
@@ -74,32 +74,15 @@ _MODE_PROMPT_FILES = {
 }
 
 
-def _normalize_mode(mode: str | None) -> str:
-    """标准化单智能体对话模式。"""
-    normalized = (mode or "agent").strip().lower()
-    if normalized not in _MODE_PROMPT_FILES:
-        return "agent"
-    return normalized
-
-
-@lru_cache(maxsize=64)
-def _read_local_prompt_file(file_name: str) -> str:
-    """读取 agent/prompts 下的非工具片段。"""
-    file_path = _PROMPTS_DIR / file_name
-    if not file_path.exists():
-        raise FileNotFoundError(f"Prompt file not found: {file_path}")
-    return file_path.read_text(encoding="utf-8").strip()
-
-
 def _load_core_prompt_fragment(file_name: str) -> str:
     if file_name in _SHARED_PROMPT_NAMES:
         return read_tool_prompt(file_name)
-    return _read_local_prompt_file(file_name)
+    return read_prompt(_PROMPTS_DIR / file_name)
 
 
 def get_core_prompts(mode: str | None = None) -> list[str]:
     """返回核心提示列表（按模式筛选）。"""
-    normalized_mode = _normalize_mode(mode)
+    normalized_mode = normalize_mode(mode)
     prompt_files = _MODE_PROMPT_FILES[normalized_mode]
     return [_load_core_prompt_fragment(f) for f in prompt_files]
 
@@ -147,7 +130,7 @@ def build_user_prompt(
 @lru_cache(maxsize=1)
 def get_compaction_summary_prompt() -> str:
     """加载重量压缩的结构化摘要提示词。"""
-    return _read_local_prompt_file("system-prompt-context-compaction-summary.md")
+    return read_prompt(_PROMPTS_DIR / "system-prompt-context-compaction-summary.md")
 
 
 @lru_cache(maxsize=1)

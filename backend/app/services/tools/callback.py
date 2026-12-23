@@ -3,9 +3,10 @@
 import asyncio
 import contextvars
 import threading
+from contextlib import suppress
 
 from app.core.logging import get_logger
-from app.services.image_storage import persist_inline_images
+from app.services.documents.image_storage import persist_inline_images
 
 logger = get_logger(__name__)
 
@@ -83,10 +84,8 @@ def request_stop(chat_id: str):
     q = _pending_tool_requests.get(chat_id)
     loop = _pending_loops.get(chat_id)
     if q and loop:
-        try:
+        with suppress(Exception):
             asyncio.run_coroutine_threadsafe(q.put({"type": "stop", "error": "stopped_by_user"}), loop)
-        except Exception:
-            pass
     if loop:
 
         async def stop_correlated_waiters():
@@ -94,10 +93,8 @@ def request_stop(chat_id: str):
                 if not waiter.done():
                     waiter.set_result({"type": "stop", "error": "stopped_by_user"})
 
-        try:
+        with suppress(Exception):
             asyncio.run_coroutine_threadsafe(stop_correlated_waiters(), loop)
-        except Exception:
-            pass
 
 
 def clear_stop(chat_id: str):
@@ -162,3 +159,53 @@ async def wait_for_tool_response(chat_id: str, request_id: str, timeout: float =
         return await asyncio.wait_for(waiter, timeout=timeout)
     finally:
         waiters.pop(request_id, None)
+
+
+def bind_tool_context(*, model_name: str, stop_event: threading.Event, request_context: dict) -> None:
+    """在本轮独立的图执行任务中绑定上下文，线程池中的工具继承这些值。"""
+    _current_chat_id.set(request_context["chat_id"])
+    _current_model_name.set(model_name)
+    _current_stop_event.set(stop_event)
+    _current_request_context.set(request_context)
+
+
+def has_active_chat() -> bool:
+    chat_id = _current_chat_id.get()
+    return bool(chat_id) and not is_stop_requested(chat_id)
+
+
+def wait_for_frontend_response(request_id: str, timeout: float = 60) -> dict | None:
+    """Wait synchronously for a requestId-correlated frontend tool result."""
+    chat_id = _current_chat_id.get(None)
+    if not chat_id or is_stop_requested(chat_id):
+        return None
+    loop = _pending_loops.get(chat_id)
+    if not loop:
+        return None
+    future = asyncio.run_coroutine_threadsafe(
+        wait_for_tool_response(chat_id, request_id, timeout=timeout),
+        loop,
+    )
+    try:
+        return future.result(timeout=timeout + 5)
+    except TimeoutError:
+        logger.warning("[DocumentTool] ⏰ 等待前端操作结果超时 requestId=%s", request_id)
+        return None
+    except Exception as exc:
+        logger.error("[DocumentTool] ❌ 等待前端操作结果失败 requestId=%s: %s", request_id, exc)
+        return None
+
+
+def wait_for_search_response(timeout: float = 30) -> dict | None:
+    """旧版搜索协议没有 requestId，只从当前会话的独立队列读取。"""
+    chat_id = _current_chat_id.get()
+    if is_stop_requested(chat_id):
+        return {"type": "stop", "error": "stopped_by_user"}
+    if not chat_id:
+        return None
+    queue = _pending_tool_requests.get(chat_id)
+    loop = _pending_loops.get(chat_id)
+    if queue is None or loop is None:
+        return None
+    future = asyncio.run_coroutine_threadsafe(asyncio.wait_for(queue.get(), timeout=timeout), loop)
+    return future.result(timeout=timeout + 5)

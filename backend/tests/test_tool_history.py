@@ -10,9 +10,10 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph.message import add_messages
 
-from app.services import llm_client, memory
+from app.services import memory
 from app.services.agent import agent as production_agent
 from app.services.agent.middleware import build_agent_middleware
+from app.services.llm import client as llm_client
 from app.services.middleware.tool_history import ToolHistoryMiddleware
 
 

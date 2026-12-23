@@ -254,7 +254,8 @@ def test_native_async_graphs_and_sync_tools_keep_context_and_checkpoints_isolate
     monkeypatch.setattr(agent, "load_mcp_tools", AsyncMock(return_value=([], [], [])))
     monkeypatch.setattr(agent, "get_base_tools_for_mode", lambda mode: [identify])
     monkeypatch.setattr(agent, "build_skills_prompt", lambda: "")
-    from app.services import memory, llm_client
+    from app.services import memory
+    from app.services.llm import client as llm_client
 
     monkeypatch.setattr(memory, "is_long_term_memory_enabled", lambda: False)
     monkeypatch.setattr(llm_client, "get_custom_prompt", lambda: "")

@@ -9,11 +9,11 @@ from langchain_core.messages import AIMessage, SystemMessage
 from langgraph.config import get_stream_writer
 
 from app.core.logging import get_logger
-from app.services.utils import _get_env_int
+from app.services.utils import get_env_int
 
 logger = get_logger(__name__)
 
-INVALID_TOOL_CALL_MAX_RETRIES = _get_env_int("WORDAGENT_INVALID_TOOL_CALL_MAX_RETRIES", 2)
+INVALID_TOOL_CALL_MAX_RETRIES = get_env_int("WORDAGENT_INVALID_TOOL_CALL_MAX_RETRIES", 2)
 
 
 class InvalidToolCallError(RuntimeError):
@@ -51,9 +51,7 @@ class InvalidToolCallMiddleware(AgentMiddleware):
         return invalid_calls
 
     @staticmethod
-    def _repair_request(request: ModelRequest, invalid_calls: list[dict[str, Any]]) -> ModelRequest:
-        names = sorted({str(call.get("name") or "unknown") for call in invalid_calls})
-        name_text = ", ".join(names)
+    def _repair_request(request: ModelRequest, name_text: str) -> ModelRequest:
         repair_text = (
             "\n\n[Tool call correction]\n"
             f"The previous response contained an invalid tool call for: {name_text}. "
@@ -85,48 +83,41 @@ class InvalidToolCallMiddleware(AgentMiddleware):
                 }
             )
 
+    def _retry_request(
+        self, request: ModelRequest, response: ModelResponse | AIMessage, attempt: int
+    ) -> ModelRequest | None:
+        invalid_calls = self._find_invalid_tool_calls(response)
+        if not invalid_calls:
+            return None
+        names = ", ".join(sorted({str(call.get("name") or "unknown") for call in invalid_calls}))
+        logger.warning(
+            "模型生成的工具参数格式无效：工具 %s，第 %d 次，参数长度 %s",
+            names,
+            attempt + 1,
+            [len(str(call.get("args") or "")) for call in invalid_calls],
+        )
+        if attempt >= self.max_retries:
+            raise InvalidToolCallError(f"模型连续生成无效工具调用参数: {names}")
+
+        self._notify_retry(names, attempt + 1)
+        return self._repair_request(request, names)
+
     def wrap_model_call(self, request: ModelRequest, handler):
-        current_request = request
         for attempt in range(self.max_retries + 1):
-            response = handler(current_request)
-            invalid_calls = self._find_invalid_tool_calls(response)
-            if not invalid_calls:
+            response = handler(request)
+            retry = self._retry_request(request, response, attempt)
+            if retry is None:
                 return response
-
-            names = ", ".join(sorted({str(call.get("name") or "unknown") for call in invalid_calls}))
-            logger.warning(
-                "模型生成的工具参数格式无效：工具 %s，第 %d 次，参数长度 %s",
-                names,
-                attempt + 1,
-                [len(str(call.get("args") or "")) for call in invalid_calls],
-            )
-            if attempt >= self.max_retries:
-                raise InvalidToolCallError(f"模型连续生成无效工具调用参数: {names}")
-
-            self._notify_retry(names, attempt + 1)
-            current_request = self._repair_request(current_request, invalid_calls)
+            request = retry
         raise InvalidToolCallError("模型工具调用校正失败")
 
     async def awrap_model_call(self, request: ModelRequest, handler):
-        current_request = request
         for attempt in range(self.max_retries + 1):
-            response = await handler(current_request)
-            invalid_calls = self._find_invalid_tool_calls(response)
-            if not invalid_calls:
+            response = await handler(request)
+            retry = self._retry_request(request, response, attempt)
+            if retry is None:
                 return response
-
-            names = ", ".join(sorted({str(call.get("name") or "unknown") for call in invalid_calls}))
-            logger.warning(
-                "模型生成的工具参数格式无效：工具 %s，第 %d 次，参数长度 %s",
-                names,
-                attempt + 1,
-                [len(str(call.get("args") or "")) for call in invalid_calls],
-            )
-            if attempt >= self.max_retries:
-                raise InvalidToolCallError(f"模型连续生成无效工具调用参数: {names}")
-
-            self._notify_retry(names, attempt + 1)
-            current_request = self._repair_request(current_request, invalid_calls)
+            request = retry
         raise InvalidToolCallError("模型工具调用校正失败")
 
 

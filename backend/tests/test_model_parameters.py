@@ -14,7 +14,8 @@ from app.api.routes import settings as settings_api
 from app.core.db import _initialize_schema
 from app.models.db_models import ModelParameterConfig
 from app.models.model_config import ModelParameters
-from app.services import llm_client, model_settings
+from app.services.llm import client as llm_client
+from app.services.llm import settings as model_settings
 
 
 @pytest.fixture

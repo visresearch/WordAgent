@@ -18,7 +18,7 @@ class ModelConnectionTests(unittest.IsolatedAsyncioTestCase):
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         with (
             patch.object(models.httpx, "AsyncClient", return_value=client) as factory,
-            patch("app.services.llm_client.get_proxy_url", return_value="http://localhost:8080"),
+            patch("app.services.llm.client.get_proxy_url", return_value="http://localhost:8080"),
             patch.object(models, "perf_counter", side_effect=[10.0, 10.123]),
         ):
             call = models.get_provider_models if list_models else models.test_provider_connection

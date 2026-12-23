@@ -201,7 +201,8 @@ def test_agent_stream_retry_preserves_applied_tool_and_discards_partial_answer(m
         return middlewares
 
     monkeypatch.setattr(agent, "build_agent_middleware", build)
-    from app.services import llm_client, memory
+    from app.services import memory
+    from app.services.llm import client as llm_client
 
     monkeypatch.setattr(memory, "is_long_term_memory_enabled", lambda: False)
     monkeypatch.setattr(llm_client, "get_custom_prompt", lambda: "")

@@ -4,7 +4,8 @@ from types import SimpleNamespace
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.services.agent.tools import AGENT_BASE_TOOLS, ASK_BASE_TOOLS, list_document, read_document
-from app.services.tools import document_tools
+from app.services.tools import callback, document_tools
+from app.services.tools.document_tools import bridge, history
 
 
 def test_list_document_fetches_fresh_metadata_on_each_call(monkeypatch):
@@ -41,8 +42,8 @@ def test_list_document_fetches_fresh_metadata_on_each_call(monkeypatch):
         assert events[-1]["type"] == "list_document"
         return next(responses)
 
-    monkeypatch.setattr(document_tools, "get_stream_writer", lambda: events.append)
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_response", wait)
+    monkeypatch.setattr(bridge, "get_stream_writer", lambda: events.append)
+    monkeypatch.setattr(bridge, "wait_for_frontend_response", wait)
     assert list_document.invoke({}) == {
         "success": True,
         "count": 1,
@@ -73,10 +74,10 @@ def test_list_document_fetches_fresh_metadata_on_each_call(monkeypatch):
 def test_read_document_keeps_identity_internal_and_strips_old_metadata(monkeypatch):
     events = []
     body = {"paragraphs": [{"paraID": -5, "runs": [{"text": "text"}]}]}
-    monkeypatch.setattr(document_tools, "get_stream_writer", lambda: events.append)
+    monkeypatch.setattr(bridge, "get_stream_writer", lambda: events.append)
     monkeypatch.setattr(
-        document_tools,
-        "_wait_for_frontend_response",
+        bridge,
+        "wait_for_frontend_response",
         lambda _: {
             "documentId": -31,
             "documentJson": {**body, "meta": {"documentId": -31, "pageMarginsCm": {"left": 3}}},
@@ -86,7 +87,7 @@ def test_read_document_keeps_identity_internal_and_strips_old_metadata(monkeypat
     result = read_document.invoke(request)
     assert json.loads(result.content) == body
     assert result.artifact == {"documentId": -31}
-    assert document_tools._summary_source([AIMessage(content="", tool_calls=[request]), result]) == -31
+    assert history.summary_source([AIMessage(content="", tool_calls=[request]), result]) == -31
 
 
 def test_template_archive_recovers_from_a_stale_document_id(monkeypatch):
@@ -106,8 +107,8 @@ def test_template_archive_recovers_from_a_stale_document_id(monkeypatch):
         assert event["docId"] == new_id
         return {"success": True}
 
-    monkeypatch.setattr(document_tools, "get_stream_writer", lambda: events.append)
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_response", wait)
+    monkeypatch.setattr(bridge, "get_stream_writer", lambda: events.append)
+    monkeypatch.setattr(bridge, "wait_for_frontend_response", wait)
     previous_call = {"name": "read_document", "args": {"docId": old_id}, "id": "previous", "type": "tool_call"}
     messages = [
         AIMessage(content="", tool_calls=[previous_call]),
@@ -115,7 +116,7 @@ def test_template_archive_recovers_from_a_stale_document_id(monkeypatch):
         HumanMessage(content="Save the template"),
     ]
     runtime = SimpleNamespace(state={"messages": messages})
-    token = document_tools._current_chat_id.set("template-recovery")
+    token = callback._current_chat_id.set("template-recovery")
     try:
         rejected = document_tools.summary_document.func("Template", "Prepared instructions", runtime)
         assert rejected["success"] is False
@@ -140,13 +141,13 @@ def test_template_archive_recovers_from_a_stale_document_id(monkeypatch):
         assert archived["success"] is True
         assert events[-1]["instructions"] == "Prepared instructions"
     finally:
-        document_tools._current_chat_id.reset(token)
+        callback._current_chat_id.reset(token)
 
 
 def test_list_document_does_not_reuse_previous_state_on_failure(monkeypatch):
     events = []
-    monkeypatch.setattr(document_tools, "get_stream_writer", lambda: events.append)
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_response", lambda _: None)
+    monkeypatch.setattr(bridge, "get_stream_writer", lambda: events.append)
+    monkeypatch.setattr(bridge, "wait_for_frontend_response", lambda _: None)
     assert list_document.invoke({})["success"] is False
     assert events[-1]["type"] == "list_document_complete"
     assert events[-1]["success"] is False
@@ -160,9 +161,9 @@ def test_style_lookup_keeps_pane_relative_read_identity_within_its_turn():
     result = ToolMessage(
         name="read_document", tool_call_id="r", content=json.dumps({"styles": styles}), artifact={"documentId": 0}
     )
-    assert document_tools._document_character_styles({"messages": [request, result]}, 0) == styles
+    assert history.document_character_styles({"messages": [request, result]}, 0) == styles
     assert (
-        document_tools._document_character_styles(
+        history.document_character_styles(
             {"messages": [request, result, HumanMessage(content="another document")]}, 0
         )
         == {}

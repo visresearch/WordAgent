@@ -1,9 +1,6 @@
 """Assemble middleware shared by the main agent and sub-agents."""
 
 from app.services.agent.prompts import get_summarization_middleware_prompt
-from app.services.middleware.document_view import DocumentViewMiddleware
-from app.services.middleware.image_paths import ImagePathMiddleware
-from app.services.middleware.model_stream_retry import ModelStreamRetryMiddleware
 from app.services.middleware import (
     INVALID_TOOL_CALL_MIDDLEWARE,
     MAX_CONTEXT_TOKENS,
@@ -16,6 +13,9 @@ from app.services.middleware import (
     build_human_in_the_loop_middleware,
     get_summarization_limits,
 )
+from app.services.middleware.document_view import DocumentViewMiddleware
+from app.services.middleware.image_paths import ImagePathMiddleware
+from app.services.middleware.model_stream_retry import ModelStreamRetryMiddleware
 
 
 def build_agent_middleware(*, summary_model, system_prompt: str = "", tools: list | None = None) -> list:

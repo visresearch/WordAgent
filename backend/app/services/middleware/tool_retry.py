@@ -8,7 +8,7 @@ from langchain.agents.middleware import ToolRetryMiddleware
 from langchain_core.messages import ToolMessage
 
 from app.core.logging import get_logger
-from app.services.utils import _get_env_float, _get_env_int
+from app.services.utils import get_env_float, get_env_int
 
 logger = get_logger(__name__)
 
@@ -23,11 +23,11 @@ _DOCUMENT_MUTATIONS = {
     "generate_document",
     "insert_break",
 }
-TOOL_MAX_RETRIES = _get_env_int("WORDAGENT_TOOL_MAX_RETRIES", 2)
+TOOL_MAX_RETRIES = get_env_int("WORDAGENT_TOOL_MAX_RETRIES", 2)
 TOOL_RETRY_ON_FAILURE = "continue"
-TOOL_RETRY_BACKOFF_FACTOR = _get_env_float("WORDAGENT_TOOL_RETRY_BACKOFF_FACTOR", 2.0)
-TOOL_RETRY_INITIAL_DELAY = _get_env_float("WORDAGENT_TOOL_RETRY_INITIAL_DELAY", 1.0)
-TOOL_RETRY_MAX_DELAY = _get_env_float("WORDAGENT_TOOL_RETRY_MAX_DELAY", 10.0)
+TOOL_RETRY_BACKOFF_FACTOR = get_env_float("WORDAGENT_TOOL_RETRY_BACKOFF_FACTOR", 2.0)
+TOOL_RETRY_INITIAL_DELAY = get_env_float("WORDAGENT_TOOL_RETRY_INITIAL_DELAY", 1.0)
+TOOL_RETRY_MAX_DELAY = get_env_float("WORDAGENT_TOOL_RETRY_MAX_DELAY", 10.0)
 TOOL_RETRY_JITTER = True
 
 

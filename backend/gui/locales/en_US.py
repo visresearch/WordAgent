@@ -149,6 +149,20 @@ STRINGS = {
     "office": {
         "title": "Microsoft Word Add-in",
         "subtitle": "Manage Microsoft Word web and desktop add-in installation",
+        "mac": {
+            "usage": (
+                "1. HTTPS starts automatically. Click Install Certificate and approve the macOS prompt. This trusts localhost for SSL for your account only.<br/>"
+                "2. Once trusted, click Open in Browser and check that no certificate warning appears.<br/>"
+                "3. Download manifest.xml. For Word on Mac, quit Word, place the file in the folder below and reopen Word.<br/>"
+                "~/Library/Containers/com.microsoft.Word/Data/Documents/wef/<br/><br/>"
+                "For <a href='https://word.cloud.microsoft/'>Word on the web</a>, upload manifest.xml under My Add-ins."
+            ),
+            "checking": "Checking macOS trust for the localhost certificate…",
+            "installing": "Installing and verifying the certificate. Approve the macOS prompt if it appears.",
+            "untrusted": "macOS does not yet trust this certificate. Click Install Certificate.",
+            "trusted": "macOS trusts the localhost certificate. If Word is open, quit and reopen it.",
+            "failed": "Could not verify trust. Restart HTTPS and retry installation. If needed, check this certificate and its SSL trust in Keychain Access.\n{path}",
+        },
         "usage": (
             "Install certificate:<br/>"
             '1. Ensure "Start HTTPS Service" is running. (Auto-starts when you open this page)<br/>'

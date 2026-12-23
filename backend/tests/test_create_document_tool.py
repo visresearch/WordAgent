@@ -1,14 +1,15 @@
 import unittest
 from unittest.mock import patch
 
-from app.services.tools import document_tools
-from app.services.tools.document_tools import _create_document_impl, build_create_document
+from app.services.tools import callback, document_tools
+from app.services.tools.document_tools import bridge
+from app.services.tools.document_tools.manage import _create_document_impl, build_create_document
 
 
 class CreateDocumentToolTests(unittest.TestCase):
     def test_emits_create_document_event(self):
         events = []
-        with patch("app.services.tools.document_tools.get_stream_writer", return_value=events.append):
+        with patch("app.services.tools.document_tools.bridge.get_stream_writer", return_value=events.append):
             result = _create_document_impl()
 
         self.assertIn("new blank DOCX", result)
@@ -25,7 +26,7 @@ class CreateDocumentToolTests(unittest.TestCase):
 
 def test_copy_document_passes_explicit_source_range_and_target_anchor(monkeypatch):
     events = []
-    monkeypatch.setattr(document_tools, "get_stream_writer", lambda: events.append)
+    monkeypatch.setattr(bridge, "get_stream_writer", lambda: events.append)
 
     def finish_copy(request_id, timeout):
         assert events[-1] == {
@@ -45,8 +46,8 @@ def test_copy_document_passes_explicit_source_range_and_target_anchor(monkeypatc
             "revisionCount": 1,
         }
 
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_response", finish_copy)
-    token = document_tools._current_chat_id.set("copy-range-test")
+    monkeypatch.setattr(bridge, "wait_for_frontend_response", finish_copy)
+    token = callback._current_chat_id.set("copy-range-test")
     try:
         result = document_tools.copy_document.invoke(
             {
@@ -58,7 +59,7 @@ def test_copy_document_passes_explicit_source_range_and_target_anchor(monkeypatc
             }
         )
     finally:
-        document_tools._current_chat_id.reset(token)
+        callback._current_chat_id.reset(token)
 
     assert result["success"] is True
     assert result["targetDocID"] == 17
@@ -73,11 +74,11 @@ def test_copy_document_passes_explicit_source_range_and_target_anchor(monkeypatc
 
 
 def test_copy_document_rejects_unconfirmed_target(monkeypatch):
-    monkeypatch.setattr(document_tools, "get_stream_writer", lambda: lambda event: None)
+    monkeypatch.setattr(bridge, "get_stream_writer", lambda: lambda event: None)
     monkeypatch.setattr(
-        document_tools, "_wait_for_frontend_response", lambda *args, **kwargs: {"success": True, "documentId": 10}
+        bridge, "wait_for_frontend_response", lambda *args, **kwargs: {"success": True, "documentId": 10}
     )
-    token = document_tools._current_chat_id.set("verify-copy-target")
+    token = callback._current_chat_id.set("verify-copy-target")
     try:
         result = document_tools.copy_document.invoke(
             {
@@ -89,7 +90,7 @@ def test_copy_document_rejects_unconfirmed_target(monkeypatch):
             }
         )
     finally:
-        document_tools._current_chat_id.reset(token)
+        callback._current_chat_id.reset(token)
 
     assert result["success"] is None
     assert result["requiresRead"] is True

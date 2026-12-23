@@ -11,23 +11,21 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.core.db import AsyncSessionLocal
 from app.core.logging import get_logger
-from app.services.agent.agent import (
-    ContextOverflowError,
-)
-from app.services.agent.agent import (
-    process_writing_request_stream as single_agent_stream,
-)
-from app.services.agent.tools import (
+from app.services.agent import normalize_mode
+from app.services.agent.agent import ContextOverflowError
+from app.services.agent.agent import process_writing_request_stream as single_agent_stream
+from app.services.agent.human_input import answer_command, load_pending_questions
+from app.services.llm.usage import record_token_usage
+from app.services.memory import build_runtime_thread_id, single_agent_thread_lock
+from app.services.memory import extract_turn_memory as _extract_long_term_memory_sync
+from app.services.memory.sessions import SessionService
+from app.services.tools.callback import (
     cleanup_tool_request,
     create_tool_request,
     request_stop,
     submit_tool_response,
 )
-from app.services.human_input import answer_command, load_pending_questions
-from app.services.memory import build_runtime_thread_id, single_agent_thread_lock
-from app.services.session_service import SessionService
-from app.services.token_usage import record_token_usage
-from app.services.utils import _get_env_int, normalize_uuid
+from app.services.utils import get_env_int, normalize_uuid
 
 logger = get_logger(__name__)
 router = APIRouter()
@@ -35,51 +33,14 @@ router = APIRouter()
 # Idle watchdog 阈值（秒）：超过 IDLE_WARN_SECONDS 没有 chunk 时，
 # 给前端一条"正在思考下一步"提示；超过 IDLE_ABORT_SECONDS 仍无 chunk 时，
 # 强制停止 LLM 调用并断开 WebSocket。
-IDLE_WARN_SECONDS = _get_env_int("WORDAGENT_IDLE_WARN_SECONDS", 100)
+IDLE_WARN_SECONDS = get_env_int("WORDAGENT_IDLE_WARN_SECONDS", 100)
 IDLE_ABORT_SECONDS = max(
     IDLE_WARN_SECONDS + 1,
-    _get_env_int("WORDAGENT_IDLE_ABORT_SECONDS", 300),
+    get_env_int("WORDAGENT_IDLE_ABORT_SECONDS", 300),
 )
 # 应用层 keepalive：长 LLM 思考期间，每隔 KEEPALIVE_INTERVAL 秒推一条 ping
 # 防止 WPS WebView / 中间代理因连接长时间空闲而强制关闭 WebSocket。
 KEEPALIVE_INTERVAL = 20
-
-
-def _extract_long_term_memory_sync(memory_conversation: dict | None, model: str, provider: str) -> None:
-    """Run the entirely synchronous memory extraction pipeline in a worker thread."""
-    from app.services.llm_client import create_sync_llm_client
-    from app.services.memory import (
-        MEMORY_EXTRACT_TEMPERATURE,
-        extract_and_save_memory,
-        is_long_term_memory_enabled,
-    )
-
-    if not is_long_term_memory_enabled():
-        logger.debug("[WebSocket] 长期记忆开关关闭，跳过自动提取")
-        return
-
-    if not (
-        isinstance(memory_conversation, dict)
-        and str(memory_conversation.get("user", "")).strip()
-        and str(memory_conversation.get("assistant", "")).strip()
-    ):
-        logger.debug("[WebSocket] 跳过长期记忆提取：未收到本轮完整 user/assistant 对话")
-        return
-
-    conversation = (
-        f"USER: {memory_conversation.get('user', '')}\n\nASSISTANT: {memory_conversation.get('assistant', '')}"
-    )
-    sync_llm = create_sync_llm_client(model, provider, temperature=MEMORY_EXTRACT_TEMPERATURE)
-    if sync_llm:
-        extract_and_save_memory(conversation, sync_llm)
-
-
-def _normalize_mode(mode: str | None) -> str:
-    """标准化前端传入模式，仅支持单智能体的 agent/ask。"""
-    normalized = (mode or "agent").strip().lower()
-    if normalized in {"agent", "ask"}:
-        return normalized
-    return "agent"
 
 
 def _normalize_document_range(document_range: list | None) -> list | None:
@@ -163,7 +124,7 @@ async def chat_websocket(websocket: WebSocket):
                 socket,
                 socket.chat_id,
                 data.get("message", ""),
-                _normalize_mode(data.get("mode")),
+                normalize_mode(data.get("mode")),
                 data.get("model", ""),
                 data.get("provider", ""),
                 _normalize_document_range(data.get("documentRange")),
@@ -492,7 +453,7 @@ async def _run_ws_stream(
     legacy_document_client: bool = False,
 ):
     """在 WebSocket 上运行单智能体流式处理。"""
-    mode = _normalize_mode(mode)
+    mode = normalize_mode(mode)
     try:
         checkpointer = websocket.app.state.checkpointer
     except AttributeError as exc:

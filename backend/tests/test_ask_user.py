@@ -9,7 +9,7 @@ from langgraph.types import Interrupt
 
 from app.api.routes import chat
 from app.services.agent import agent
-from app.services.human_input import answer_command, load_pending_questions
+from app.services.agent.human_input import answer_command, load_pending_questions
 from app.services.memory import build_thread_config
 
 
@@ -78,7 +78,8 @@ def test_production_stream_interrupt_restart_resume_and_tool_memory(tmp_path, mo
 
     monkeypatch.setattr(agent, "load_mcp_tools", mcp)
     monkeypatch.setattr(agent, "build_skills_prompt", lambda: "")
-    from app.services import llm_client, memory
+    from app.services import memory
+    from app.services.llm import client as llm_client
 
     monkeypatch.setattr(memory, "is_long_term_memory_enabled", lambda: False)
     monkeypatch.setattr(llm_client, "get_custom_prompt", lambda: "")
@@ -231,7 +232,7 @@ def test_question_rejects_option_counts_outside_limit(options):
 
 
 def test_legacy_six_option_checkpoint_still_resumes_with_at_most_four_options():
-    from app.services.human_input import pending_questions
+    from app.services.agent.human_input import pending_questions
 
     interruption = Interrupt(
         id="legacy",
@@ -269,7 +270,7 @@ def test_batch_schema_exposes_questions_and_validates_each_item():
 
 
 def test_batch_answers_keep_question_mapping_across_actions_and_interrupts():
-    from app.services.human_input import pending_questions
+    from app.services.agent.human_input import pending_questions
 
     interrupts = [
         Interrupt(

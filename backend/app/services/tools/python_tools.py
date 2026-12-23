@@ -13,9 +13,9 @@ import psutil
 from langchain_core.tools import BaseTool, ToolException
 from pydantic import PrivateAttr
 
-from app.services.image_storage import save_image_bytes
+from app.services.documents.image_storage import save_image_bytes
 from app.services.python_sandbox import MAX_OUTPUT, MAX_PNG_BYTES, MAX_QUERY, MAX_REPLY, worker
-from app.services.utils import _strip_code_fence
+from app.services.utils import strip_code_fence
 
 from .callback import _current_stop_event
 
@@ -82,7 +82,7 @@ class PythonTool(BaseTool):
             self._discard()
 
     def _run(self, query: str) -> str:
-        code = _strip_code_fence(query).encode("utf-8")
+        code = strip_code_fence(query).encode("utf-8")
         if not code or len(code) > MAX_QUERY:
             raise ToolException("Python 代码不能为空或超过 32 KB。")
         stop = _current_stop_event.get()

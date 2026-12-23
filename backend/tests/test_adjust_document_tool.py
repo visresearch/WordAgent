@@ -4,7 +4,9 @@ import pytest
 from pydantic import ValidationError
 
 from app.services.agent.tools import AGENT_BASE_TOOLS, ASK_BASE_TOOLS, adjust_document
-from app.services.tools import document_tools
+from app.services.documents import content
+from app.services.tools import callback
+from app.services.tools.document_tools import bridge
 
 
 def test_adjust_document_waits_for_its_correlated_response(monkeypatch):
@@ -18,13 +20,13 @@ def test_adjust_document_waits_for_its_correlated_response(monkeypatch):
         assert events[0]["pageMarginsCm"] == {"left": 3}
         return {"type": "adjust_document_response", "success": True, "docId": 42, "pageMarginsCm": margins}
 
-    monkeypatch.setattr(document_tools, "get_stream_writer", lambda: events.append)
-    monkeypatch.setattr(document_tools, "_wait_for_frontend_response", wait_for_response)
-    token = document_tools._current_chat_id.set("page-margins-test")
+    monkeypatch.setattr(bridge, "get_stream_writer", lambda: events.append)
+    monkeypatch.setattr(bridge, "wait_for_frontend_response", wait_for_response)
+    token = callback._current_chat_id.set("page-margins-test")
     try:
         result = adjust_document.invoke({"docId": "42", "pageMarginsCm": {"left": 3}})
     finally:
-        document_tools._current_chat_id.reset(token)
+        callback._current_chat_id.reset(token)
     assert result == {"success": True, "docId": 42, "pageMarginsCm": margins}
     assert adjust_document in AGENT_BASE_TOOLS
     assert adjust_document not in ASK_BASE_TOOLS
@@ -37,8 +39,8 @@ def test_invalid_page_margins_are_rejected_before_dispatch(margins):
 
 
 def test_compact_document_excludes_metadata(monkeypatch):
-    monkeypatch.setattr(document_tools, "_MAX_DOC_JSON_CHARS", 1)
+    monkeypatch.setattr(content, "MAX_DOC_JSON_CHARS", 1)
     meta = {"pageMarginsCm": {"top": 2.5, "bottom": 2.5, "left": None, "right": 2}}
-    result = json.loads(document_tools._compact_doc_json({"paragraphs": [], "meta": meta}))
+    result = json.loads(content.compact_doc_json({"paragraphs": [], "meta": meta}))
     assert result["_compacted"] is True
     assert "meta" not in result

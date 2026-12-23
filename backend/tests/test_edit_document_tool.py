@@ -10,13 +10,14 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 
 from app.services.middleware import ToolNormalizationAndLoggingMiddleware
-from app.services.tools.document_tools import _document_character_styles, _edit_document_impl, build_edit_document
+from app.services.tools.document_tools.history import document_character_styles
+from app.services.tools.document_tools.write import _edit_document_impl, build_edit_document
 from app.services.tools.schemas import Run
 
 
 class EditDocumentToolTests(unittest.TestCase):
-    @patch("app.services.tools.document_tools._wait_for_frontend_response")
-    @patch("app.services.tools.document_tools.get_stream_writer")
+    @patch("app.services.tools.document_tools.bridge.wait_for_frontend_response")
+    @patch("app.services.tools.document_tools.bridge.get_stream_writer")
     def test_sends_runs_and_waits_for_correlated_frontend_result(self, get_writer, wait_for_result):
         writer = Mock()
         get_writer.return_value = writer
@@ -37,22 +38,22 @@ class EditDocumentToolTests(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertEqual(writer.call_args_list[-1].args[0]["type"], "edit_complete")
 
-    @patch("app.services.tools.document_tools.get_stream_writer")
+    @patch("app.services.tools.document_tools.bridge.get_stream_writer")
     def test_rejects_invalid_para_id_before_contacting_frontend(self, get_writer):
         result = _edit_document_impl("not-an-id", [Run(text="text")], 0)
 
         self.assertFalse(result["success"])
         get_writer.assert_not_called()
 
-    @patch("app.services.tools.document_tools.get_stream_writer")
+    @patch("app.services.tools.document_tools.bridge.get_stream_writer")
     def test_rejects_newlines_before_contacting_frontend(self, get_writer):
         result = _edit_document_impl(101, [Run(text="第一段\n第二段")], 0)
 
         self.assertFalse(result["success"])
         get_writer.assert_not_called()
 
-    @patch("app.services.tools.document_tools._wait_for_frontend_response", return_value={"success": True})
-    @patch("app.services.tools.document_tools.get_stream_writer")
+    @patch("app.services.tools.document_tools.bridge.wait_for_frontend_response", return_value={"success": True})
+    @patch("app.services.tools.document_tools.bridge.get_stream_writer")
     def test_sends_formula_runs_without_converting_them_to_text(self, get_writer, _wait):
         events = []
         get_writer.return_value = events.append
@@ -63,8 +64,8 @@ class EditDocumentToolTests(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertEqual(events[0]["runs"], [{"text": "值："}, {"formula": latex}])
 
-    @patch("app.services.tools.document_tools._wait_for_frontend_response", return_value=None)
-    @patch("app.services.tools.document_tools.get_stream_writer")
+    @patch("app.services.tools.document_tools.bridge.wait_for_frontend_response", return_value=None)
+    @patch("app.services.tools.document_tools.bridge.get_stream_writer")
     def test_timeout_is_an_unconfirmed_result_instead_of_a_confirmed_edit_failure(self, get_writer, wait_for_result):
         writer = Mock()
         get_writer.return_value = writer
@@ -80,7 +81,7 @@ if __name__ == "__main__":
 
 
 def test_unknown_style_fails_before_document_mutation():
-    with patch("app.services.tools.document_tools.get_stream_writer") as writer:
+    with patch("app.services.tools.document_tools.bridge.get_stream_writer") as writer:
         result = _edit_document_impl(101, [Run(text="新内容", rStyle="rS_missing")], 9)
     assert result["success"] is False
     assert result["errorCode"] == "unresolved_character_style"
@@ -105,9 +106,9 @@ def test_character_styles_use_latest_matching_document_read():
     _add_tool_result(messages, "read_document", {"docId": 9}, {"styles": {"rS_1": STYLE}})
     _add_tool_result(messages, "read_document", {"docId": 10}, {"styles": {"rS_1": ["other document"]}})
     state = {"messages": messages, "request_context": {"document_meta": [{"documentId": 9}]}}
-    assert _document_character_styles(state, 0) == {"rS_1": STYLE}
+    assert document_character_styles(state, 0) == {"rS_1": STYLE}
     _add_tool_result(messages, "read_document", {"docId": 9}, {"styles": {"rS_2": STYLE}})
-    assert _document_character_styles(state, 9) == {"rS_2": STYLE}
+    assert document_character_styles(state, 9) == {"rS_2": STYLE}
 
 
 def test_active_document_style_references_do_not_cross_user_turns():
@@ -115,7 +116,7 @@ def test_active_document_style_references_do_not_cross_user_turns():
     _add_tool_result(messages, "read_document", {"docId": 0}, {"styles": {"rS_1": STYLE}})
     messages.append(HumanMessage(content="different document"))
     state = {"messages": messages, "request_context": {"document_meta": {"documentId": 10}}}
-    assert _document_character_styles(state, 0) == {}
+    assert document_character_styles(state, 0) == {}
 
 
 def test_successful_generation_can_supply_character_styles():
@@ -123,7 +124,7 @@ def test_successful_generation_can_supply_character_styles():
     _add_tool_result(
         messages, "generate_document", {"docId": 9, "document": {"styles": {"rS_1": STYLE}}}, {"success": True}
     )
-    assert _document_character_styles({"messages": messages}, 9) == {"rS_1": STYLE}
+    assert document_character_styles({"messages": messages}, 9) == {"rS_1": STYLE}
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
@@ -149,8 +150,8 @@ def test_tool_runtime_resolves_styles_without_exposing_runtime_to_model(asynchro
     assert "rStyle" in schema["$defs"]["Run"]["properties"]
     writer = Mock()
     with (
-        patch("app.services.tools.document_tools.get_stream_writer", return_value=writer),
-        patch("app.services.tools.document_tools._wait_for_frontend_response", return_value={"success": True}),
+        patch("app.services.tools.document_tools.bridge.get_stream_writer", return_value=writer),
+        patch("app.services.tools.document_tools.bridge.wait_for_frontend_response", return_value={"success": True}),
     ):
         builder = StateGraph(MessagesState)
         builder.add_node("tools", ToolNode([tool]))

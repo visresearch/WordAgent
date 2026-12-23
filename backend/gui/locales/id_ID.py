@@ -149,6 +149,20 @@ STRINGS = {
     "office": {
         "title": "Add-in Microsoft Word",
         "subtitle": "Kelola instalasi add-in Microsoft Word web dan desktop",
+        "mac": {
+            "usage": (
+                "1. Layanan HTTPS berjalan otomatis. Klik Instal Sertifikat dan setujui permintaan macOS. Kepercayaan SSL hanya berlaku untuk localhost dan akun Anda.<br/>"
+                "2. Setelah sertifikat dipercaya, klik Buka di Browser dan pastikan tidak ada peringatan sertifikat.<br/>"
+                "3. Unduh manifest.xml. Untuk Word di Mac, tutup Word sepenuhnya, simpan file di folder berikut lalu buka kembali Word.<br/>"
+                "~/Library/Containers/com.microsoft.Word/Data/Documents/wef/<br/><br/>"
+                "Untuk <a href='https://word.cloud.microsoft/'>Word di web</a>, unggah manifest.xml melalui Add-in Saya."
+            ),
+            "checking": "Memeriksa kepercayaan sertifikat localhost di macOS…",
+            "installing": "Memasang dan memverifikasi sertifikat. Setujui permintaan macOS jika muncul.",
+            "untrusted": "macOS belum memercayai sertifikat ini. Klik Instal Sertifikat.",
+            "trusted": "macOS memercayai sertifikat localhost. Jika Word sedang terbuka, tutup sepenuhnya lalu buka kembali.",
+            "failed": "Verifikasi sertifikat gagal. Mulai ulang layanan HTTPS dan coba instal lagi. Jika perlu, periksa sertifikat dan kepercayaan SSL di Akses Rantai Kunci.\n{path}",
+        },
         "usage": (
             "Instal sertifikat:<br/>"
             '1. Pastikan "Mulai Layanan HTTPS" berjalan. (Otomatis dimulai saat membuka halaman ini)<br/>'

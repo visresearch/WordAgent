@@ -2,19 +2,16 @@
 
 from __future__ import annotations
 
-from functools import lru_cache
 from pathlib import Path
+
+from app.services.utils import read_prompt
 
 _PROMPTS_DIR = Path(__file__).resolve().parent
 
 
-@lru_cache(maxsize=128)
 def read_tool_prompt(file_name: str) -> str:
     """Load a markdown file from this package directory."""
-    path = _PROMPTS_DIR / file_name
-    if not path.exists():
-        raise FileNotFoundError(f"Tool prompt file not found: {path}")
-    return path.read_text(encoding="utf-8").strip()
+    return read_prompt(_PROMPTS_DIR / file_name)
 
 
 _TOOL_DESCRIPTION_FILES: dict[str, str] = {

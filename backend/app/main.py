@@ -6,7 +6,6 @@ import asyncio
 import os
 import sys
 from contextlib import asynccontextmanager
-from importlib import import_module
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -19,13 +18,11 @@ from app.core.config import settings
 from app.core.db import close_db, init_db
 from app.core.logging import get_logger
 from app.services.agent.skills import sync_builtin_skills
-from app.services.mcp_runtime import runtime as mcp_runtime
+from app.services.documents.templates import prepare_template_archives
+from app.services.integrations import mcp_server
+from app.services.integrations.mcp_runtime import runtime as mcp_runtime
+from app.services.integrations.office_server import OfficeServer
 from app.services.memory import open_checkpointer
-from app.services.office_server import OfficeServer
-from app.services.templates import prepare_template_archives
-
-# The service file is named mcp-server.py, so load it through importlib.
-mcp_server = import_module("app.services.mcp-server")
 
 logger = get_logger(__name__)
 

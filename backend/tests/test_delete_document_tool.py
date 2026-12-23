@@ -1,12 +1,12 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from app.services.tools.document_tools import _delete_document_impl
+from app.services.tools.document_tools.write import _delete_document_impl
 
 
 class DeleteDocumentToolTests(unittest.TestCase):
-    @patch("app.services.tools.document_tools._wait_for_frontend_response")
-    @patch("app.services.tools.document_tools.get_stream_writer")
+    @patch("app.services.tools.document_tools.bridge.wait_for_frontend_response")
+    @patch("app.services.tools.document_tools.bridge.get_stream_writer")
     def test_waits_for_correlated_frontend_result(self, get_writer, wait_for_result):
         writer = Mock()
         get_writer.return_value = writer
@@ -33,8 +33,8 @@ class DeleteDocumentToolTests(unittest.TestCase):
         self.assertEqual(result["requestId"], request["requestId"])
         self.assertEqual(writer.call_args_list[-1].args[0]["type"], "delete_complete")
 
-    @patch("app.services.tools.document_tools._wait_for_frontend_response")
-    @patch("app.services.tools.document_tools.get_stream_writer")
+    @patch("app.services.tools.document_tools.bridge.wait_for_frontend_response")
+    @patch("app.services.tools.document_tools.bridge.get_stream_writer")
     def test_surfaces_partial_delete_instead_of_claiming_notification(self, get_writer, wait_for_result):
         get_writer.return_value = Mock()
         wait_for_result.return_value = {
@@ -54,7 +54,7 @@ class DeleteDocumentToolTests(unittest.TestCase):
         self.assertEqual(result["failedParaIDs"], [303])
         self.assertEqual(result["error"], "部分 paraID 未找到")
 
-    @patch("app.services.tools.document_tools.get_stream_writer")
+    @patch("app.services.tools.document_tools.bridge.get_stream_writer")
     def test_rejects_empty_para_ids_without_contacting_frontend(self, get_writer):
         result = _delete_document_impl(None, "not-an-id", 0)
 
@@ -69,9 +69,9 @@ if __name__ == "__main__":
 
 def test_unknown_delete_result_is_not_reported_as_zero_deletions():
     with (
-        patch("app.services.tools.document_tools.get_stream_writer", return_value=Mock()),
+        patch("app.services.tools.document_tools.bridge.get_stream_writer", return_value=Mock()),
         patch(
-            "app.services.tools.document_tools._wait_for_frontend_response",
+            "app.services.tools.document_tools.bridge.wait_for_frontend_response",
             return_value={
                 "success": False,
                 "requiresRead": True,
@@ -97,9 +97,9 @@ def test_range_schema_has_explicit_endpoints_and_no_independent_id_list():
 
 def test_table_count_and_actual_ids_are_forwarded_without_confusing_endpoints_with_count():
     with (
-        patch("app.services.tools.document_tools.get_stream_writer", return_value=Mock()),
+        patch("app.services.tools.document_tools.bridge.get_stream_writer", return_value=Mock()),
         patch(
-            "app.services.tools.document_tools._wait_for_frontend_response",
+            "app.services.tools.document_tools.bridge.wait_for_frontend_response",
             return_value={
                 "success": True,
                 "requestedCount": 5,

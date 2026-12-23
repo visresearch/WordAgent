@@ -24,14 +24,14 @@ from pydantic import BaseModel, Field
 from app.core.config import get_temp_dir, get_upload_dir, get_user_settings_file
 from app.core.logging import get_logger
 from app.models.model_config import ModelConfig, ModelParameters
-from app.services.memory import _get_memory_file, read_long_term_memory
-from app.services.model_settings import (
+from app.services.llm.settings import (
     enrich_providers,
     load_model_parameters,
     normalize_legacy_parameters,
     provider_key,
     save_model_parameters,
 )
+from app.services.memory import get_memory_file, read_long_term_memory
 from app.services.tools.mcp_tools import user_mcp_servers
 
 logger = get_logger(__name__)
@@ -156,7 +156,7 @@ async def save_settings(settings: UserSettings):
 
         # 清除 LLM 客户端缓存，使代理等配置变更生效
         try:
-            from app.services.llm_client import LLMClientManager
+            from app.services.llm.client import LLMClientManager
 
             LLMClientManager.clear_cache()
         except Exception:
@@ -432,7 +432,7 @@ async def get_memory():
 async def save_memory(req: MemorySaveRequest):
     """保存长期记忆内容"""
     try:
-        file_path = _get_memory_file()
+        file_path = get_memory_file()
         file_path.parent.mkdir(parents=True, exist_ok=True)
         file_path.write_text(req.content, encoding="utf-8")
         return {"success": True}

@@ -10,8 +10,8 @@ from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
 from app.core.logging import get_logger
+from app.services.tools.arguments import normalize_tool_args
 from app.services.tools.tool_log import append_tool_call
-from app.services.utils import normalize_tool_args
 
 logger = get_logger(__name__)
 
@@ -51,19 +51,26 @@ def _is_mcp_tool(tool_name: str) -> bool:
     return tool_name.startswith("mcp_") or tool_name not in _BUILTIN_TOOL_NAMES
 
 
-def _normalized_request(request: ToolCallRequest) -> ToolCallRequest:
-    """Apply WordAgent's argument normalization before every tool attempt."""
+def _normalized_request(request: ToolCallRequest) -> ToolCallRequest | ToolMessage:
+    """规范化参数，解析失败时将错误交还模型。"""
     tool_call = request.tool_call
-    normalized_args = normalize_tool_args(tool_call["name"], tool_call.get("args", {}))
-    return request.override(tool_call={**tool_call, "args": normalized_args})
+    logger.info("调用工具：%s", _tool_label(tool_call["name"]))
+    try:
+        normalized_args = normalize_tool_args(tool_call["name"], tool_call.get("args", {}))
+        return request.override(tool_call={**tool_call, "args": normalized_args})
+    except Exception as exc:
+        return ToolMessage(
+            content=f"Tool '{tool_call['name']}' argument normalization failed: {exc}",
+            tool_call_id=tool_call.get("id"),
+            name=tool_call["name"],
+            status="error",
+        )
 
 
 def _record_result(
     request: ToolCallRequest,
     result: ToolMessage | Command[Any],
     *,
-    agent_name: str | None,
-    repaired: bool,
     elapsed: float,
 ) -> None:
     tool_message = result if isinstance(result, ToolMessage) else None
@@ -87,8 +94,6 @@ def _record_result(
         input=request.tool_call.get("args", {}),
         output=tool_message.content,
         error=tool_message.status == "error",
-        agent=agent_name,
-        repaired=repaired,
         is_mcp=_is_mcp_tool(request.tool_call["name"]),
     )
 
@@ -98,38 +103,24 @@ class ToolNormalizationAndLoggingMiddleware(AgentMiddleware):
 
     def wrap_tool_call(self, request: ToolCallRequest, handler):
         started = perf_counter()
-        logger.info("调用工具：%s", _tool_label(request.tool_call["name"]))
-        try:
-            normalized_request = _normalized_request(request)
-        except Exception as exc:
-            result = ToolMessage(
-                content=f"Tool '{request.tool_call['name']}' argument normalization failed: {exc}",
-                tool_call_id=request.tool_call.get("id"),
-                name=request.tool_call["name"],
-                status="error",
-            )
-            normalized_request = request
+        normalized = _normalized_request(request)
+        if isinstance(normalized, ToolMessage):
+            result = normalized
         else:
-            result = handler(normalized_request)
-        _record_result(normalized_request, result, agent_name=None, repaired=False, elapsed=perf_counter() - started)
+            request = normalized
+            result = handler(request)
+        _record_result(request, result, elapsed=perf_counter() - started)
         return result
 
     async def awrap_tool_call(self, request: ToolCallRequest, handler):
         started = perf_counter()
-        logger.info("调用工具：%s", _tool_label(request.tool_call["name"]))
-        try:
-            normalized_request = _normalized_request(request)
-        except Exception as exc:
-            result = ToolMessage(
-                content=f"Tool '{request.tool_call['name']}' argument normalization failed: {exc}",
-                tool_call_id=request.tool_call.get("id"),
-                name=request.tool_call["name"],
-                status="error",
-            )
-            normalized_request = request
+        normalized = _normalized_request(request)
+        if isinstance(normalized, ToolMessage):
+            result = normalized
         else:
-            result = await handler(normalized_request)
-        _record_result(normalized_request, result, agent_name=None, repaired=False, elapsed=perf_counter() - started)
+            request = normalized
+            result = await handler(request)
+        _record_result(request, result, elapsed=perf_counter() - started)
         return result
 
 

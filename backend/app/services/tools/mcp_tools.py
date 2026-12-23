@@ -2,255 +2,37 @@
 
 import asyncio
 import concurrent.futures
-import json
 import os
-import re
 import sys
 from pathlib import Path
+from time import monotonic
 from typing import Any
-from urllib.parse import urlparse
-from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from app.core.config import get_user_settings_file
 from app.core.logging import get_logger
-from app.services.utils import _get_env_int
+from app.services.tools.mcp_results import serialize_result, truncate_result
+from app.services.utils import get_env_int
+from app.services.utils.serialization import to_jsonable
+from app.services.utils.settings import proxy_url_from_settings, read_user_settings
 
 logger = get_logger(__name__)
 
 
-def _apply_proxy_to_environ() -> None:
-    """将用户代理配置写入 os.environ，供 httpx / curl_cffi / 子进程使用。"""
-    try:
-        settings_path = get_user_settings_file()
-        if settings_path and settings_path.exists():
-            import json as _json
-
-            data = _json.loads(settings_path.read_text(encoding="utf-8"))
-        else:
-            data = {}
-    except Exception:
-        data = {}
-
-    proxy = data.get("proxy", {})
-    enabled = proxy.get("enabled", False)
-    host = str(proxy.get("host") or "").strip()
-    port = proxy.get("port")
-
-    if enabled and host and port:
-        proxy_url = f"http://{host}:{port}"
-        for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+def _apply_proxy_to_environ(settings: dict) -> None:
+    """同步用户代理配置，供 MCP 连接及子进程使用。"""
+    proxy_url = proxy_url_from_settings(settings)
+    for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        if proxy_url:
             os.environ[key] = proxy_url
-    else:
-        # 未启用时清除代理环境变量
-        for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        else:
             os.environ.pop(key, None)
 
 
-_MCP_PREVIEW_MAX_CHARS = _get_env_int("WORDAGENT_MCP_PREVIEW_MAX_CHARS", 100000)
-_MCP_MODEL_MAX_CHARS = _get_env_int("WORDAGENT_MCP_MODEL_MAX_CHARS", 100000)
+_MCP_PREVIEW_MAX_CHARS = get_env_int("WORDAGENT_MCP_PREVIEW_MAX_CHARS", 100000)
+_MCP_MODEL_MAX_CHARS = get_env_int("WORDAGENT_MCP_MODEL_MAX_CHARS", 100000)
 # MCP 工具调用超时时间（秒），默认 300 秒
-_MCP_TOOL_CALL_TIMEOUT_SECONDS = _get_env_int("WORDAGENT_MCP_TOOL_TIMEOUT", 300)
-
-
-def _to_jsonable(value: Any) -> Any:
-    """Best-effort convert objects to JSON-serializable values."""
-    if isinstance(value, (str, int, float, bool)) or value is None:
-        return value
-    if isinstance(value, dict):
-        return {str(k): _to_jsonable(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set)):
-        return [_to_jsonable(v) for v in value]
-    return str(value)
-
-
-def _truncate_text(text: str, max_chars: int = 1200) -> tuple[str, bool]:
-    """Truncate oversized text to keep UI/model payload bounded."""
-    if not text:
-        return "", False
-    if max_chars <= 0 or len(text) <= max_chars:
-        return text, False
-
-    # 保留头部信息，末尾追加截断提示，避免上下文无限膨胀。
-    keep = max(0, max_chars - 80)
-    omitted = max(0, len(text) - keep)
-    truncated = f"{text[:keep]}\n\n...[内容过长，已截断 {omitted} 个字符]"
-    return truncated, True
-
-
-_IMG_URL_LINE_PATTERN = re.compile(
-    r"https?://[^\s\)]+\.(?:png|jpe?g|gif|svg|webp)(?:[?\#][^\s\)]*)?",
-    re.IGNORECASE,
-)
-_IMG_EXT_PATTERN = re.compile(r"\.(?:png|jpe?g|gif|svg|webp|bmp|ico|tiff?)(?:$|[?\#])", re.IGNORECASE)
-_RELATIVE_MD_IMAGE_PATTERN = re.compile(r"!\[[^\]]*\]\((?!https?://)([^)]+)\)", re.IGNORECASE)
-_IMG_PATH_HINTS = ("/img/", "/image/", "/images/", "/photo/", "/photos/", "/afts/img/")
-_IMAGE_URL_CACHE: dict[str, bool] = {}
-
-
-def _is_image_url(url: str) -> bool:
-    """Check whether a URL likely points to an image resource."""
-    u = (url or "").strip()
-    if not u:
-        return False
-
-    cached = _IMAGE_URL_CACHE.get(u)
-    if cached is not None:
-        return cached
-
-    parsed = urlparse(u)
-    if parsed.scheme not in {"http", "https"}:
-        _IMAGE_URL_CACHE[u] = False
-        return False
-
-    path_lower = (parsed.path or "").lower()
-    if _IMG_EXT_PATTERN.search(path_lower):
-        _IMAGE_URL_CACHE[u] = True
-        return True
-
-    if any(hint in path_lower for hint in _IMG_PATH_HINTS):
-        _IMAGE_URL_CACHE[u] = True
-        return True
-
-    # 对无后缀 URL 进行远端 Content-Type 探测
-    is_img = _probe_image_content_type(u)
-    _IMAGE_URL_CACHE[u] = is_img
-    return is_img
-
-
-def _probe_image_content_type(url: str) -> bool:
-    """Probe remote URL headers/body to determine whether it's an image."""
-    user_agent = "Mozilla/5.0"
-
-    # 优先 HEAD，避免下载正文
-    try:
-        req = Request(url, headers={"User-Agent": user_agent}, method="HEAD")
-        with urlopen(req, timeout=4) as resp:
-            ctype = str(resp.headers.get("Content-Type", "")).lower()
-            if ctype.startswith("image/"):
-                return True
-    except Exception:
-        pass
-
-    # 回退 GET + Range 仅读取极少字节
-    try:
-        req = Request(
-            url,
-            headers={
-                "User-Agent": user_agent,
-                "Range": "bytes=0-0",
-            },
-        )
-        with urlopen(req, timeout=5) as resp:
-            ctype = str(resp.headers.get("Content-Type", "")).lower()
-            if ctype.startswith("image/"):
-                return True
-    except Exception:
-        pass
-
-    return False
-
-
-def _extract_readable_text(value: Any) -> str | None:
-    """Extract human-friendly text from common MCP payload shapes."""
-    if isinstance(value, str):
-        return value
-
-    if isinstance(value, list):
-        parts: list[str] = []
-        for item in value:
-            extracted = _extract_readable_text(item)
-            if extracted:
-                parts.append(extracted)
-        return "\n".join(parts) if parts else None
-
-    if isinstance(value, dict):
-        # 常见文本字段优先
-        for key in ("text", "content", "message", "summary"):
-            v = value.get(key)
-            if isinstance(v, str) and v.strip():
-                return v
-
-        # URL 字段单独处理（图片/资源链接）
-        url = value.get("url")
-        if isinstance(url, str) and url.strip():
-            return url.strip()
-
-        # 常见嵌套字段递归提取
-        for key in ("output", "result", "data", "outputs", "items"):
-            if key in value:
-                extracted = _extract_readable_text(value.get(key))
-                if extracted:
-                    return extracted
-
-    return None
-
-
-def _strip_noise_lines(text: str) -> str:
-    """Remove service metadata lines that are not user-facing content."""
-    kept: list[str] = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        if re.match(r"(?i)^request\s*id\s*:", stripped):
-            continue
-        if re.match(r"(?i)^\*?note\s*:", stripped):
-            continue
-        kept.append(line)
-    cleaned = "\n".join(kept)
-    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
-    return cleaned.strip()
-
-
-def _convert_image_url_lines_to_markdown(text: str) -> str:
-    """Convert standalone image URL lines to Markdown image syntax for frontend rendering."""
-    converted: list[str] = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("http") and (" " not in stripped) and _is_image_url(stripped):
-            converted.append(f"![MCP 图片]({stripped})")
-        else:
-            converted.append(line)
-    return "\n".join(converted)
-
-
-def _strip_relative_markdown_images(text: str) -> str:
-    """Replace relative Markdown image links to avoid local 404 requests in frontend rendering."""
-
-    def _repl(match: re.Match[str]) -> str:
-        url = (match.group(1) or "").strip()
-        return f"[图片链接已省略: {url}]" if url else "[图片链接已省略]"
-
-    return _RELATIVE_MD_IMAGE_PATTERN.sub(_repl, text)
-
-
-def _serialize_mcp_result_text(result: Any) -> str:
-    """Serialize MCP result into readable text for preview/model context."""
-    extracted = _extract_readable_text(result)
-    if extracted:
-        raw = _convert_image_url_lines_to_markdown(_strip_noise_lines(extracted))
-    else:
-        # 兜底：没有可读文本时再展示结构化 JSON
-        try:
-            raw = json.dumps(_to_jsonable(result), ensure_ascii=False, indent=2)
-        except Exception:
-            raw = str(result)
-
-    return _strip_relative_markdown_images(raw)
-
-
-def _build_result_preview(result: Any, max_chars: int = 1200) -> tuple[str, int, bool]:
-    """Build readable preview text for arbitrary MCP result payload."""
-    raw = _serialize_mcp_result_text(result)
-
-    preview, truncated = _truncate_text(raw, max_chars=max_chars)
-    return preview, len(raw), truncated
-
-
-def _build_result_for_model(result: Any, max_chars: int = 12000) -> str:
-    """Build compact MCP output text injected back to the model as tool result."""
-    raw = _serialize_mcp_result_text(result)
-    compact, _ = _truncate_text(raw, max_chars=max_chars)
-    return compact
+_MCP_TOOL_CALL_TIMEOUT_SECONDS = get_env_int("WORDAGENT_MCP_TOOL_TIMEOUT", 300)
 
 
 def _emit_stream_event(event: dict[str, Any]) -> None:
@@ -293,7 +75,9 @@ def _legacy_search(server: dict) -> bool:
     if server.get("name") != "open-websearch" or config.get("command") not in ("npx", "npx.cmd"):
         return False
     if config.keys() - {"command", "args", "env", "transport", "type"} or config.get("env") not in (
-        None, {}, {"MODE": "stdio"}
+        None,
+        {},
+        {"MODE": "stdio"},
     ):
         return False
     args = config.get("args")
@@ -307,15 +91,11 @@ def user_mcp_servers(servers: list) -> list[dict]:
     return [s for s in servers if isinstance(s, dict) and not _legacy_search(s)]
 
 
-def _load_mcp_server_configs() -> dict[str, dict[str, Any]]:
-    """从 user_settings.json 读取 MCP 服务器配置，转为 MultiServerMCPClient 格式。"""
-    settings_file = get_user_settings_file()
-    try:
-        data = json.loads(settings_file.read_text(encoding="utf-8")) if settings_file.exists() else {}
-    except Exception:
-        return {}
-
-    mcp_servers = data.get("mcpServers", [])
+def _load_mcp_server_configs(settings: dict | None = None) -> dict[str, dict[str, Any]]:
+    """将用户配置转为 MultiServerMCPClient 格式。"""
+    if settings is None:
+        settings = read_user_settings(get_user_settings_file())
+    mcp_servers = settings.get("mcpServers", [])
     if not isinstance(mcp_servers, list):
         return {}
 
@@ -367,7 +147,7 @@ def _load_mcp_server_configs() -> dict[str, dict[str, Any]]:
     return client_config
 
 
-def _wrap_mcp_tool_for_sync(tool, loop: asyncio.AbstractEventLoop, call_timeout_seconds: int = None):
+def _wrap_mcp_tool_for_sync(tool, loop: asyncio.AbstractEventLoop, call_timeout_seconds: int | None = None):
     """将异步 MCP 工具包装为同步可调用，通过主事件循环分派执行。"""
     from langchain_core.messages import ToolMessage
     from langchain_core.tools import StructuredTool, ToolException
@@ -377,8 +157,6 @@ def _wrap_mcp_tool_for_sync(tool, loop: asyncio.AbstractEventLoop, call_timeout_
         call_timeout_seconds = _MCP_TOOL_CALL_TIMEOUT_SECONDS
 
     def sync_fn(**kwargs):
-        import time as _time
-
         # 同名工具可能并发执行。每次尝试都要用独立的 ID 关联界面和历史记录。
         call_id = uuid4().hex
         event_fields = {"toolName": tool.name, "toolCallId": call_id}
@@ -387,36 +165,36 @@ def _wrap_mcp_tool_for_sync(tool, loop: asyncio.AbstractEventLoop, call_timeout_
             {
                 "type": "mcp_tool_call",
                 **event_fields,
-                "args": _to_jsonable(kwargs),
+                "args": to_jsonable(kwargs),
                 "content": f"🔧 调用 MCP 工具: {tool.name}",
             }
         )
-        t0 = _time.time()
+        t0 = monotonic()
         # 只传 kwargs 时 LangChain 会只返回内容，丢掉 MCP isError 对应的 status。
         call = {"type": "tool_call", "name": tool.name, "id": call_id, "args": kwargs}
         future = asyncio.run_coroutine_threadsafe(tool.ainvoke(call), loop)
         try:
             result = future.result(timeout=call_timeout_seconds)
-            if isinstance(result, ToolMessage):
-                if result.status == "error":
-                    raise ToolException(_build_result_for_model(result.content, max_chars=_MCP_MODEL_MAX_CHARS))
-                result = result.content
-            preview, output_len, truncated = _build_result_preview(result, max_chars=_MCP_PREVIEW_MAX_CHARS)
-            model_output = _build_result_for_model(result, max_chars=_MCP_MODEL_MAX_CHARS)
+            # 序列化可能探测图片地址，预览和模型输出共享同一次解析。
+            raw = serialize_result(result.content if isinstance(result, ToolMessage) else result)
+            model_output, _ = truncate_result(raw, max_chars=_MCP_MODEL_MAX_CHARS)
+            if isinstance(result, ToolMessage) and result.status == "error":
+                raise ToolException(model_output)
+            preview, truncated = truncate_result(raw, max_chars=_MCP_PREVIEW_MAX_CHARS)
             _emit_stream_event(
                 {
                     "type": "mcp_tool_result",
                     **event_fields,
                     "outputPreview": preview,
-                    "outputLength": output_len,
+                    "outputLength": len(raw),
                     "truncated": truncated,
                     "isError": False,
                     "content": f"✅ MCP 工具 {tool.name} 已返回结果",
                 }
             )
-            logger.debug(f"[MCP] ✅ {tool.name} 完成，耗时 {_time.time() - t0:.1f}s")
+            logger.debug(f"[MCP] ✅ {tool.name} 完成，耗时 {monotonic() - t0:.1f}s")
             return model_output
-        except concurrent.futures.TimeoutError:
+        except concurrent.futures.TimeoutError as exc:
             future.cancel()
             timeout_msg = f"MCP tool {tool.name} timed out after {call_timeout_seconds}s"
             _emit_stream_event(
@@ -430,8 +208,8 @@ def _wrap_mcp_tool_for_sync(tool, loop: asyncio.AbstractEventLoop, call_timeout_
                     "content": f"⏰ MCP 工具 {tool.name} 执行超时",
                 }
             )
-            logger.error(f"[MCP] ❌ {tool.name} 超时，耗时 {_time.time() - t0:.1f}s，交由工具重试中间件处理")
-            raise TimeoutError(timeout_msg)
+            logger.error(f"[MCP] ❌ {tool.name} 超时，耗时 {monotonic() - t0:.1f}s，交由工具重试中间件处理")
+            raise TimeoutError(timeout_msg) from exc
         except Exception as e:
             err_text = _format_mcp_exception(e)
             _emit_stream_event(
@@ -450,7 +228,7 @@ def _wrap_mcp_tool_for_sync(tool, loop: asyncio.AbstractEventLoop, call_timeout_
                 logger.warning("[MCP] %s 返回错误：%s", tool.name, err_text)
                 raise
             logger.error(
-                f"[MCP] ❌ {tool.name} 失败，耗时 {_time.time() - t0:.1f}s，错误: {err_text}，交由工具重试中间件处理"
+                f"[MCP] ❌ {tool.name} 失败，耗时 {monotonic() - t0:.1f}s，错误: {err_text}，交由工具重试中间件处理"
             )
             raise RuntimeError(f"MCP tool '{tool.name}' execution failed: {err_text}") from e
 
@@ -472,9 +250,9 @@ async def load_mcp_tools() -> tuple[list, list, list[dict[str, str]]]:
     failed_servers: [{"name": str, "error": str}]，用于前端状态展示。
     """
     # 根据用户配置设置代理环境变量，确保 MCP HTTP 请求也走代理
-    _apply_proxy_to_environ()
-
-    config = _load_mcp_server_configs()
+    settings = read_user_settings(get_user_settings_file())
+    _apply_proxy_to_environ(settings)
+    config = _load_mcp_server_configs(settings)
     if not config:
         logger.debug("[MCP] ℹ️ 未配置 MCP 服务器，跳过加载")
         return [], [], []
@@ -491,32 +269,25 @@ async def load_mcp_tools() -> tuple[list, list, list[dict[str, str]]]:
     failed_servers: list[dict[str, str]] = []
 
     for name, server_cfg in config.items():
-        try:
-            client = MultiServerMCPClient({name: server_cfg})
-            raw_tools = await client.get_tools()
-            wrapped = [_wrap_mcp_tool_for_sync(t, loop) for t in raw_tools]
-            all_tools.extend(wrapped)
-            live_clients.append(client)
-            logger.debug(f"[MCP] ✅ {name}: 已加载 {len(wrapped)} 个工具")
-            logger.debug(f"[MCP] {name} 工具列表: {[t.name for t in wrapped]}")
-        except Exception as e1:
-            # SSE 连接失败时，尝试以 streamable_http 重试
-            if server_cfg.get("transport") == "sse":
-                try:
-                    fallback_cfg = {**server_cfg, "transport": "streamable_http"}
-                    client = MultiServerMCPClient({name: fallback_cfg})
-                    raw_tools = await client.get_tools()
-                    wrapped = [_wrap_mcp_tool_for_sync(t, loop) for t in raw_tools]
-                    all_tools.extend(wrapped)
-                    live_clients.append(client)
-                    logger.debug(f"[MCP] ✅ {name}: 已加载 {len(wrapped)} 个工具 (streamable_http 回退)")
+        attempts = [server_cfg]
+        if server_cfg.get("transport") == "sse":
+            attempts.append({**server_cfg, "transport": "streamable_http"})
+        for index, attempt in enumerate(attempts):
+            try:
+                client = MultiServerMCPClient({name: attempt})
+                raw_tools = await client.get_tools()
+                wrapped = [_wrap_mcp_tool_for_sync(tool, loop) for tool in raw_tools]
+            except Exception as exc:
+                if index + 1 < len(attempts):
+                    logger.debug("MCP 服务器 %s 的 SSE 连接失败，尝试 streamable_http", name)
                     continue
-                except Exception as e2:
-                    logger.error(f"[MCP] ❌ {name}: 加载失败 (含 streamable_http 回退): {e2}")
-                    failed_servers.append({"name": name, "error": str(e2)})
+                logger.exception("MCP 服务器 %s 加载失败：%s", name, exc)
+                failed_servers.append({"name": name, "error": str(exc)})
             else:
-                logger.exception("MCP 服务器 %s 加载失败：%s", name, e1)
-                failed_servers.append({"name": name, "error": str(e1)})
+                all_tools.extend(wrapped)
+                live_clients.append(client)
+                logger.debug("[MCP] %s 已加载工具：%s", name, [tool.name for tool in wrapped])
+                break
 
     if all_tools:
         logger.debug(f"[MCP] 📊 共加载 {len(all_tools)} 个工具 (来自 {len(live_clients)} 个服务器)")

@@ -10,7 +10,7 @@ from langchain_core.callbacks import BaseCallbackHandler, BaseCallbackManager
 from langchain_core.messages import HumanMessage, ToolMessage
 
 from app.core.logging import get_logger
-from app.services.document_view import MAX_VISION_IMAGES, document_view_image_block
+from app.services.documents.view import MAX_VISION_IMAGES, document_view_image_block
 
 logger = get_logger(__name__)
 VISION_FIRST_TOKEN_TIMEOUT_SECONDS = 45.0

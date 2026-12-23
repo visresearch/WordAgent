@@ -4,7 +4,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app.services.token_usage import query_token_usage
+from app.services.llm.usage import query_token_usage
 
 router = APIRouter()
 

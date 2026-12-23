@@ -2,8 +2,8 @@ import json
 import unittest
 from unittest.mock import patch
 
-from app.services.tools.document_tools import (
-    _compact_doc_json,
+from app.services.documents.content import compact_doc_json
+from app.services.tools.document_tools.write import (
     _format_generated_document_message,
     _generate_document_impl,
 )
@@ -49,8 +49,10 @@ class GenerateDocumentSummaryTests(unittest.TestCase):
         }
         document = DocumentOutput(paragraphs=[], styles={})
         with (
-            patch("app.services.tools.document_tools.get_stream_writer", return_value=events.append),
-            patch("app.services.tools.document_tools._wait_for_frontend_response", return_value=frontend_response),
+            patch("app.services.tools.document_tools.bridge.get_stream_writer", return_value=events.append),
+            patch(
+                "app.services.tools.document_tools.bridge.wait_for_frontend_response", return_value=frontend_response
+            ),
         ):
             result = _generate_document_impl(document, 9, 0)
 
@@ -68,9 +70,9 @@ class GenerateDocumentSummaryTests(unittest.TestCase):
         events = []
         document = DocumentOutput(paragraphs=[], styles={})
         with (
-            patch("app.services.tools.document_tools.get_stream_writer", return_value=events.append),
+            patch("app.services.tools.document_tools.bridge.get_stream_writer", return_value=events.append),
             patch(
-                "app.services.tools.document_tools._wait_for_frontend_response",
+                "app.services.tools.document_tools.bridge.wait_for_frontend_response",
                 return_value={
                     "success": True,
                     "lastParagraph": {"paraID": 1234, "paraIndex": 5},
@@ -94,9 +96,9 @@ class GenerateDocumentSummaryTests(unittest.TestCase):
         events = []
         document = DocumentOutput(paragraphs=[], styles={})
         with (
-            patch("app.services.tools.document_tools.get_stream_writer", return_value=events.append),
+            patch("app.services.tools.document_tools.bridge.get_stream_writer", return_value=events.append),
             patch(
-                "app.services.tools.document_tools._wait_for_frontend_response",
+                "app.services.tools.document_tools.bridge.wait_for_frontend_response",
                 return_value={"success": False, "error": "无法确认锚点所属单元格"},
             ),
         ):
@@ -117,8 +119,10 @@ class GenerateDocumentSummaryTests(unittest.TestCase):
         }
         document = DocumentOutput(paragraphs=[], styles={})
         with (
-            patch("app.services.tools.document_tools.get_stream_writer", return_value=lambda _: None),
-            patch("app.services.tools.document_tools._wait_for_frontend_response", return_value=frontend_response),
+            patch("app.services.tools.document_tools.bridge.get_stream_writer", return_value=lambda _: None),
+            patch(
+                "app.services.tools.document_tools.bridge.wait_for_frontend_response", return_value=frontend_response
+            ),
         ):
             result = _generate_document_impl(document, 9, 0)
 
@@ -134,8 +138,10 @@ class GenerateDocumentSummaryTests(unittest.TestCase):
             }
         )
         with (
-            patch("app.services.tools.document_tools.get_stream_writer", return_value=events.append),
-            patch("app.services.tools.document_tools._wait_for_frontend_response", return_value={"success": True}),
+            patch("app.services.tools.document_tools.bridge.get_stream_writer", return_value=events.append),
+            patch(
+                "app.services.tools.document_tools.bridge.wait_for_frontend_response", return_value={"success": True}
+            ),
         ):
             _generate_document_impl(document, 9, 0)
 
@@ -153,8 +159,8 @@ class GenerateDocumentSummaryTests(unittest.TestCase):
                 {"tables": [{"cells": [[{"paragraphs": [{"paraID": 2, "runs": [cell_formula]}]}]]}]},
             ]
         }
-        with patch("app.services.tools.document_tools._MAX_DOC_JSON_CHARS", 1):
-            result = json.loads(_compact_doc_json(doc))
+        with patch("app.services.documents.content.MAX_DOC_JSON_CHARS", 1):
+            result = json.loads(compact_doc_json(doc))
 
         self.assertEqual(result["paragraphs"][0]["runs"][1], body_formula)
         cell = result["paragraphs"][1]["tables"][0]["cells"][0][0]

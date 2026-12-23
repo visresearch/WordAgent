@@ -13,11 +13,11 @@ from langgraph.config import get_stream_writer
 from app.core.logging import get_logger
 from app.services.middleware.document_view import DocumentViewError
 from app.services.tools.callback import _current_chat_id, is_stop_requested
-from app.services.utils import _get_env_float, _get_env_int
+from app.services.utils import get_env_float, get_env_int
 
 logger = get_logger(__name__)
-MODEL_STREAM_MAX_RETRIES = _get_env_int("WORDAGENT_MODEL_STREAM_MAX_RETRIES", 5)
-MODEL_STREAM_RETRY_DELAY = _get_env_float("WORDAGENT_MODEL_STREAM_RETRY_DELAY", 0.8)
+MODEL_STREAM_MAX_RETRIES = get_env_int("WORDAGENT_MODEL_STREAM_MAX_RETRIES", 5)
+MODEL_STREAM_RETRY_DELAY = get_env_float("WORDAGENT_MODEL_STREAM_RETRY_DELAY", 0.8)
 
 
 def is_transient_model_error(exc: Exception) -> bool:

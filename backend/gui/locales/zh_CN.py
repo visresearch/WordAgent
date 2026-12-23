@@ -144,6 +144,20 @@ STRINGS = {
     "office": {
         "title": "Microsoft Word 加载项",
         "subtitle": "管理 Microsoft Word 网页版和客户端加载项的安装与启用",
+        "mac": {
+            "usage": (
+                "1. HTTPS 服务会自动启动。点击“安装证书”，在 macOS 系统提示中确认。仅为当前用户信任 localhost 的 SSL 连接。<br/>"
+                "2. 显示已信任后，点击“用浏览器打开”，确认没有证书警告。<br/>"
+                "3. 下载 manifest.xml。使用 Mac 版 Word 时先完全退出 Word，将文件放入下方目录后重新打开 Word。<br/>"
+                "~/Library/Containers/com.microsoft.Word/Data/Documents/wef/<br/><br/>"
+                "使用 <a href='https://word.cloud.microsoft/'>Word 网页版</a> 时，在“我的加载项”中上传 manifest.xml。"
+            ),
+            "checking": "正在检查 macOS 对 localhost 证书的信任状态…",
+            "installing": "正在安装并验证证书。如果 macOS 请求授权，请在系统对话框中确认。",
+            "untrusted": "macOS 尚未信任当前证书。请点击“安装证书”。",
+            "trusted": "macOS 已信任 localhost 证书。如果 Word 已打开，请完全退出后重新启动。",
+            "failed": "证书验证未通过。请重新启动 HTTPS 服务并重试安装。若仍失败，请在“钥匙串访问”中核对证书和 SSL 信任设置。\n{path}",
+        },
         "usage": (
             "安装证书：<br/>"
             "1. 确保“启动 HTTPS 服务”。（进入本页面会自动启动）<br/>"

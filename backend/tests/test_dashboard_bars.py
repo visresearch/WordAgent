@@ -13,7 +13,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from app.services import token_usage
+from app.services.llm import usage as token_usage
 from gui.i18n import t
 from gui.views.dashboard_interface import DashboardInterface
 

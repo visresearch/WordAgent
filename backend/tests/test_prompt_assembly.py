@@ -2,9 +2,14 @@ import unittest
 from pathlib import Path
 
 from app.services.agent import prompts as single_prompts
-from app.services.agent.subAgents import SUB_AGENTS
-from app.services.agent.subAgents.runner import SUB_AGENT_PROMPT_FILES, SUB_AGENT_TOOLS, build_sub_agent_system_prompt
-from app.services.agent.tools import AGENT_BASE_TOOLS
+from app.services.agent.subagents import (
+    SUB_AGENT_PROMPT_FILES,
+    SUB_AGENT_TOOLS,
+    SUB_AGENTS,
+    build_sub_agent_system_prompt,
+    resolve_sub_agent_tools,
+)
+from app.services.agent.tools import AGENT_BASE_TOOLS, TOOL_MAP, resolve_mcp_tool_names
 
 
 class PromptAssemblyTests(unittest.TestCase):
@@ -64,10 +69,25 @@ class PromptAssemblyTests(unittest.TestCase):
             self.assertLessEqual(set(tools), allowed)
         for sub_agent in SUB_AGENTS.values():
             self.assertLessEqual(set(sub_agent.get_allowed_tools()), allowed)
+            tools, by_name = resolve_sub_agent_tools(sub_agent.agent_type)
+            self.assertEqual([tool.name for tool in tools], sub_agent.get_allowed_tools())
+            self.assertEqual(set(by_name), allowed)
+
+    def test_mcp_name_conflicts_are_resolved_without_mutating_shared_tools(self):
+        builtin = TOOL_MAP["read_document"]
+        remote = builtin.model_copy()
+        other = builtin.model_copy(update={"name": "mcp_read_document"})
+        resolved = resolve_mcp_tool_names([builtin], [other, remote, remote])
+        self.assertEqual(
+            [tool.name for tool in resolved],
+            ["mcp_read_document", "mcp_mcp_read_document", "mcp_mcp_mcp_read_document"],
+        )
+        self.assertIs(resolved[0], other)
+        self.assertEqual(remote.name, "read_document")
 
     def test_sub_agent_prompts_load_from_sub_agent_directory(self) -> None:
         backend_dir = Path(__file__).resolve().parents[1]
-        new_dir = backend_dir / "app/services/agent/subAgents/prompts"
+        new_dir = backend_dir / "app/services/agent/subagents/prompts"
         old_dir = backend_dir / "app/services/agent/prompts"
 
         for agent_type, prompt_files in SUB_AGENT_PROMPT_FILES.items():

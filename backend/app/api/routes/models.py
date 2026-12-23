@@ -4,8 +4,6 @@
 """
 
 import asyncio
-import json
-from pathlib import Path
 from time import perf_counter
 from typing import Literal
 
@@ -16,6 +14,7 @@ from pydantic import BaseModel, field_validator
 from app.core.config import get_user_settings_file
 from app.core.logging import get_logger
 from app.models.chat import ModelInfo, ModelsResponse
+from app.services.utils.settings import normalize_base_url, read_user_settings
 
 logger = get_logger(__name__)
 router = APIRouter()
@@ -82,23 +81,11 @@ def format_model_name(model_id: str) -> str:
     return " ".join(result_parts)
 
 
-def load_user_settings() -> dict:
-    """加载用户设置"""
-    try:
-        if SETTINGS_FILE.exists():
-            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        return {"providers": []}
-    except Exception as e:
-        logger.error(f"加载用户设置失败: {e}")
-        return {"providers": []}
-
-
 def get_enabled_models_from_settings() -> list[ModelInfo]:
     """
     从用户设置中获取已启用的模型
     """
-    settings_data = load_user_settings()
+    settings_data = read_user_settings(SETTINGS_FILE)
     enabled_models = []
     providers = settings_data.get("providers", [])
     provider_order = {(provider.get("name", "Unknown") or "Unknown"): index for index, provider in enumerate(providers)}
@@ -182,27 +169,10 @@ class ProviderConnectionRequest(ProviderModelsRequest):
         return value
 
 
-def normalize_base_url(base_url: str) -> str:
-    """
-    标准化 base_url
-    - 移除末尾的 /
-    - 如果没有版本后缀（如 /v1），自动添加 /v1
-    """
-    url = base_url.rstrip("/")
-
-    # 检查是否已有版本后缀（如 /v1, /v2 等）
-    import re
-
-    if not re.search(r"/v\d+$", url):
-        url = url + "/v1"
-
-    return url
-
-
 @router.post("/providers/test-connection")
 async def test_provider_connection(request: ProviderConnectionRequest):
     """Measure a short model request, without saving settings or creating a chat."""
-    from app.services.llm_client import get_proxy_url
+    from app.services.llm.client import get_proxy_url
 
     try:
         base_url = normalize_base_url(request.base_url)
@@ -289,7 +259,7 @@ def _provider_error(exc: Exception, api_key: str) -> str:
 @router.post("/providers/models")
 async def get_provider_models(request: ProviderModelsRequest):
     """Use the same proxy and deadline as the connection test, within the pane's 30s timeout."""
-    from app.services.llm_client import get_proxy_url
+    from app.services.llm.client import get_proxy_url
 
     try:
         anthropic = request.api_type == "anthropic"

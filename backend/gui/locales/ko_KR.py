@@ -149,6 +149,20 @@ STRINGS = {
     "office": {
         "title": "Microsoft Word 애드인",
         "subtitle": "Microsoft Word 웹 및 데스크톱 애드인 설치 관리",
+        "mac": {
+            "usage": (
+                "1. HTTPS 서비스가 자동으로 시작됩니다. 인증서 설치를 클릭하고 macOS에서 승인하세요. 현재 사용자만 localhost의 SSL 연결을 신뢰합니다.<br/>"
+                "2. 신뢰 상태가 확인되면 브라우저에서 열기를 클릭하고 인증서 경고가 없는지 확인하세요.<br/>"
+                "3. manifest.xml을 다운로드하세요. Mac용 Word를 완전히 종료하고 다음 폴더에 파일을 넣은 뒤 Word를 다시 여세요.<br/>"
+                "~/Library/Containers/com.microsoft.Word/Data/Documents/wef/<br/><br/>"
+                "<a href='https://word.cloud.microsoft/'>웹용 Word</a>에서는 내 추가 기능에서 manifest.xml을 업로드하세요."
+            ),
+            "checking": "macOS에서 localhost 인증서 신뢰 상태 확인 중…",
+            "installing": "인증서를 설치하고 확인하고 있습니다. macOS 승인 요청이 표시되면 승인하세요.",
+            "untrusted": "macOS에서 아직 이 인증서를 신뢰하지 않습니다. 인증서 설치를 클릭하세요.",
+            "trusted": "macOS에서 localhost 인증서를 신뢰합니다. Word가 열려 있으면 완전히 종료한 후 다시 여세요.",
+            "failed": "인증서를 확인하지 못했습니다. HTTPS 서비스를 다시 시작하고 설치를 재시도하세요. 필요한 경우 키체인 접근에서 인증서와 SSL 신뢰 설정을 확인하세요.\n{path}",
+        },
         "usage": (
             "인증서 설치:<br/>"
             '1. "HTTPS 서비스 시작"이 실행 중인지 확인하세요. (이 페이지를 열면 자동으로 시작됩니다)<br/>'

@@ -12,8 +12,8 @@ from starlette.testclient import TestClient
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
-from app.services.office_server import OfficeServer, _WindowsOfficeHTTP, office_app
-from gui.views.office_install_interface import _generate_localhost_cert
+from app.services.integrations.office_certificates import generate_localhost_cert
+from app.services.integrations.office_server import OfficeServer, _WindowsOfficeHTTP, office_app
 
 
 @pytest.fixture
@@ -63,7 +63,7 @@ def test_frontend_code_and_manifest_still_disable_caching(static_server, path):
 
 
 def test_word_https_serves_pages_settings_and_both_websockets_on_api_loop(tmp_path):
-    cert, key = _generate_localhost_cert(tmp_path / "certs")
+    cert, key = generate_localhost_cert(tmp_path / "certs")
     dist = tmp_path / "dist"
     dist.mkdir()
     (dist / "taskpane.html").write_text("Word")

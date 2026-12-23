@@ -6,8 +6,8 @@ import pytest
 from PIL import Image
 
 from app.services.agent.tools import get_base_tools_for_mode
+from app.services.documents.image_runs import ensure_image_payload_shape
 from app.services.python_sandbox.worker import render_chart
-from app.services.tools.document_tools import _ensure_image_payload_shape
 from app.services.tools.schemas import DocumentOutput
 
 
@@ -43,7 +43,7 @@ assert not plt.fignum_exists(fig.number)
         paragraphs=[{"pStyle": "pS_1", "runs": [{"url": url, "width": 360}]}],
         styles={"pS_1": ["center", 18, 0, 0, 0, 0, 0, "Normal", 0]},
     ).model_dump()
-    _ensure_image_payload_shape(doc)
+    ensure_image_payload_shape(doc)
     run = doc["paragraphs"][0]["runs"][0]
     assert Path(run["url"]) == path.resolve()
     assert run["height"] == pytest.approx(360 * height / width)

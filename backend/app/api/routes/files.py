@@ -10,13 +10,13 @@ import mimetypes
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, UploadFile, File, HTTPException, Query
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.core.config import get_upload_dir, get_wence_project_dir
-from app.services.document_view import MAX_PDF_BYTES, ViewMode, render_document_view
-from app.services.image_storage import MAX_IMAGE_BYTES, save_image_bytes
+from app.services.documents.image_storage import MAX_IMAGE_BYTES, save_image_bytes
+from app.services.documents.view import MAX_PDF_BYTES, ViewMode, render_document_view
 
 router = APIRouter()
 
