@@ -5,7 +5,7 @@ import { handleSectionLayout } from '../src/components/js/sectionLayout.js';
 
 function host(t, linked = false) {
   const requests = [], changes = [];
-  const body = { clear() { changes.push('clear'); }, insertText(value) { changes.push(value); },
+  const body = { clear() { changes.push('clear'); }, insertText(value, location) { changes.push([value, location]); },
     getRange() { return { insertField(where, type) { changes.push([where, type]); } }; },
     paragraphs: { load() {}, items: [{}] } };
   const sections = { load() {}, items: [{ getFooter(variant) { changes.push(variant); return body; } }] };
@@ -24,14 +24,38 @@ function host(t, linked = false) {
   return { changes, requests, body };
 }
 
-test('Word creates real page and section-total fields on the selected footer', async t => {
+test('Word replaces plain footer text without clearing the original first', async t => {
   const h = host(t);
   const result = await handleSectionLayout({ type: 'set_section_layout', docId: 0, settings: [
-    { section: 1, stories: [{ kind: 'footer', text: '第 {PAGE} 页 共 {SECTIONPAGES} 页', alignment: 'center' }] }
+    { section: 1, stories: [{ kind: 'footer', text: '内部测试稿', alignment: 'center' }] }
   ] });
   assert.equal(result.layoutResult.destination, 'current');
-  assert.deepEqual(h.changes, ['Primary', 'clear', '第 ', ['End', 'Page'], ' 页 共 ', ['End', 'SectionPages'], ' 页']);
+  assert.deepEqual(h.changes, ['Primary', ['内部测试稿', 'Replace']]);
   assert.equal(h.body.paragraphs.items[0].alignment, 'Centered');
+});
+
+test('Word sends all edits to one copy when any story contains a field', async t => {
+  const h = host(t);
+  const opened = t.mock.method(api, 'createDocument', async () => ({ success: true }));
+  const settings = [{ section: 1, stories: [
+    { kind: 'footer', text: '第 {PAGE} 页 共 {SECTIONPAGES} 页', alignment: 'center' },
+    { kind: 'header', text: '原件必须保留原来的页眉' }
+  ] }];
+  const r = await handleSectionLayout({ type: 'set_section_layout', docId: 0, settings });
+  assert.equal(r.layoutResult.destination, 'newDocument');
+  assert.equal(opened.mock.callCount(), 1);
+  assert.deepEqual(JSON.parse(h.requests.at(-1)), settings);
+  assert.deepEqual(h.changes, []);
+});
+
+test('a failed field write cannot clear any part of the original footer', async t => {
+  const h = host(t);
+  t.mock.method(api, 'createDocument', async () => ({ success: false, error: 'GeneralException' }));
+  for (const text of ['{PAGE}', '第 {NUMPAGES} 页', '{SECTIONPAGES}', '{TITLE}']) {
+    const settings = [{ section: 1, stories: [{ kind: 'footer', text }] }];
+    await assert.rejects(handleSectionLayout({ type: 'set_section_layout', settings }), /GeneralException/);
+    assert.deepEqual(h.changes, []);
+  }
 });
 
 test('Word applies advanced layout to one independent copy; cancellation cannot open it', async t => {

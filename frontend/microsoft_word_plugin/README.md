@@ -97,6 +97,10 @@ Word 的 `docId` 仅支持 `0`，代表加载项侧栏所属文档。请仅保�
 
 `create_document` 会打开新文档。后续调用前请关闭旧文档侧栏，再在新文档打开加载项；原侧栏仍绑定原文档。
 
+`set_section_layout` 在页眉或页脚中遇到 `{PAGE}`、`{NUMPAGES}`、`{SECTIONPAGES}` 或 `{TITLE}` 时，会把整批修改写进独立副本，返回 `destination: "newDocument"`。原件保持不变。请在新窗口检查并另存副本。普通、未链接的页眉页脚可直接替换文字，空字符串表示清空。
+
+`generate_document` 在写入前加载整批图片。某张图片无法加载时，调用返回错误，文档中不会留下本批次的文字或空段落。需要在新表格中插图时，先创建表格，再向目标单元格插图。
+
 `list_document` 返回当前任务窗格可访问的文档信息，其中 `documents[].pageMarginsCm` 包含以厘米计的 `top`、`bottom`、`left`、`right`。某一侧在各节中取值不同时，该侧为 `null`。`adjust_document` 将提供的边距应用到文档的所有节，例如 `{"docId":0,"pageMarginsCm":{"left":3,"right":2}}`。Word 的页边距接口需要 WordApiDesktop 1.3。
 
 内部桥接地址是 `wss://localhost:3000/api/mcp/bridge?host=word`。外部 Agent 应连接 `/mcp/`。
@@ -110,6 +114,8 @@ Word 的 `docId` 仅支持 `0`，代表加载项侧栏所属文档。请仅保�
 - 如果修改图标或按钮名称后仍显示旧内容，重新加载新版清单；必要时在 Word 的“文件 → 选项 → 信任中心 → 信任中心设置 → 受信任的加载项目录”中勾选下次启动清除 Web 加载项缓存，再重启 Word。仅刷新侧栏不能保证清单更新。参见 [清除 Office 缓存](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/clear-cache)。
 
 ## 表格 JSON 与范围删除
+
+完整模式下，`read_document` 只将完整选中的表格返回为表格块。按段落 ID 读取局部单元格时，返回选中段落的文字、样式和 `inTable: true`。
 
 表格的 `rowHeights` 是从上到下的高度数组（磅），`rowHeightRules` 是平行的规则数组：`0` 自动、`1` 最小高度、`2` 固定高度。读取结果还包含表格首末段落的 `paraID` / `endParaID`、全文段落索引范围，以及宿主可提供时的 `pageStart` / `pageEnd`。
 

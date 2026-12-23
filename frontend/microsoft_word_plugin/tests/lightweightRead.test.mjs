@@ -29,6 +29,30 @@ function mockParagraph(text, bookmarkName) {
   };
 }
 
+test("full single-cell reads return the requested paragraph's text, stable ID and style", async t => {
+  const items = ["站点", "35.7", "19.8"].map((text, i) => ({
+    ...mockParagraph(text, "_" + (123456780 + i) + "_p"),
+    load() {}, tableNestingLevel: 1, alignment: "Left",
+    inlinePictures: { items: [], load() {} },
+    getTextRanges() {
+      const font = { name: "Calibri", size: 11, bold: true, color: "#195499", load() {} };
+      return { items: [{ text, font, load() {} }], load() {} };
+    },
+  }));
+  const body = { paragraphs: { items, load() {} }, tables: { items: [], load() {} } };
+  const previous = globalThis.Word;
+  t.after(() => { globalThis.Word = previous; });
+  globalThis.Word = { run: fn => fn({ document: { body }, async sync() {} }) };
+  const full = await parseDocumentRange(0, -1, 0, 123456781, 123456781);
+  assert.equal(full.paragraphs.length, 1);
+  const [p] = full.paragraphs;
+  assert.deepEqual([p.paraID, p.paraIndex, p.inTable], ["123456781", 1, true]);
+  assert.equal(p.runs[0].text, "35.7");
+  assert.equal(full.styles[p.runs[0].rStyle][2], true);
+  const pair = await parseDocumentRange(1, 2);
+  assert.deepEqual(pair.paragraphs.map(item => item.runs[0].text), ["35.7", "19.8"]);
+});
+
 test("轻量读取仅返回段落文本、位置和 paraID", async t => {
   const items = [
     mockParagraph("第一段\r", "_123456789_p"),

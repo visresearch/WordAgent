@@ -5,7 +5,6 @@ import { encodeOfficeDocument, readOfficeDocumentFile } from './documentFiles.js
 import { templateEndpoint, templateRequest } from '../../../../shared/js/documentTemplates.mjs';
 
 const variants = { default: 'Primary', first: 'FirstPage', even: 'EvenPages' };
-const fields = { PAGE: 'Page', NUMPAGES: 'NumPages', SECTIONPAGES: 'SectionPages', TITLE: 'Title' };
 
 async function inspectFile(file, edit) {
   const form = new FormData();
@@ -28,7 +27,7 @@ export async function handleSectionLayout(request, isCurrent = () => true) {
     const opened = await api.createDocument(base64);
     if (!opened.success) throw new Error(opened.error);
     return { layoutResult: { destination: 'newDocument', sections: edits.map(e => e.section),
-      message: '已在新 Word 窗口打开修改后的副本。后续编辑请在该窗口使用加载项。' } };
+      message: '已在新 Word 窗口打开修改后的副本，原文档保持不变。请另存副本，并在新窗口继续编辑。' } };
   }
   await globalThis.Word.run(async context => {
     const sections = context.document.sections;
@@ -45,11 +44,10 @@ function requiresCopy(edit, section) {
   const stories = edit.stories ?? [];
   const hasFields = stories.some(s => /\{(PAGE|NUMPAGES|SECTIONPAGES|TITLE)\}/.test(s.text ?? ''));
   const supported = (set, version) => globalThis.Office.context.requirements.isSetSupported(set, version);
-  // Office.js has no setter for linkage or numbering restart. Editing a linked Body directly
-  // would also change its ancestor. Use Word's compressed export for those operations.
-  return edit.pageFormat != null || edit.pageStart != null ||
+  // Word can commit a clear/prefix before insertField fails, even in one sync.
+  // Stage the entire request in a copy before touching any linked story or field.
+  return hasFields || edit.pageFormat != null || edit.pageStart != null ||
     ((edit.differentFirstPage != null || edit.evenAndOddHeaders != null) && !supported('WordApiDesktop', '1.3')) ||
-    (hasFields && (!supported('WordApi', '1.5') || globalThis.Office.context.platform === 'OfficeOnline')) ||
     stories.some(s => s.linkedToPrevious != null || section[s.kind][s.variant ?? 'default'].linkedToPrevious);
 }
 
@@ -60,14 +58,8 @@ async function applySection(context, target, edit) {
   for (const change of edit.stories || []) {
     const type = variants[change.variant ?? 'default'];
     const body = change.kind === 'header' ? target.getHeader(type) : target.getFooter(type);
-    if (change.text != null) {
-      body.clear();
-      for (const token of change.text.split(/(\{(?:PAGE|NUMPAGES|SECTIONPAGES|TITLE)\})/)) {
-        const field = token.startsWith('{') && fields[token.slice(1, -1)];
-        if (field) body.getRange('End').insertField('End', field);
-        else if (token) body.insertText(token, 'End');
-      }
-    }
+    if (change.text === '') body.clear();
+    else if (change.text != null) body.insertText(change.text, 'Replace');
     if (change.alignment) {
       const paragraphs = body.paragraphs;
       paragraphs.load('items');

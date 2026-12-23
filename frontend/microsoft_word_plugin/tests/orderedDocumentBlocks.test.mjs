@@ -59,6 +59,13 @@ test("read_document 即使没有表格也不返回顶层 tables", () => {
   assert.deepEqual(result.paragraphs, [paragraph, tableBlock]);
 });
 
+test("partial paragraphs from a second table survive an adjacent complete table block", () => {
+  const table = { paraIndex: 2, endParaIndex: 3, cells: [] };
+  const partial = { paraIndex: 5, inTable: true, runs: [{ text: "35.7" }] };
+  const r = orderReadDocumentBlocks({ paragraphs: [partial], tables: [table] });
+  assert.deepEqual(r.paragraphs, [{ tables: [table] }, partial]);
+});
+
 test("read_document 表格文本只保留在 runs 中", () => {
   const result = orderReadDocumentBlocks({
     paragraphs: [{

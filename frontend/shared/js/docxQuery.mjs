@@ -1,5 +1,20 @@
 // Both add-ins query the same document JSON structure using their own paragraph IDs and run text.
 export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId }) {
+  // Full reads de-duplicate styles into docJson.styles. Resolve references only
+  // for matching, leaving the original IDs in cached reads and returned matches.
+  function styleValues(ref, styles) {
+    const values = typeof ref === "string" ? styles?.[ref] : ref;
+    return Array.isArray(values) ? values : [];
+  }
+
+  function resolveParagraph(para, styles) {
+    return {
+      ...para,
+      pStyle: styleValues(para.pStyle, styles),
+      runs: para.runs?.map(run => ({ ...run, rStyle: styleValues(run.rStyle, styles) })),
+    };
+  }
+
   function collectSearchableParagraphs(docJson) {
     const collected = [];
     let sourceOrder = 0;
@@ -73,7 +88,9 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
     }
 
     // 执行查询，获取匹配的索引
-    const matchedIndices = executeQueryClause(paragraphs, query);
+    const matchedIndices = executeQueryClause(
+      paragraphs.map(para => resolveParagraph(para, docJson.styles)), query
+    );
 
     // 限制数量
     const limitedIndices = matchedIndices.slice(0, size);
@@ -366,7 +383,8 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
    */
   function generateSummary(docJson) {
     const blocks = docJson.paragraphs || [];
-    const paragraphs = blocks.filter((block) => !Array.isArray(block?.tables));
+    const paragraphs = blocks.filter((block) => !Array.isArray(block?.tables))
+      .map(para => resolveParagraph(para, docJson.styles));
     const tables = [
       ...(docJson.tables || []),
       ...blocks.flatMap((block) => (Array.isArray(block?.tables) ? block.tables : [])),
@@ -471,8 +489,9 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
    * @param {Object} filters - 筛选条件
    * @returns {boolean}
    */
-  function matchRunFilters(run, filters) {
-    const rs = run.rStyle || [];
+  function matchRunFilters(run, filters, styles) {
+    const rs = styleValues(run.rStyle, styles);
+    if (typeof run.rStyle === "string" && !rs.length) return false;
     const textRegex = buildRegex(filters.regex, filters.regexFlags);
 
     for (const [key, expected] of Object.entries(filters)) {
@@ -578,8 +597,10 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
    * @param {Object} filters - 筛选条件
    * @returns {boolean}
    */
-  function matchParagraphFilters(para, filters) {
-    const ps = para.pStyle || [];
+  function matchParagraphFilters(para, filters, styles) {
+    const ps = styleValues(para.pStyle, styles);
+    if (typeof para.pStyle === "string" && !ps.length &&
+        ("alignment" in filters || "styleName" in filters || "lineSpacing" in filters)) return false;
     const paraRegex = buildRegex(filters.regex, filters.regexFlags);
 
     for (const [key, expected] of Object.entries(filters)) {
@@ -634,7 +655,7 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
         case "subscript": {
           // 段落级搜索 run 样式：检测段落中是否有任意 run 匹配
           const runs = para.runs || [];
-          const hasMatch = runs.some((run) => matchRunFilters(run, { [key]: expected }));
+          const hasMatch = runs.some((run) => matchRunFilters(run, { [key]: expected }, styles));
           if (!hasMatch) {
             return false;
           }
@@ -687,7 +708,7 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
             continue;
           }
 
-          if (matchRunFilters(run, filters)) {
+          if (matchRunFilters(run, filters, docJson.styles)) {
             const paraIndex = Number.isInteger(para?.paraIndex) ? para.paraIndex : pi;
             const paraID = normalizeParaId(para?.paraID);
 
@@ -708,7 +729,7 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
           continue;
         }
 
-        if (matchParagraphFilters(para, filters)) {
+        if (matchParagraphFilters(para, filters, docJson.styles)) {
           const paraIndex = Number.isInteger(para?.paraIndex) ? para.paraIndex : pi;
           const paraID = normalizeParaId(para?.paraID);
           const paraText = getFieldValue(para, "text");

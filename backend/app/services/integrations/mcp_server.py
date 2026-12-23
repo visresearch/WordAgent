@@ -259,7 +259,9 @@ async def read_section_layout(docId: int = 0, host: Host | None = None) -> dict:
 
 @mcp.tool()
 async def set_section_layout(settings: list[SectionEdit], docId: int = 0, host: Host | None = None) -> dict:
-    """Update native headers, footers and numbering. Word opens a copy for advanced settings."""
+    """Update native headers, footers and numbering. Word opens a copy for fields or advanced settings.
+    Check destination and tell the user to save the copy when it is newDocument.
+    """
     return await bridge.call(
         "set_section_layout",
         {"docId": docId, "host": host, "settings": [s.model_dump(exclude_none=True) for s in settings]},

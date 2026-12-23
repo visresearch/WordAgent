@@ -1209,56 +1209,54 @@ function uint8ArrayToBase64(bytes) {
  */
 async function loadImageAsBase64ForInsert(url) {
   const raw = String(url || "").trim();
-  if (!raw) {
-    return "";
-  }
-
-  const dataMatch = raw.match(/^data:image\/[a-zA-Z0-9.+-]+;base64,(.+)$/i);
+  const dataMatch = raw.match(/^data:(image\/[\w.+-]+);base64,([\s\S]*)$/i);
+  let b64, mime;
   if (dataMatch) {
-    return dataMatch[1].replace(/\s/g, "");
+    mime = dataMatch[1];
+    b64 = dataMatch[2].replace(/\s/g, "");
+    atob(b64); // Reject malformed base64 before opening a Word edit.
+  } else {
+    const src = /^https?:\/\//i.test(raw) ? raw : buildBackendFileUrl(resolveImagePathForInsert(raw));
+    if (!src) throw new Error("图片路径为空或不可访问");
+    const res = await fetch(src);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    mime = res.headers?.get("Content-Type")?.split(";")[0];
+    b64 = uint8ArrayToBase64(new Uint8Array(await res.arrayBuffer()));
   }
-
-  if (/^https?:\/\//i.test(raw)) {
+  if (!b64) throw new Error("图片内容为空");
+  // A 200 response may contain an HTML error page instead of an image.
+  if (typeof Image !== "undefined" && Image.prototype.decode) {
+    const image = new Image();
+    image.src = "data:" + (mime?.startsWith("image/") ? mime : "image/png") + ";base64," + b64;
     try {
-      const res = await fetch(raw);
-      if (!res.ok) {
-        console.warn("[loadImageAsBase64ForInsert] HTTP", res.status, raw);
-        return "";
-      }
-      const buf = await res.arrayBuffer();
-      return uint8ArrayToBase64(new Uint8Array(buf));
-    } catch (e) {
-      console.warn("[loadImageAsBase64ForInsert] 拉取网络图片失败:", e);
-      return "";
+      await image.decode();
+    } catch {
+      throw new Error("无法解码图片，请检查图片内容和格式");
     }
   }
+  return b64;
+}
 
-  const path = resolveImagePathForInsert(raw);
-  if (!path || /^data:image\//i.test(path)) {
-    return "";
-  }
+function isImageRun(run) {
+  return run?.text == null && run?.url != null;
+}
 
-  const backendUrl = buildBackendFileUrl(path);
-  if (backendUrl) {
-    try {
-      const res = await fetch(backendUrl);
-      if (!res.ok) {
-        console.warn("[loadImageAsBase64ForInsert] HTTP", res.status, backendUrl);
-        return "";
+async function prepareImages(elements) {
+  const images = new Map();
+  for (const { type, data } of elements) {
+    if (type === "table") {
+      if (data.cells?.some(row => row.some(cell => cell?.paragraphs?.some(p => p.runs?.some(isImageRun))))) {
+        throw new Error("新建表格时不能直接插图，请先建表再向目标单元格插图");
       }
-      const buf = await res.arrayBuffer();
-      return uint8ArrayToBase64(new Uint8Array(buf));
-    } catch (e) {
-      console.warn("[loadImageAsBase64ForInsert] 拉取本地图片失败:", e);
-      return "";
+      continue;
+    }
+    for (const run of data.runs || []) {
+      if (isImageRun(run) && !images.has(run.url)) {
+        images.set(run.url, await loadImageAsBase64ForInsert(run.url));
+      }
     }
   }
-
-  console.warn(
-    "[loadImageAsBase64ForInsert] Office 加载项无法直接读取本地文件，请使用 http(s) 或 data: URL:",
-    path
-  );
-  return "";
+  return images;
 }
 
 const MATH_FONT_KEYWORDS = ["cambria math", "dejavu math", "tex gyre", "stix", "latin modern math"];
@@ -2191,63 +2189,28 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
           return allParaIDs[docIndex];
         };
 
-        // 检测范围内的表格段落范围（连续 tableNestingLevel > 0 的段落组）
-        const tableParagraphRanges = [];
-        {
-          let currentTableRange = null;
-          for (let idx = startParaIndex; idx <= endParaIndex; idx++) {
-            if (allParas.items[idx].tableNestingLevel > 0) {
-              if (!currentTableRange) {
-                currentTableRange = { start: idx, end: idx };
-              } else {
-                currentTableRange.end = idx;
-              }
-            } else {
-              if (currentTableRange) {
-                tableParagraphRanges.push(currentTableRange);
-                currentTableRange = null;
-              }
-            }
+        // Only fully selected tables become table blocks. Read partial cells as
+        // individual paragraphs so a one-ID lookup never returns other cells.
+        const completeTables = [];
+        let tableIndex = 0;
+        for (let idx = 0; idx <= endParaIndex; idx++) {
+          if (!(allParas.items[idx].tableNestingLevel > 0)) continue;
+          const start = idx;
+          while (allParas.items[idx + 1]?.tableNestingLevel > 0) idx++;
+          if (start >= startParaIndex && idx <= endParaIndex) {
+            completeTables.push({ start, end: idx, tableIndex });
           }
-          if (currentTableRange) tableParagraphRanges.push(currentTableRange);
+          tableIndex++;
         }
-
-        // 如果范围内包含表格，加载 body.tables 并解析
-        if (tableParagraphRanges.length > 0) {
-          // 确定全文所有表格段落范围，用于与 body.tables 建立顺序对应
-          const allTableParaRanges = [];
-          {
-            let cur = null;
-            for (let i = 0; i < allParas.items.length; i++) {
-              if (allParas.items[i].tableNestingLevel > 0) {
-                if (!cur) {
-                  cur = { start: i, end: i };
-                } else {
-                  cur.end = i;
-                }
-              } else {
-                if (cur) {
-                  allTableParaRanges.push(cur);
-                  cur = null;
-                }
-              }
-            }
-            if (cur) allTableParaRanges.push(cur);
-          }
-
+        if (completeTables.length > 0) {
           const bodyTables = context.document.body.tables;
           bodyTables.load("items");
           await context.sync();
 
           // 解析范围内命中的表格
-          for (const tpr of tableParagraphRanges) {
-            // 找到此表格段落范围对应的 body.tables 索引
-            const tableIdx = allTableParaRanges.findIndex(
-              (r) => r.start === tpr.start && r.end === tpr.end
-            );
-            if (tableIdx < 0 || tableIdx >= bodyTables.items.length) continue;
-
-            const table = bodyTables.items[tableIdx];
+          for (const tpr of completeTables) {
+            const table = bodyTables.items[tpr.tableIndex];
+            if (!table) continue;
             table.load("rowCount,values,alignment");
             table.rows.load("items");
             await context.sync();
@@ -2421,21 +2384,23 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
           }
         }
 
+        let nextTable = 0;
         for (let idx = startParaIndex; idx <= endParaIndex; idx++) {
-          const para = allParas.items[idx];
-          const paraID = getRangeParaIDByDocIndex(idx);
-
-          // 表格内段落
-          if (para.tableNestingLevel > 0) {
-            rangeResult.paragraphs.push({
-              pStyle: readParagraphPStyle(para),
-              runs: [],
-              paraIndex: idx,
-              paraID: paraID,
-              inTable: true,
-            });
+          const table = rangeResult.tables[nextTable];
+          if (table?.paraIndex === idx) {
+            idx = table.endParaIndex;
+            nextTable++;
             continue;
           }
+          const para = allParas.items[idx];
+          const paraID = getRangeParaIDByDocIndex(idx);
+          const inTable = para.tableNestingLevel > 0;
+          const position = {
+            paraIndex: idx,
+            paraID,
+            ...(inTable ? { inTable: true } : {}),
+            ...(paragraphPageRanges.get(para) || {}),
+          };
 
           const paraText = cleanText(para.text || "");
           const isBlankText = !paraText || paraText.match(/^[\r\n\f\u0007]*$/);
@@ -2443,30 +2408,9 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
           if (isBlankText) {
             const picRuns = [];
             await appendParagraphInlinePictureRuns(picRuns, para, context);
-            if (picRuns.length === 0) {
-              rangeResult.paragraphs.push({
-                pStyle: readParagraphPStyle(para),
-                runs: [],
-                paraIndex: idx,
-                paraID: paraID,
-                ...(paragraphPageRanges.get(para) || {}),
-              });
-            } else {
-              rangeResult.paragraphs.push({
-                pStyle: readParagraphPStyle(para),
-                runs: picRuns,
-                paraIndex: idx,
-                paraID: paraID,
-                ...(paragraphPageRanges.get(para) || {}),
-              });
-            }
+            rangeResult.paragraphs.push({ pStyle: readParagraphPStyle(para), runs: picRuns, ...position });
             continue;
           }
-
-          let styleName = "";
-          try {
-            styleName = para.style || "";
-          } catch (e) {}
 
           // 解析 runs（OOXML 优先）
           let runs = null;
@@ -2474,6 +2418,9 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
             const ooxmlResult = para.getOoxml();
             await context.sync();
             runs = parseRunsFromOoxml(ooxmlResult.value);
+            // A cell's OOXML may include the surrounding table. In that case
+            // use only the text ranges of the requested paragraph.
+            if (inTable && runs?.map(run => run.text).join("") !== paraText) runs = null;
           } catch (e) {}
 
           if (!runs) {
@@ -2540,9 +2487,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
             }
           }
 
-          if (!runs || runs.length === 0) {
-            runs = [];
-          }
+          if (inTable && !runs.length && paraText) runs.push({ text: paraText, rStyle: [...DEFAULT_RSTYLE] });
 
           await appendParagraphInlinePictureRuns(runs, para, context);
           ensureRunsHaveFontName(runs, documentFallbackFontName);
@@ -2550,9 +2495,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
           rangeResult.paragraphs.push({
             pStyle: readParagraphPStyle(para),
             runs: runs,
-            paraIndex: idx,
-            paraID: paraID,
-            ...(paragraphPageRanges.get(para) || {}),
+            ...position,
           });
         }
 
@@ -3290,7 +3233,7 @@ function orderReadDocumentBlocks(documentJson) {
       continue;
     }
     const paraIndex = Number.isInteger(paragraph.paraIndex) ? paragraph.paraIndex : null;
-    const belongsToTable = paragraph.inTable === true || (
+    const belongsToTable = (
       paraIndex !== null
       && tableRanges.some(({ start, end }) => paraIndex >= start && paraIndex <= end)
     );
@@ -3444,6 +3387,15 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
       return { error: "当前 Word 不支持固定行高（需要 WordApiDesktop 1.4）；请升级 Word 或明确使用最小行高规则 1" };
     }
 
+    // Fetch the entire batch first. A later broken image must not leave the
+    // earlier paragraphs, a blank line or a new bookmark in the document.
+    let images;
+    try {
+      images = await prepareImages(elements);
+    } catch (error) {
+      return { success: false, error: "图片加载失败，尚未写入文档：" + error.message };
+    }
+
     return await Word.run(async (context) => {
       let targetRange;
       let reuseEmptyParagraph = false;
@@ -3585,7 +3537,7 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
           }
 
           const paraRuns = para.runs || [];
-          const hasImageRun = paraRuns.some((r) => r && r.text == null && r.url);
+          const hasImageRun = paraRuns.some(isImageRun);
           const fullText = paraRuns.map((r) => r.text || "").join("");
           if (!fullText && !hasImageRun) {
             continue;
@@ -3599,15 +3551,11 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
           }
 
           for (const run of paraRuns) {
-            const isImageRun = run && run.text == null && run.url;
-            if (isImageRun) {
-              const b64 = await loadImageAsBase64ForInsert(run.url);
-              if (!b64) {
-                continue;
-              }
+            if (isImageRun(run)) {
+              const b64 = images.get(run.url);
               const endR = newParagraph.getRange(targetCellBody ? "Content" : "End");
               const pic = endR.insertInlinePictureFromBase64(b64, Word.InsertLocation.end);
-              await context.sync();
+              if (run.altText != null) pic.altTextDescription = run.altText;
               if (run.width) {
                 pic.width = run.width;
               }

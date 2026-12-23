@@ -131,8 +131,8 @@ def read_section_layout(docId: RequiredDocIdInput) -> dict:
 def set_section_layout(docId: RequiredDocIdInput, settings: list[SectionEdit]) -> dict:
     """Set native headers, footers and numbering by section. Submit all desired changes in one call. Inspect read_section_layout first.
     Story text replaces its entire contents; omit text for alignment or links alone. Following
-    linked sections inherit changes. WPS edits in place. Word opens a copy for advanced section
-    settings unavailable in Office.js; report the returned destination to the user.
+    linked sections inherit changes. WPS edits in place. Word opens a copy for fields (including
+    page numbers) or advanced settings. Report the destination and ask the user to save any new copy.
     """
     return _live_layout_request(
         "set_section_layout", docId, settings=[s.model_dump(exclude_none=True) for s in settings]

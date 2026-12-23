@@ -58,6 +58,9 @@ function fixture(t, { middle = false, misplaced = false } = {}) {
         return {
           parentContentControlOrNullObject: nullObject,
           getBookmarks: () => ({ value: p.bookmarks }),
+          insertInlinePictureFromBase64(bytes) {
+            return (p.picture = { bytes });
+          },
           insertBookmark: name => {
             for (const item of items) item.bookmarks = item.bookmarks.filter(old => old !== name);
             p.bookmarks.push(name);
@@ -140,6 +143,20 @@ test("Word explicitly inserts outside the table with after_table", async t => {
   assert.equal(f.items.filter(p => p.cell).length, 2);
   assert.deepEqual(f.after.bookmarks, ["_111111114_p"]);
   assert.deepEqual(f.items.slice(3, 6).map(p => p.bookmarks), r.insertedParaIDs.map(id => [`_${id}_p`]));
+});
+
+test("a valid image is loaded once for repeated uses and retains size and alternative text", async t => {
+  const f = fixture(t);
+  const bytes = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1cAAAAASUVORK5CYII=";
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(Buffer.from(bytes, "base64")));
+  const run = { url: "https://localhost:3000/ok.png", width: 24, height: 24, altText: "测试图标" };
+  const data = { paragraphs: [{ runs: [run] }, { runs: [{ ...run }] }] };
+  const result = await generateDocxFromJSON(data, "111111112");
+  assert.equal(result.success, true, result.error);
+  assert.equal(fetch.mock.callCount(), 1);
+  for (const p of f.items.slice(2, 4)) {
+    assert.deepEqual(p.picture, { bytes, width: 24, height: 24, altTextDescription: "测试图标" });
+  }
 });
 
 test("Word refuses to write into a paragraph unexpectedly placed outside the cell", async t => {
