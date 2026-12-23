@@ -126,3 +126,68 @@ test('a document read finishing after stop cannot answer or replace the next con
     });
   }
 });
+
+test('a failed constructor or a close during handshake does not block the next connection', async t => {
+  const previous = globalThis.WebSocket;
+  t.after(() => { wsManager.close(); globalThis.WebSocket = previous; });
+  const sockets = [];
+  globalThis.WebSocket = class {
+    constructor() { throw new Error('blocked'); }
+  };
+  await assert.rejects(wsManager.connect(), /blocked/);
+  globalThis.WebSocket = class {
+    constructor(url) { this.url = url; sockets.push(this); }
+    close() { this.closed = true; }
+  };
+  const first = wsManager.connect();
+  assert.equal(wsManager.connect(), first);
+  sockets[0].onclose({ code: 1006 });
+  await assert.rejects(first, /握手/);
+  const second = wsManager.connect();
+  sockets[1].onopen();
+  assert.equal(await second, sockets[1]);
+  assert.equal(sockets[1].url, 'wss://localhost:3000/api/chat/ws');
+});
+
+test('aborting an opening chat cancels its handshake and a late open cannot take over', async t => {
+  const previous = globalThis.WebSocket;
+  t.after(() => { wsManager.close(); globalThis.WebSocket = previous; });
+  const sockets = [];
+  globalThis.WebSocket = class {
+    constructor() { sockets.push(this); }
+    close() { this.closed = true; }
+  };
+  let completions = 0;
+  const first = chatStream('cancel', { onComplete: () => completions++, onError: assert.fail });
+  const late = sockets[0].onopen;
+  first.abort();
+  assert.equal(sockets[0].closed, true);
+  assert.equal(completions, 1);
+  const next = wsManager.connect();
+  sockets[1].onopen();
+  await next;
+  late();
+  assert.equal(wsManager.ws, sockets[1]);
+});
+
+test('a lightweight read and a new chat invalidate earlier style results', async t => {
+  await socket(t, () => {});
+  wsManager.setCachedDocument({ paragraphs: [{ style: 'Heading 1' }] });
+  wsManager.setCachedDocument({ paragraphs: [], _lightweight: true });
+  assert.equal(wsManager.getCachedDocument(), null);
+  wsManager.setCachedDocument({ paragraphs: [] });
+  const control = chatStream('search again');
+  assert.equal(wsManager.getCachedDocument(), null);
+  control.abort();
+});
+
+test('an old asynchronous tool failure cannot send a reply on the next connection', async t => {
+  let reject;
+  const old = await socket(t, () => new Promise((_, fail) => { reject = fail; }));
+  old.onmessage({ data: JSON.stringify({ type: 'edit_document', requestId: 'old' }) });
+  wsManager.close();
+  const replacement = await socket(t, () => {});
+  reject(new Error('late'));
+  await Promise.resolve();
+  assert.deepEqual(replacement.sent, []);
+});

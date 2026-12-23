@@ -1,6 +1,6 @@
 # Microsoft Word 插件
 
-文策 AI 的 Microsoft Word Office Add-in，基于 Vue 3 + Webpack + Office.js 构建。插件通过 `http://localhost:3880` 调用本地后端服务，开发和安装清单默认使用 HTTPS `localhost:3000`。
+文策 AI 的 Microsoft Word Office Add-in，基于 Vue 3 + Webpack + Office.js 构建。加载项页面和本地 API 共用 `https://localhost:3000`，聊天与文档桥接使用同一端口的 WSS 连接。
 
 ## 目录说明
 
@@ -41,7 +41,7 @@ pnpm stop
 pnpm dev-server
 ```
 
-开发服务器默认地址为 `https://localhost:3000/`，端口来自 `package.json` 的 `config.dev_server_port`。首次调试时 Office 工具会处理本地开发证书。
+开发服务器默认地址为 `https://localhost:3000/`，端口来自 `package.json` 的 `config.dev_server_port`。首次调试时 Office 工具会处理本地开发证书。开发服务器将 `/api/` 下的 HTTP 和 WebSocket 请求转发至 `http://127.0.0.1:3880`。启动开发服务器前，请先在桌面 GUI 中停止占用 3000 端口的 Office 服务，保持后端运行。
 
 调试时请同时启动后端：
 
@@ -99,12 +99,12 @@ Word 的 `docId` 仅支持 `0`，代表加载项侧栏所属文档。请仅保�
 
 `list_document` 返回当前任务窗格可访问的文档信息，其中 `documents[].pageMarginsCm` 包含以厘米计的 `top`、`bottom`、`left`、`right`。某一侧在各节中取值不同时，该侧为 `null`。`adjust_document` 将提供的边距应用到文档的所有节，例如 `{"docId":0,"pageMarginsCm":{"left":3,"right":2}}`。Word 的页边距接口需要 WordApiDesktop 1.3。
 
-内部桥接地址是 `ws://127.0.0.1:3880/api/mcp/bridge?host=word`，与 WPS 共用路径和端口。外部 Agent 应连接 `/mcp/`。
+内部桥接地址是 `wss://localhost:3000/api/mcp/bridge?host=word`。外部 Agent 应连接 `/mcp/`。
 
 ## 常见问题
 
 - 如果 Word 插件页面打不开，请确认本地 HTTPS `localhost:3000` 服务已经启动，或在桌面 GUI 中启动 Microsoft Word 插件安装服务。
-- 如果插件提示网络错误，请确认后端服务运行在 `localhost:3880`。
+- 如果插件提示网络错误，请确认 `https://localhost:3000/taskpane.html` 能正常打开、本机信任加载项证书，且桌面程序与加载项已同步更新。
 - 如果 manifest 修改后没有生效，先执行 `pnpm stop`，关闭 Word，再重新 `pnpm start`。
 - 如果功能区显示默认图标，先检查清单中的 PNG 地址能否正常打开。Office 要求图标可缓存，图片响应不能包含 `Cache-Control` 指令；GUI 静态服务只对页面、脚本和清单禁用缓存，图片保留默认缓存行为。参见 [微软图标响应要求](https://learn.microsoft.com/en-us/javascript/api/manifest/image)。
 - 如果修改图标或按钮名称后仍显示旧内容，重新加载新版清单；必要时在 Word 的“文件 → 选项 → 信任中心 → 信任中心设置 → 受信任的加载项目录”中勾选下次启动清除 Web 加载项缓存，再重启 Word。仅刷新侧栏不能保证清单更新。参见 [清除 Office 缓存](https://learn.microsoft.com/en-us/office/dev/add-ins/testing/clear-cache)。

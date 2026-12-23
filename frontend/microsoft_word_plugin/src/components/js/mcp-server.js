@@ -9,8 +9,6 @@ import {
   insertBreakAfterParagraph,
 } from './docxJsonConverter.js';
 
-// 与 WPS 共用后端端口、路径；host 只用于识别加载项类型。
-const BRIDGE_URL = 'ws://127.0.0.1:3880/api/mcp/bridge?host=word';
 let socket = null;
 let reconnectTimer = null;
 let stopped = true;
@@ -97,7 +95,7 @@ function connect() {
   if (stopped || socket) return;
   let ws;
   try {
-    ws = new WebSocket(BRIDGE_URL);
+    ws = new WebSocket(wsManager.getWsURL('/api/mcp/bridge?host=word'));
   } catch (error) {
     console.warn('[Word MCP] 无法连接后端:', error);
     scheduleReconnect();

@@ -4,15 +4,18 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import sys
 import tempfile
 import threading
+from functools import cache
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+import certifi
 from packaging.version import InvalidVersion, Version
 
 REPOSITORY = "https://github.com/visresearch/WordAgent"
@@ -27,6 +30,15 @@ def _sources(url):
 
 CHECK_URLS = (*_sources(RELEASES_API), PUBLISHED_RELEASES)
 RELEASE_URL = REPOSITORY + "/releases"
+
+
+@cache
+def _tls_context() -> ssl.SSLContext:
+    # Frozen macOS Python may have no usable default CA file. Keep any
+    # system / enterprise roots and add the bundle shipped in the app.
+    context = ssl.create_default_context()
+    context.load_verify_locations(cafile=certifi.where())
+    return context
 
 
 def read_local_version() -> str:
@@ -61,7 +73,7 @@ def _release(url, check_cancel=None):
             check_cancel()
         page_url = url if page == 1 else f"{url}&page={page}"
         request = Request(page_url, headers={"Accept": "application/vnd.github+json", "User-Agent": "WenCeAI-Updater"})
-        with urlopen(request, timeout=8) as response:
+        with urlopen(request, timeout=8, context=_tls_context()) as response:
             payload = json.load(response)
             links = response.headers.get("Link", "")
         if not isinstance(payload, list):
@@ -121,7 +133,7 @@ def _receive(url, out, size, check_cancel, progress):
     headers = {"User-Agent": "WenCeAI-Updater"}
     if offset:
         headers["Range"] = f"bytes={offset}-"
-    with urlopen(Request(url, headers=headers), timeout=10) as response:
+    with urlopen(Request(url, headers=headers), timeout=10, context=_tls_context()) as response:
         if response.status == 206:
             if response.headers.get("Content-Range") != f"bytes {offset}-{size - 1}/{size}":
                 raise _InvalidDownload("Unexpected download range")

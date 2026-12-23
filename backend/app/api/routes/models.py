@@ -9,9 +9,8 @@ from pathlib import Path
 from time import perf_counter
 from typing import Literal
 
-from fastapi import APIRouter
 import httpx
-from openai import AsyncOpenAI
+from fastapi import APIRouter
 from pydantic import BaseModel, field_validator
 
 from app.core.config import get_user_settings_file
@@ -264,9 +263,16 @@ async def test_provider_connection(request: ProviderConnectionRequest):
         if not valid:
             raise ValueError("服务商返回了无效的模型响应，请检查 Base URL 和 API 类型")
         return {"success": True, "latency_ms": latency_ms}
-    except (TimeoutError, httpx.TimeoutException):
-        return {"success": False, "error": "连接超时（20 秒），请检查网络或稍后重试"}
-    except httpx.HTTPStatusError as exc:
+    except Exception as exc:
+        return {"success": False, "error": _provider_error(exc, request.api_key)}
+
+
+def _provider_error(exc: Exception, api_key: str) -> str:
+    if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+        return "连接超时（20 秒），请检查网络或稍后重试"
+    if isinstance(exc, httpx.RequestError):
+        return "无法连接模型服务，请检查 Base URL、网络和代理设置"
+    if isinstance(exc, httpx.HTTPStatusError):
         detail = exc.response.reason_phrase
         try:
             data = exc.response.json()
@@ -274,80 +280,44 @@ async def test_provider_connection(request: ProviderConnectionRequest):
             detail = str(error.get("message") or detail) if isinstance(error, dict) else str(error or detail)
         except ValueError:
             pass
-        detail = detail.replace(request.api_key, "***")[:500]
-        return {"success": False, "error": f"HTTP {exc.response.status_code}: {detail}"}
-    except httpx.RequestError:
-        return {"success": False, "error": "无法连接模型服务，请检查 Base URL、网络和代理设置"}
-    except Exception as exc:
-        return {"success": False, "error": str(exc).replace(request.api_key, "***")[:500] or "连接测试失败"}
+        message = f"HTTP {exc.response.status_code}: {detail}"
+    else:
+        message = str(exc) or "请求模型服务失败"
+    return (message.replace(api_key, "***") if api_key else message)[:500]
 
 
 @router.post("/providers/models")
 async def get_provider_models(request: ProviderModelsRequest):
-    """
-    获取指定 Provider 的可用模型列表
-    - openai: 通过 OpenAI 兼容的 /models 接口获取
-    - anthropic: 通过 Anthropic 风格的 /v1/models 接口获取
-    """
+    """Use the same proxy and deadline as the connection test, within the pane's 30s timeout."""
+    from app.services.llm_client import get_proxy_url
+
     try:
-        if request.api_type == "anthropic":
-            base = request.base_url.rstrip("/")
-            if base.endswith("/v1"):
-                url = f"{base}/models"
-            else:
-                url = f"{base}/v1/models"
+        anthropic = request.api_type == "anthropic"
+        url = f"{normalize_base_url(request.base_url.strip())}/models"
+        headers = (
+            {"x-api-key": request.api_key, "anthropic-version": "2023-06-01"}
+            if anthropic
+            else {"Authorization": f"Bearer {request.api_key}"}
+        )
+        async with asyncio.timeout(20):
+            async with httpx.AsyncClient(timeout=20, proxy=get_proxy_url()) as client:
+                response = await client.get(url, headers=headers)
+                response.raise_for_status()
+                data = response.json()
 
-            logger.debug(f"📡 获取 Anthropic 模型列表: {url}")
-            headers = {
-                "x-api-key": request.api_key,
-                "anthropic-version": "2023-06-01",
-            }
-            async with httpx.AsyncClient(timeout=20) as client:
-                resp = await client.get(url, headers=headers)
-                resp.raise_for_status()
-                data = resp.json()
-
-            models = []
-            for model in data.get("data", []):
-                model_id = model.get("id", "")
-                if not model_id:
-                    continue
-                models.append(
-                    {
-                        "id": model_id,
-                        "name": format_model_name(model_id),
-                        "owned_by": model.get("owned_by", "anthropic"),
-                    }
-                )
-        else:
-            # 标准化 base_url（自动补全 /v1）
-            base_url = normalize_base_url(request.base_url)
-            logger.debug(f"📡 获取 OpenAI 兼容模型列表: {base_url}")
-
-            # 创建 OpenAI 客户端
-            client = AsyncOpenAI(
-                base_url=base_url,
-                api_key=request.api_key,
-            )
-
-            # 获取模型列表
-            models_response = await client.models.list()
-
-            # 转换为统一格式
-            models = []
-            for model in models_response.data:
-                models.append(
-                    {
-                        "id": model.id,
-                        "name": format_model_name(model.id),
-                        "owned_by": getattr(model, "owned_by", "unknown"),
-                    }
-                )
-
-        # 按模型 ID 字母顺序排序
+        if not isinstance(data, dict) or not isinstance(data.get("data"), list) or data.get("error"):
+            raise ValueError("服务商返回了无效的模型列表，请检查 Base URL 和 API 类型")
+        models = []
+        for model in data["data"]:
+            model_id = model.get("id") if isinstance(model, dict) else None
+            if not isinstance(model_id, str) or not model_id:
+                continue
+            models.append({
+                "id": model_id,
+                "name": format_model_name(model_id),
+                "owned_by": model.get("owned_by", "anthropic" if anthropic else "unknown"),
+            })
         models.sort(key=lambda m: m["id"].lower())
         return {"success": True, "models": models}
-
-    except Exception as e:
-        logger.error(f"❌ 获取 Provider 模型列表失败: {e}")
-        return {"success": False, "error": str(e), "models": []}
+    except Exception as exc:
+        return {"success": False, "error": _provider_error(exc, request.api_key), "models": []}

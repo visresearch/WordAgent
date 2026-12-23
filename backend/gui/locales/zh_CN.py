@@ -178,6 +178,7 @@ STRINGS = {
             "serviceRunning": {"title": "提示", "content": "HTTPS 服务已在运行"},
             "startFailed": {
                 "title": "启动失败",
+                "apiNotReady": "文策 AI 后端未就绪，请查看终端日志。",
                 "contentMissingDist": "未找到 microsoft_word_plugin/dist，请先构建前端",
             },
             "startSuccess": {"title": "启动成功", "content": "HTTPS 服务已启动：https://{host}:{port}"},

@@ -326,7 +326,7 @@ export default {
         }
       } catch (error) {
         console.error('加载设置失败:', error);
-        saveMessage.value = t('settings.loadFailed');
+        saveMessage.value = error?.code === 'NETWORK_ERROR' ? error.message : t('settings.loadFailed');
         saveSuccess.value = false;
       } finally {
         loadingSettings.value = false;

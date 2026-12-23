@@ -975,7 +975,7 @@ export default {
           } else if (error?.reconnecting) {
             failureMessage = t('chat.networkInterruptedReconnecting');
           } else {
-            failureMessage = t('chat.networkError', { error: errMsg });
+            failureMessage = t('chat.officeNetworkError', { address: api.getConfig().baseURL, error: errMsg });
           }
           aiMsg.contentParts.push({ type: 'status', content: failureMessage });
           if (!aiMsg.content) aiMsg.content = failureMessage;
@@ -1240,8 +1240,7 @@ export default {
           content: data.content || t('chat.searchingDocument'),
           loading: true
         });
-        api.wsManager._handleQueryRequest(data.query, this._toIntOrDefault(data.docId, 0));
-        return;
+        return api.wsManager._handleQueryRequest(data.query, this._toIntOrDefault(data.docId, 0), data.requestId);
       }
 
       // 查询完成

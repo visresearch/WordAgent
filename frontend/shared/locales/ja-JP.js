@@ -143,6 +143,7 @@ export default {
     copyImageFailed: 'コピーに失敗しました。コンテキストメニューから画像を保存してください。',
     mcpWaiting: 'ツール出力を待機中...', unknownArguments: '引数利用不可', imageTableSelection: '[画像と表の選択]',
     imageSelection: '[画像選択]', tableSelection: '[表選択]', networkTimeout: '⏰ ネットワーク接続がタイムアウトし、閉じられました。',
+    officeNetworkError: 'WenCe AI（{address}）に接続できません。Office アドインのサービスとローカル証明書を確認してください。{error}',
     networkError: '⚠️ ネットワークエラー: {error}。バックエンドサービスがlocalhost:3880で実行されていることを確認してください。',
     networkInterruptedReconnecting: '⚠️ 接続が切断され、このリクエストが失敗しました。自動的に再接続していますので、しばらくしてから再送してください。',
     readingDocumentById: '📑 ドキュメントを読み込み中 (段落ID {start} - {end})',

@@ -16,6 +16,7 @@
 
 /* global Word */
 
+import { officeOrigin } from './officeOrigin.mjs';
 import { createBackendApi } from '../../../../shared/js/backendApi.mjs';
 import { adjustPageMargins, readPageMargins } from './pageMargins.js';
 import { assertRevisionDocumentTarget } from "./revisionPreview.mjs";
@@ -30,7 +31,7 @@ import { executeStyleQuery } from "./docxQuery.js";
 // ============== 配置 ==============
 
 const CONFIG = {
-  baseURL: "http://localhost:3880",
+  baseURL: officeOrigin,
   timeout: 30000,
   headers: {
     "Content-Type": "application/json",
@@ -46,9 +47,6 @@ function setGlobalBaseURL(value) {
     if (typeof window !== "undefined") {
       window.__WENCE_API_BASE__ = normalized;
     }
-  } catch (e) {}
-  try {
-    localStorage.setItem("wence_api_base", normalized);
   } catch (e) {}
 }
 
@@ -92,14 +90,14 @@ async function request(url, options = {}) {
     fetchOptions.body = JSON.stringify(options.body);
   }
 
+  let timeoutId;
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), options.timeout || CONFIG.timeout);
+    timeoutId = setTimeout(() => controller.abort(), options.timeout || CONFIG.timeout);
 
     fetchOptions.signal = controller.signal;
 
     const response = await fetch(fullURL, fetchOptions);
-    clearTimeout(timeoutId);
 
     const contentType = response.headers.get("content-type");
     let data;
@@ -137,9 +135,11 @@ async function request(url, options = {}) {
 
     return {
       success: false,
-      error: error.message || "网络请求失败",
+      error: `${CONFIG.baseURL} · ${error.message || "网络请求失败"}`,
       code: "NETWORK_ERROR",
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -244,6 +244,7 @@ const wsManager = {
   _reconnectAttempts: 0,
   _maxReconnectAttempts: 5,
   _connectPromise: null,
+  _cancelConnect: null,
   /** 防止重复调用 onComplete / onError（与 WPS 版一致） */
   _completeCalled: false,
   /** 空闲超时：长时间无任何 WS 消息（含后端 ping）则判定超时 */
@@ -296,6 +297,11 @@ const wsManager = {
    * @param {Object} docJson - 文档 JSON 对象
    */
   setCachedDocument(docJson) {
+    // 轻量读取没有样式，后续按格式检索必须重新解析。
+    if (docJson?._lightweight) {
+      this.clearDocumentCache();
+      return;
+    }
     this._documentCache = {
       documentJson: docJson,
       timestamp: Date.now(),
@@ -311,9 +317,9 @@ const wsManager = {
     console.log("[WebSocket] 文档缓存已清除");
   },
 
-  getWsURL() {
+  getWsURL(path = "/api/chat/ws") {
     const wsBase = CONFIG.baseURL.replace(/^http/, "ws");
-    return `${wsBase}/api/chat/ws`;
+    return `${wsBase}${path}`;
   },
 
   connect() {
@@ -325,13 +331,29 @@ const wsManager = {
       return this._connectPromise;
     }
 
-    this._connectPromise = new Promise((resolve, reject) => {
-      const url = this.getWsURL();
-      console.log("[WebSocket] 正在连接:", url);
+    let ws;
+    try {
+      ws = new WebSocket(this.getWsURL());
+    } catch (error) {
+      return Promise.reject(error);
+    }
 
-      const ws = new WebSocket(url);
+    this._connectPromise = new Promise((resolve, reject) => {
+      const fail = (error) => {
+        if (this._cancelConnect !== fail) return;
+        clearTimeout(timer);
+        this._cancelConnect = this._connectPromise = null;
+        ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+        reject(error);
+        ws.close();
+      };
+      this._cancelConnect = fail;
+      const timer = setTimeout(() => fail(new Error("WebSocket 连接超时")), 15000);
 
       ws.onopen = () => {
+        if (this._cancelConnect !== fail) return;
+        clearTimeout(timer);
+        this._cancelConnect = null;
         console.log("[WebSocket] 连接成功");
         this.ws = ws;
         this.connected = true;
@@ -392,7 +414,9 @@ const wsManager = {
             this.reportToolProgress(data, 'received');
             const handling = this.onMessage(data);
             if (handling?.then) {
-              Promise.resolve(handling).catch(error => this._reportToolFailure(data, error));
+              Promise.resolve(handling).catch(error => {
+                if (this.ws === ws) this._reportToolFailure(data, error);
+              });
             }
           } else if (DOCUMENT_TOOL_RESPONSES[data.type]) {
             this._reportToolFailure(data, new Error('聊天页面未注册工具处理器'));
@@ -403,16 +427,13 @@ const wsManager = {
         }
       };
 
-      ws.onerror = (event) => {
-        console.error("[WebSocket] 连接错误:", event);
-        this._connectPromise = null;
-        if (!this.connected) {
-          reject(new Error("WebSocket 连接失败"));
-        }
-      };
+      ws.onerror = () => fail(new Error("WebSocket 连接失败"));
 
       ws.onclose = (event) => {
-        if (this.ws !== ws) return;
+        if (this.ws !== ws) {
+          fail(new Error("WebSocket 连接在握手完成前已关闭"));
+          return;
+        }
         console.log('[WebSocket] 连接关闭:', event.code, event.reason);
         this.connected = false;
         this.ws = null;
@@ -451,6 +472,7 @@ const wsManager = {
 
   async send(data) {
     if (!this.ws || !this.connected) {
+      if (data.type === "stop") return;
       await this.connect();
     }
     this.ws.send(JSON.stringify(data));
@@ -485,6 +507,7 @@ const wsManager = {
       clearTimeout(this._requestTimeoutTimer);
       this._requestTimeoutTimer = null;
     }
+    this._cancelConnect?.(Object.assign(new Error("已取消连接"), { cancelled: true }));
     const socket = this.ws;
     this.ws = null;
     this.connected = false;
@@ -607,7 +630,7 @@ const wsManager = {
    * 优先使用缓存的文档 JSON，避免重复解析
    * @param {Object} query - Query DSL 对象
    */
-  async _handleQueryRequest(query, docId = 0) {
+  async _handleQueryRequest(query, docId = 0, requestId = null) {
     const socket = this.ws;
     try {
       // 仅活动文档使用缓存（Microsoft Word 当前为单文档，但保持兼容）
@@ -652,6 +675,8 @@ const wsManager = {
 
       await this.send({
         type: "query_response",
+        requestId,
+        docId,
         matches: result.matches,
         matchCount: result.matchCount,
         matchedParaIndices,
@@ -666,6 +691,8 @@ const wsManager = {
       console.error("[WebSocket] 查询文档失败:", err);
       await this.send({
         type: "query_response",
+        requestId,
+        docId,
         matches: [],
         matchCount: 0,
         error: err.message,
@@ -686,8 +713,10 @@ const wsManager = {
 
     this._reconnectTimer = setTimeout(() => {
       this._reconnectTimer = null;
-      this.connect().catch(() => {
-        console.log("[WebSocket] 重连失败");
+      this.connect().catch(error => {
+        if (!error.cancelled && this._reconnectAttempts < this._maxReconnectAttempts) {
+          this._scheduleReconnect();
+        }
       });
     }, delay);
   },
@@ -718,6 +747,8 @@ function chatStream(message, options = {}) {
 
   let stopped = false;
   let requestSent = false;
+  // 用户可能在两轮聊天之间手动修改了文档。
+  wsManager.clearDocumentCache();
   wsManager._completeCalled = false;
   if (wsManager._requestTimeoutTimer) {
     clearTimeout(wsManager._requestTimeoutTimer);
@@ -756,7 +787,8 @@ function chatStream(message, options = {}) {
         timestamp: Date.now(),
       });
     } catch (error) {
-      if (stopped) return;
+      if (stopped || wsManager._completeCalled) return;
+      wsManager._completeCalled = true;
       if (wsManager._requestTimeoutTimer) {
         clearTimeout(wsManager._requestTimeoutTimer);
         wsManager._requestTimeoutTimer = null;
@@ -779,9 +811,9 @@ function chatStream(message, options = {}) {
       }
       if (requestSent) {
         wsManager.send({ type: "stop" }).catch(() => {});
-        // 停止后的缓冲帧留在旧连接，下一轮对话使用新连接。
-        wsManager.close();
       }
+      // 停止握手并丢弃旧连接上尚未处理的帧。
+      wsManager.close();
       onComplete?.();
     },
   };
@@ -897,7 +929,7 @@ async function uploadFiles(files) {
 async function getSettings() {
   const response = await request("/api/settings", { method: "GET" });
   if (!response.success) {
-    throw new Error(response.error || "获取设置失败");
+    throw Object.assign(new Error(response.error || "获取设置失败"), { code: response.code });
   }
   return response.data;
 }

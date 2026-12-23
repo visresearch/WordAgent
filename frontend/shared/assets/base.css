@@ -99,8 +99,16 @@ body {
   --color-text: var(--ui-text);
 }
 
+.selection-bar-emoji {
+  flex-shrink: 0;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 16px;
+  line-height: 1;
+  user-select: none;
+}
+
 /* Only monochrome interface glyphs change ink. Document images keep their colors. */
 :root[data-addin-theme="dark"] :is(img.nav-icon, img.action-icon, img.empty-icon, img.toolbar-icon,
-  img.selection-bar-icon-img, .appearance-option img, .nav-btn img) {
+  .appearance-option img, .nav-btn img) {
   filter: brightness(0) invert(93%);
 }

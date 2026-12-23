@@ -66,6 +66,7 @@
 
 /* global Office, Word */
 
+import { officeOrigin } from "./officeOrigin.mjs";
 import { parseParaIDFromContentControlMetadata } from "./contentControlMetadata.mjs";
 
 // ============== 样式数组索引常量 ==============
@@ -400,6 +401,26 @@ async function ensureAllParagraphsHaveHiddenBookmarks(context) {
     return [];
   }
   return await resolveParagraphParaIDs(context, allParas.items);
+}
+
+// Word can move a zero-width bookmark at the edit boundary onto the first
+// inserted paragraph (or delete it with the preceding range). Identify the
+// untouched suffix before editing, without retaining a stale Word proxy.
+function followingBookmark(items, ids, index) {
+  if (!ids[index] || typeof items[index]?.text !== "string") return null;
+  return { id: ids[index], fromEnd: items.length - index, text: items[index].text };
+}
+
+async function restoreFollowingBookmark(context, following) {
+  if (!following) return;
+  const updated = context.document.body.paragraphs;
+  updated.load("items/text");
+  await context.sync();
+  const paragraph = updated.items[updated.items.length - following.fromEnd];
+  if (paragraph?.text === following.text) {
+    insertParagraphIDBookmark(paragraph, following.id);
+    await context.sync();
+  }
 }
 
 async function findParagraphIndexByParaID(context, paragraphs, targetParaID) {
@@ -1072,20 +1093,7 @@ function resolveImagePathForInsert(pathValue) {
 }
 
 function getBackendBaseURL() {
-  try {
-    if (typeof window !== "undefined" && window.__WENCE_API_BASE__) {
-      return String(window.__WENCE_API_BASE__).replace(/\/+$/, "");
-    }
-  } catch (e) {}
-
-  try {
-    const cached = localStorage.getItem("wence_api_base");
-    if (cached) {
-      return String(cached).replace(/\/+$/, "");
-    }
-  } catch (e) {}
-
-  return "http://localhost:3880";
+  return globalThis.window?.__WENCE_API_BASE__ || officeOrigin;
 }
 
 function getProjectRelativePath(absPath) {
@@ -3438,27 +3446,33 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
 
     return await Word.run(async (context) => {
       let targetRange;
-      let startAnchorParagraph = null;
-      let emptyDocumentPlaceholder = null;
+      let reuseEmptyParagraph = false;
       let targetCellBody = null;
       let appendToCellEnd = false;
+      let nextCellIndex = 0;
       const insertedParaIDs = [];
+      // Reloading body.paragraphs invalidates existing paragraph proxies on
+      // Word desktop. Collect the IDs from the very same collection as the
+      // anchor, before changing the document.
+      const allParagraphs = context.document.body.paragraphs;
+      let originalIDs;
+      let following = null;
 
       if (isDocumentStartInsertParaID(insertParaID)) {
-        const allParagraphs = context.document.body.paragraphs;
+        const body = context.document.body;
         allParagraphs.load("items/text");
         await context.sync();
-        const isEmptyDocument =
-          allParagraphs.items.length === 1 &&
-          String(allParagraphs.items[0].text || "").trim() === "";
-        if (isEmptyDocument) {
-          emptyDocumentPlaceholder = allParagraphs.items[0];
+        originalIDs = await resolveParagraphParaIDs(context, allParagraphs.items);
+        if (allParagraphs.items.length === 1 && allParagraphs.items[0].text === "" && elements[0]?.type === "paragraph") {
+          body.inlinePictures.load("items");
+          body.tables.load("items");
+          await context.sync();
+          reuseEmptyParagraph = !body.inlinePictures.items.length && !body.tables.items.length;
         }
-        startAnchorParagraph = context.document.body.insertParagraph("", Word.InsertLocation.start);
-        targetRange = startAnchorParagraph;
+        if (!reuseEmptyParagraph) following = followingBookmark(allParagraphs.items, originalIDs, 0);
+        targetRange = body;
       } else {
-        const allParagraphs = context.document.body.paragraphs;
-        allParagraphs.load("items/uniqueLocalId");
+        allParagraphs.load("items/text");
         await context.sync();
         const targetParaIndex = await findParagraphIndexByParaID(
           context,
@@ -3471,13 +3485,25 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
           console.warn(`[generateDocxFromJSON] ${error}`);
           return { error };
         } else {
+          originalIDs = await resolveParagraphParaIDs(context, allParagraphs.items);
+          if (originalIDs[targetParaIndex] !== normalizedInsertParaID) {
+            return { error: "段落标识已变更，请重新读取文档后再插入" };
+          }
           targetRange = allParagraphs.items[targetParaIndex];
           const cell = await getGenerationCell(context, targetRange);
           if (insertScope === "after_table") {
             if (!cell) return { error: "after_table 需要表格内的段落 ID，尚未插入" };
             const table = await outermostGenerationTable(context, cell);
-            startAnchorParagraph = table.insertParagraph("", Word.InsertLocation.after);
-            targetRange = startAnchorParagraph;
+            const members = table.getRange("Whole").paragraphs;
+            members.load("items");
+            await context.sync();
+            const last = members.items[members.items.length - 1];
+            const names = last.getRange("Start").getBookmarks(true, false);
+            await context.sync();
+            const lastIndex = (names.value || []).map(parseParaIDFromBookmarkName)
+              .map(id => originalIDs.indexOf(id)).find(index => index >= targetParaIndex);
+            if (lastIndex !== undefined) following = followingBookmark(allParagraphs.items, originalIDs, lastIndex + 1);
+            targetRange = table;
           } else if (cell) {
             if (elements.some(element => element.type === "table")) {
               return { error: "表格内生成仅支持段落和图片；如需在表格外生成新表格，请使用 insertScope=after_table，尚未插入" };
@@ -3496,22 +3522,46 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
               return { error: "无法确认锚点所属的表格单元格，尚未插入" };
             }
             targetRange = cellParagraphs.items[cellAnchorIndex];
-            appendToCellEnd = cellAnchorIndex === cellParagraphs.items.length - 1;
+            nextCellIndex = cellAnchorIndex + 1;
+            appendToCellEnd = nextCellIndex === cellParagraphs.items.length;
+          } else if (elements.some(element => element.type === "table")) {
+            following = followingBookmark(allParagraphs.items, originalIDs, targetParaIndex + 1);
           }
         }
       }
 
-      const existingParaIDs = new Set(await ensureAllParagraphsHaveHiddenBookmarks(context));
+      const existingParaIDs = new Set(originalIDs);
 
       // 不压缩空白段落：有序块中的每一项都必须保留其精确位置。
       const processedElements = elements;
+      const location = () => targetRange === context.document.body ? Word.InsertLocation.start : Word.InsertLocation.after;
       const insertNewParagraph = async () => {
-        if (targetCellBody) cellInsertionStarted = true;
-        const inserted = targetCellBody && appendToCellEnd
+        if (reuseEmptyParagraph && targetRange === context.document.body) {
+          return allParagraphs.items[0];
+        }
+        if (!targetCellBody) return targetRange.insertParagraph("", location());
+        cellInsertionStarted = true;
+        const candidate = appendToCellEnd
           ? targetCellBody.insertParagraph("", Word.InsertLocation.end)
           : targetRange.insertParagraph("", Word.InsertLocation.after);
-        if (targetCellBody) await verifyGenerationParagraphInCell(context, inserted, targetCellBody);
+        // On Word desktop the returned proxy can still point to the preceding
+        // paragraph. Re-read the cell before writing any content or bookmarks.
+        const cellParagraphs = targetCellBody.paragraphs;
+        cellParagraphs.load("items/text");
+        await context.sync();
+        const inserted = cellParagraphs.items[nextCellIndex++];
+        if (!inserted && candidate) {
+          candidate.load?.("text");
+          await context.sync();
+          if (candidate.text === "") await verifyGenerationParagraphInCell(context, candidate, targetCellBody);
+        }
+        if (!inserted || inserted.text) throw new Error("Word 未在目标单元格创建空段落，已停止写入");
+        await verifyGenerationParagraphInCell(context, inserted, targetCellBody);
         return inserted;
+      };
+      const bookmarkInserted = (paragraph, requested) => {
+        if (reuseEmptyParagraph && paragraph === allParagraphs.items[0]) return originalIDs[0];
+        return assignParagraphBookmarkID(paragraph, existingParaIDs, requested);
       };
 
       // 插入内容
@@ -3527,7 +3577,7 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
             const inserted = await insertNewParagraph();
             applyGeneratedParagraphStyle(inserted, pStyle);
             targetRange = inserted;
-            const paraID = assignParagraphBookmarkID(inserted, existingParaIDs, para.paraID);
+            const paraID = bookmarkInserted(inserted, para.paraID);
             if (paraID) {
               insertedParaIDs.push(paraID);
             }
@@ -3543,7 +3593,7 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
 
           const newParagraph = await insertNewParagraph();
           applyGeneratedParagraphStyle(newParagraph, pStyle);
-          const paraID = assignParagraphBookmarkID(newParagraph, existingParaIDs, para.paraID);
+          const paraID = bookmarkInserted(newParagraph, para.paraID);
           if (paraID) {
             insertedParaIDs.push(paraID);
           }
@@ -3577,54 +3627,13 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
               runText = run.text || normalizeFormulaTextToLatex(run.text);
             }
             const endR = newParagraph.getRange(targetCellBody ? "Content" : "End");
-            endR.insertText(runText, Word.InsertLocation.end);
+            // Style the exact inserted range. Searching by text loses repeated
+            // runs and fails for long strings or Word search metacharacters.
+            const insertedText = endR.insertText(runText, Word.InsertLocation.end);
+            applyRunStyle(insertedText.font, resolveStyle(styles, run.rStyle, DEFAULT_RSTYLE));
           }
 
           await context.sync();
-
-          const textRuns = paraRuns.filter((r) => r && (r.text || "").length > 0);
-          if (textRuns.length > 0) {
-            let charOffset = 0;
-            for (const run of paraRuns) {
-              let runText = run.text || "";
-              if (!runText) {
-                continue;
-              }
-
-              const rStyle = resolveStyle(styles, run.rStyle, DEFAULT_RSTYLE);
-              const isExplicitLatexRun = run.isFormula === true && run.formulaFormat === "latex";
-              if (isExplicitLatexRun) {
-                runText = run.text || normalizeFormulaTextToLatex(run.text);
-              }
-
-              try {
-                const searchResults = newParagraph.search(runText, {
-                  matchCase: true,
-                  matchWholeWord: false,
-                });
-                searchResults.load("items/text");
-                await context.sync();
-
-                if (searchResults.items.length > 0) {
-                  const targetItem =
-                    searchResults.items[
-                      searchResults.items.length > 1
-                        ? findClosestMatch(searchResults.items, charOffset)
-                        : 0
-                    ];
-                  applyRunStyle(targetItem.font, rStyle);
-                }
-              } catch (e) {}
-
-              charOffset += runText.length;
-            }
-
-            if (textRuns.length === 1 && !hasImageRun) {
-              const rStyle = resolveStyle(styles, textRuns[0].rStyle, DEFAULT_RSTYLE);
-              applyRunStyle(newParagraph.font, rStyle);
-            }
-          }
-
           targetRange = newParagraph;
         } else if (element.type === "table") {
           const tableData = element.data;
@@ -3666,12 +3675,9 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
             values.push(rowValues);
           }
 
-          // 插入表格
-          let newTable;
-          // 先插入一个临时段落，再在该段落后插入表格，避免表格嵌入锚点段落。
-          const tempPara = targetRange.insertParagraph("", Word.InsertLocation.after);
-          newTable = tempPara.insertTable(rows, columns, Word.InsertLocation.after, values);
-          tempPara.delete();
+          // Word can rebind a temporary paragraph to the first cell after
+          // insertTable. Deleting such a paragraph erases the first cell.
+          const newTable = targetRange.insertTable(rows, columns, location(), values);
 
           // 设置表格对齐
           newTable.alignment = getAlignmentValue(tStyle[0] || "center");
@@ -3829,7 +3835,7 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
             }
           }
 
-          targetRange = newTable.getRange("After");
+          targetRange = newTable;
           if (i === processedElements.length - 1) {
             const trailingParagraph = targetRange.insertParagraph("", Word.InsertLocation.after);
             const trailingParaID = assignParagraphBookmarkID(trailingParagraph, existingParaIDs);
@@ -3841,22 +3847,8 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
         }
       }
 
-      if (startAnchorParagraph) {
-        try {
-          startAnchorParagraph.delete();
-        } catch (e) {}
-      }
-      if (emptyDocumentPlaceholder) {
-        try {
-          const placeholderBookmarkNames = await collectWenceParaIDBookmarkNames(
-            context,
-            emptyDocumentPlaceholder
-          );
-          await deleteWenceParaIDBookmarks(context, placeholderBookmarkNames);
-          emptyDocumentPlaceholder.delete();
-        } catch (e) {}
-      }
       await context.sync();
+      await restoreFollowingBookmark(context, following);
       await ensureAllParagraphsHaveHiddenBookmarks(context);
 
       const paraCount = jsonData.paragraphs.filter((block) => !Array.isArray(block?.tables)).length;
@@ -4020,23 +4012,6 @@ async function editDocxParagraph(paraID, runs) {
   }
 }
 
-function findClosestMatch(items, offset) {
-  if (!Array.isArray(items) || items.length <= 1) {
-    return 0;
-  }
-
-  const targetOffset = Math.max(0, Number(offset) || 0);
-  let runningOffset = 0;
-  for (let i = 0; i < items.length; i++) {
-    const textLength = String(items[i]?.text || "").length || 1;
-    if (runningOffset >= targetOffset) {
-      return i;
-    }
-    runningOffset += textLength;
-  }
-  return items.length - 1;
-}
-
 function normalizeParaIDList(paraIDs) {
   return [
     ...new Set(
@@ -4133,7 +4108,7 @@ async function deleteDocxPara(startParaID, endParaID = null) {
     return await Word.run(async context => {
       const paragraphs = context.document.body.paragraphs;
       const tables = context.document.body.tables;
-      paragraphs.load('items/uniqueLocalId');
+      paragraphs.load('items/text');
       tables.load('items/nestingLevel');
       await context.sync();
       const ids = await resolveParagraphParaIDs(context, paragraphs.items);
@@ -4184,11 +4159,12 @@ async function deleteDocxPara(startParaID, endParaID = null) {
       }
 
       const targets = ids.slice(first, last + 1);
+      const following = followingBookmark(paragraphs.items, ids, last + 1);
       for (const operation of operations.reverse()) {
         try {
           for (let i = operation.start; i <= operation.end; i++) {
             const names = await collectWenceParaIDBookmarkNames(context, paragraphs.items[i]);
-            await deleteWenceParaIDBookmarks(context, names);
+            await deleteWenceParaIDBookmarks(context, names.filter(name => parseParaIDFromBookmarkName(name) === ids[i]));
           }
           if (operation.table) operation.table.delete();
           else operation.range.delete();
@@ -4202,6 +4178,7 @@ async function deleteDocxPara(startParaID, endParaID = null) {
             message: `范围删除结果未确认：${error.message}` };
         }
       }
+      await restoreFollowingBookmark(context, following);
       return { ...result, success: true, message: `已删除范围内 ${result.deletedCount} 个段落、${result.deletedTableCount} 个表格` };
     });
   } catch (error) {

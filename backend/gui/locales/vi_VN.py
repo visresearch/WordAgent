@@ -189,6 +189,7 @@ STRINGS = {
             "serviceRunning": {"title": "Thông báo", "content": "Dịch vụ HTTPS đã đang chạy"},
             "startFailed": {
                 "title": "Khởi động thất bại",
+                "apiNotReady": "Dịch vụ WenCe AI chưa sẵn sàng. Hãy kiểm tra nhật ký trong cửa sổ dòng lệnh.",
                 "contentMissingDist": "Không tìm thấy microsoft_word_plugin/dist, vui lòng xây dựng frontend trước",
             },
             "startSuccess": {

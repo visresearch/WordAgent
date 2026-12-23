@@ -193,6 +193,7 @@ STRINGS = {
             "serviceRunning": {"title": "お知らせ", "content": "HTTPSサービスは既に実行中です"},
             "startFailed": {
                 "title": "開始に失敗しました",
+                "apiNotReady": "文策 AI のバックエンドが起動していません。ターミナルのログを確認してください。",
                 "contentMissingDist": "microsoft_word_plugin/distが見つかりません。先にフロントエンドをビルドしてください",
             },
             "startSuccess": {

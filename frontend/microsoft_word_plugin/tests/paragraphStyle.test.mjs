@@ -45,14 +45,19 @@ test("生成正文和空段落时只格式化新段落，保留锚点及相邻�
   const items = [];
   function paragraph(text, id, style = "原段落") {
     return {
-      text, style, font: {}, firstLineIndent: 12,
+      text, style, font: {}, firstLineIndent: 12, ranges: [],
       bookmarks: id ? [`_${id}_p`] : [],
       getRange() {
         return {
           parentContentControlOrNullObject: { isNullObject: true, load() {} },
           getBookmarks: () => ({ value: this.bookmarks }),
           insertBookmark: (name) => this.bookmarks.push(name),
-          insertText: (value) => { this.text += value; }
+          insertText: (value) => {
+            this.text += value;
+            const range = { font: {} };
+            this.ranges.push(range);
+            return range;
+          }
         };
       },
       insertParagraph(value, location) {
@@ -70,18 +75,26 @@ test("生成正文和空段落时只格式化新段落，保留锚点及相邻�
   globalThis.Word = {
     InsertLocation: { after: "After", end: "End" },
     run: (callback) => callback({
-      document: { body: { paragraphs: { items, load() {} } } },
+      document: { body: { paragraphs: { items, load() {
+        // Reloading the same collection invalidates previously loaded Word proxies.
+        if (this.loaded && items.length === 2) throw new Error("Invalidated anchor");
+        this.loaded = true;
+      } } } },
       async sync() {}
     })
   };
   const bodyStyle = ["left", 18, 0, 0, 0, 0, 0, "正文缩进段落", 1];
   const result = await generateDocxFromJSON({ paragraphs: [
-    { pStyle: bodyStyle, runs: [{ text: "（4）新增实习目的" }] },
+    { pStyle: bodyStyle, runs: [
+      { text: "重复", rStyle: ["Calibri", 11, true] },
+      { text: "重复", rStyle: ["Calibri", 11, false] }
+    ] },
     { pStyle: bodyStyle, runs: [] }
   ] }, "111111111");
   assert.equal(result.success, true, result.error);
   assert.equal(result.insertedParaIDs.length, 2);
-  assert.deepEqual(items.map((item) => item.text), [anchor.text, "（4）新增实习目的", "", heading.text]);
+  assert.deepEqual(items.map((item) => item.text), [anchor.text, "重复重复", "", heading.text]);
+  assert.deepEqual(items[1].ranges.map(range => range.font.bold), [true, false]);
   assert.deepEqual(items.map((item) => item.style), ["原段落", "正文缩进段落", "正文缩进段落", "标题 2"]);
   assert.equal(anchor.firstLineIndent, 12);
   assert.equal(heading.firstLineIndent, 12);

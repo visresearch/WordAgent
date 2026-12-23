@@ -186,6 +186,7 @@ STRINGS = {
             "serviceRunning": {"title": "Notice", "content": "HTTPS service is already running"},
             "startFailed": {
                 "title": "Failed to Start",
+                "apiNotReady": "The WenCe AI backend is not ready. Check the terminal log.",
                 "contentMissingDist": "microsoft_word_plugin/dist not found, please build frontend first",
             },
             "startSuccess": {

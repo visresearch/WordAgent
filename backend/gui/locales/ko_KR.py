@@ -186,6 +186,7 @@ STRINGS = {
             "serviceRunning": {"title": "알림", "content": "HTTPS 서비스가 이미 실행 중입니다"},
             "startFailed": {
                 "title": "시작 실패",
+                "apiNotReady": "WenCe AI 백엔드가 준비되지 않았습니다. 터미널 로그를 확인하세요.",
                 "contentMissingDist": "microsoft_word_plugin/dist를 찾을 수 없습니다. 먼저 프론트엔드를 빌드하세요",
             },
             "startSuccess": {

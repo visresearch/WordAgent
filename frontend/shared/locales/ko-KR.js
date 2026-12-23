@@ -143,6 +143,7 @@ export default {
     copyImageFailed: '복사 실패. 컨텍스트 메뉴에서 이미지를 저장해주세요.',
     mcpWaiting: '도구 출력 대기 중...', unknownArguments: '인수 사용 불가', imageTableSelection: '[이미지와 표 선택]',
     imageSelection: '[이미지 선택]', tableSelection: '[표 선택]', networkTimeout: '⏰ 네트워크 연결이 타임아웃되고 닫혔습니다.',
+    officeNetworkError: 'WenCe AI({address})에 연결할 수 없습니다. Office 추가 기능 서비스와 로컬 인증서를 확인하세요. {error}',
     networkError: '⚠️ 네트워크 오류: {error}. 백엔드 서비스가 localhost:3880에서 실행 중인지 확인해주세요.',
     networkInterruptedReconnecting: '⚠️ 연결이 끊어지고 이 요청이 실패했습니다. 자동으로 재연결 중이며 곧 다시 시도해주세요.',
     readingDocumentById: '📑 문서 읽는 중 (문단 ID {start} - {end})',

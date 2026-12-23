@@ -8,7 +8,18 @@ const imageExtensions = {
 };
 
 const supportedImages = new Set(Object.values(imageExtensions).flat());
-const attachmentExtensions = [...supportedImages, 'pdf', 'docx', 'txt', 'md'];
+// Match ALLOWED_EXTENSIONS in backend/app/api/routes/files.py for both picker and paste.
+const documentEmoji = {
+  pdf: '📕',
+  docx: '📄',
+  txt: '📃',
+  md: '📝',
+  csv: '📊',
+  yml: '⚙️',
+  yaml: '⚙️',
+  ymal: '⚙️'
+};
+const attachmentExtensions = [...supportedImages, ...Object.keys(documentEmoji)];
 const attachmentAccept = attachmentExtensions.map(ext => '.' + ext).join(',');
 
 function extension(name) {
@@ -26,7 +37,7 @@ export function isImageAttachment(file) {
 
 // Some WebViews expose only items, others expose files as well. These lists
 // describe the same paste, so consume just one representation of each file.
-export function clipboardImages(clipboard) {
+function clipboardFiles(clipboard) {
   let files = Array.from(clipboard?.files || []);
   if (!files.length) {
     files = Array.from(clipboard?.items || [])
@@ -34,7 +45,7 @@ export function clipboardImages(clipboard) {
       .map(item => item.getAsFile())
       .filter(Boolean);
   }
-  return files.filter(file => file.type.startsWith('image/') || isImageAttachment(file)).map((file, index) => {
+  return files.map((file, index) => {
     const extensions = imageExtensions[file.type];
     if (!extensions || extensions.includes(extension(file.name))) return file;
     // The upload endpoint identifies formats by filename, including unnamed screenshots.
@@ -48,12 +59,16 @@ export const chatAttachmentInput = {
     return { attachmentAccept };
   },
   methods: {
+    attachmentEmoji(file) {
+      if (isImageAttachment(file)) return '🖼️';
+      return documentEmoji[extension(file.name)] || '📎';
+    },
     handleFileChange(event) {
       this.attachFiles(Array.from(event.target.files || []));
       event.target.value = '';
     },
     handlePaste(event) {
-      const files = clipboardImages(event.clipboardData);
+      const files = clipboardFiles(event.clipboardData);
       if (!files.length) return;
       if (!event.clipboardData.getData('text/plain')) event.preventDefault();
       this.attachFiles(files);

@@ -3,11 +3,9 @@
     <!-- 已添加文件预览列表 -->
     <div v-for="(file, index) in uploadedFiles" :key="`${file.name}-${file.size}-${file.lastModified}`" class="current-selection-bar">
       <div class="selection-bar-content">
-        <div class="selection-bar-icon">
-          <AttachmentThumbnail :file="file">
-            <img :src="fileIcon" :alt="$t('chat.attachment')" class="selection-bar-icon-img" />
-          </AttachmentThumbnail>
-        </div>
+        <AttachmentThumbnail :file="file">
+          <span class="selection-bar-emoji" aria-hidden="true">{{ attachmentEmoji(file) }}</span>
+        </AttachmentThumbnail>
         <div class="selection-bar-info">
           <span class="selection-bar-preview">{{ file.name }} ({{ formatFileSize(file.size) }})</span>
         </div>
@@ -20,9 +18,7 @@
     <!-- 多选区预览列表 -->
     <div v-for="(sel, index) in selections" :key="index" class="current-selection-bar">
       <div class="selection-bar-content">
-        <div class="selection-bar-icon">
-          <UiIcon name="document-text" width="14" height="14" />
-        </div>
+        <span class="selection-bar-emoji" aria-hidden="true">🔖</span>
         <div class="selection-bar-info">
           <span v-if="sel.docName" class="selection-bar-docname">{{ sel.docName }}</span>
           <span class="selection-bar-preview">{{ sel.startText }} → {{ sel.endText }} ({{ $t('chat.paragraphRange', { start: sel.startParaIndex, end: sel.endParaIndex }) }})</span>
@@ -495,12 +491,6 @@ export default {
   align-items: center;
 }
 
-.selection-bar-icon-img {
-  width: 14px;
-  height: 14px;
-  display: block;
-  user-select: none;
-}
 
 .selection-bar-info {
   flex: 1;

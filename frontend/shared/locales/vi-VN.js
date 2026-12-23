@@ -143,6 +143,7 @@ export default {
     copyImageFailed: 'Sao chép thất bại. Vui lòng lưu hình ảnh từ menu ngữ cảnh.',
     mcpWaiting: 'Đang chờ kết quả công cụ...', unknownArguments: 'Đối số không khả dụng', imageTableSelection: '[Chọn hình ảnh và bảng]',
     imageSelection: '[Chọn hình ảnh]', tableSelection: '[Chọn bảng]', networkTimeout: '⏰ Kết nối mạng đã hết thời gian và bị đóng.',
+    officeNetworkError: 'Không thể kết nối với WenCe AI tại {address}. Hãy kiểm tra dịch vụ bổ trợ Office và chứng chỉ cục bộ. {error}',
     networkError: '⚠️ Lỗi mạng: {error}. Vui lòng đảm bảo dịch vụ backend đang chạy trên localhost:3880.',
     networkInterruptedReconnecting: '⚠️ Kết nối đã bị ngắt và yêu cầu này thất bại. Đang kết nối lại tự động; vui lòng gửi lại sớm.',
     readingDocumentById: '📑 Đang đọc tài liệu (ID đoạn {start} - {end})',

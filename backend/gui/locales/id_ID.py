@@ -186,6 +186,7 @@ STRINGS = {
             "serviceRunning": {"title": "Pemberitahuan", "content": "Layanan HTTPS sudah berjalan"},
             "startFailed": {
                 "title": "Gagal Memulai",
+                "apiNotReady": "Backend WenCe AI belum siap. Periksa log terminal.",
                 "contentMissingDist": "microsoft_word_plugin/dist tidak ditemukan, silakan build frontend terlebih dahulu",
             },
             "startSuccess": {"title": "Berhasil Dimulai", "content": "Layanan HTTPS dimulai: https://{host}:{port}"},

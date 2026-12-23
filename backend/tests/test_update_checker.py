@@ -1,4 +1,5 @@
 import json
+import ssl
 from io import BytesIO
 from urllib.error import HTTPError, URLError
 
@@ -18,7 +19,8 @@ class ApiResponse(BytesIO):
 def install_responses(monkeypatch, responses):
     requests = []
 
-    def open_url(request, timeout):
+    def open_url(request, timeout, *, context):
+        assert context is release._tls_context()
         requests.append(request.full_url)
         assert timeout == 8
         assert request.get_header("Accept") == "application/vnd.github+json"
@@ -114,7 +116,8 @@ def test_update_with_blocked_github_uses_publisher_digest_and_mirror(monkeypatch
     class Body(BytesIO):
         status = 200
 
-    def fetch(request, timeout):
+    def fetch(request, timeout, *, context):
+        assert context is release._tls_context()
         url = request.full_url
         offset = request.get_header("Range")
         seen.append((url, offset))
@@ -163,7 +166,8 @@ def test_direct_error_falls_back_without_installing_bad_or_cancelled_bytes(monke
     class Cancelled(Exception):
         pass
 
-    def fetch(request, timeout):
+    def fetch(request, timeout, *, context):
+        assert context is release._tls_context()
         calls.append(request.full_url)
         if request.full_url == direct:
             raise HTTPError(direct, 403, "blocked", {}, None)
@@ -183,3 +187,14 @@ def test_direct_error_falls_back_without_installing_bad_or_cancelled_bytes(monke
     else:
         assert release.download_asset(*args).read_bytes() == data
     assert calls == ([direct] if cancel else [direct, "https://gh-proxy.com/" + direct])
+
+
+def test_updater_loads_trusted_roots_with_empty_system_store(monkeypatch):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    assert not context.get_ca_certs()
+    monkeypatch.setattr(ssl, "create_default_context", lambda: context)
+    loaded = release._tls_context.__wrapped__()
+    assert loaded is context
+    assert loaded.get_ca_certs()
+    assert loaded.check_hostname
+    assert loaded.verify_mode == ssl.CERT_REQUIRED

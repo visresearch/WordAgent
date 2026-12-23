@@ -1,17 +1,13 @@
 """MS Office 加载项安装界面"""
 
-import os
-import ssl
-import sys
-import threading
-import webbrowser
+import asyncio
 import datetime
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import os
+import sys
+import webbrowser
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal, Slot
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QFileDialog
 from qfluentwidgets import (
     SubtitleLabel,
@@ -31,38 +27,6 @@ from app.core.config import get_wence_data_dir
 from app.core.logging import get_logger
 
 logger = get_logger("gui.office_install")
-
-
-class OfficeStaticRequestHandler(SimpleHTTPRequestHandler):
-    extensions_map = {
-        **SimpleHTTPRequestHandler.extensions_map,
-        ".js": "application/javascript",
-        ".html": "text/html",
-        ".css": "text/css",
-        ".xml": "application/xml",
-        ".json": "application/json",
-        ".png": "image/png",
-        ".svg": "image/svg+xml",
-    }
-    image_extensions = frozenset({".png", ".svg", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".ico"})
-
-    def end_headers(self):
-        extension = Path(unquote(urlsplit(self.path).path)).suffix.lower()
-        # Office substitutes its default icon if image responses set Cache-Control.
-        # https://learn.microsoft.com/en-us/javascript/api/manifest/image
-        if extension not in self.image_extensions:
-            self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
-            self.send_header("Pragma", "no-cache")
-            self.send_header("Expires", "0")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        super().end_headers()
-
-    def log_message(self, format, *args):
-        message = format % args
-        if " 200 " in f" {message} " or " 304 " in f" {message} ":
-            logger.debug("Office 静态资源服务：%s - %s", self.address_string(), message)
-        else:
-            logger.warning("Office 静态资源服务：%s - %s", self.address_string(), message)
 
 
 def _get_runtime_base() -> Path:
@@ -190,14 +154,18 @@ def _get_cert_paths() -> tuple[Path, Path]:
 class OfficeInstallInterface(QWidget):
     """MS Office 加载项安装管理界面"""
 
+    _service_finished = Signal(object, bool, object)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("officeInstallInterface")
 
         self._host = "localhost"
         self._port = 3000
-        self._server: ThreadingHTTPServer | None = None
-        self._server_thread: threading.Thread | None = None
+        self._server = None
+        self._busy = False
+        self._ready_retries = 0
+        self._service_finished.connect(self._service_result)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 24)
@@ -267,17 +235,17 @@ class OfficeInstallInterface(QWidget):
         self._usage_label.setText(f"<style>a {{ color: {link_color}; }}</style>" + t("office.usage"))
 
     def _update_service_status(self):
-        running = self._server is not None and self._server_thread is not None
+        running = self._server is not None
         if running:
             self._service_status_label.setText(t("office.status.running", host=self._host, port=self._port))
             self._service_status_label.setTextColor(*SUCCESS_TEXT)
             self._start_btn.setEnabled(False)
             self._open_browser_btn.setEnabled(True)
-            self._stop_btn.setEnabled(True)
+            self._stop_btn.setEnabled(not self._busy)
         else:
             self._service_status_label.setText(t("office.status.stopped"))
             self._service_status_label.setTextColor(*WARNING_TEXT)
-            self._start_btn.setEnabled(True)
+            self._start_btn.setEnabled(not self._busy)
             self._open_browser_btn.setEnabled(False)
             self._stop_btn.setEnabled(False)
 
@@ -369,102 +337,76 @@ class OfficeInstallInterface(QWidget):
             )
 
     def _on_start_service(self):
-        if self._server is not None:
-            InfoBar.warning(
-                title=t("office.infobar.serviceRunning.title"),
-                content=t("office.infobar.serviceRunning.content"),
-                parent=self,
-                position=InfoBarPosition.TOP,
-                duration=2500,
-            )
+        if self._server is not None or self._busy:
             return
+        self._busy = True
+        self._ready_retries = 0
+        self._update_service_status()
+        self._start_when_ready()
 
-        dist_dir = _get_frontend_dist_dir()
-        if not dist_dir:
-            InfoBar.error(
-                title=t("office.infobar.startFailed.title"),
-                content=t("office.infobar.startFailed.contentMissingDist"),
-                parent=self,
-                position=InfoBarPosition.TOP,
-                duration=4000,
-            )
-            return
-
+    def _start_when_ready(self):
         try:
-            cert_file, key_file = _get_cert_paths()
+            from app.main import app
 
-            handler = partial(OfficeStaticRequestHandler, directory=str(dist_dir))
-
-            server = ThreadingHTTPServer((self._host, self._port), handler)
-            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            ctx.load_cert_chain(certfile=str(cert_file), keyfile=str(key_file))
-            server.socket = ctx.wrap_socket(server.socket, server_side=True)
-
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-
-            self._server = server
-            self._server_thread = thread
-            self._update_service_status()
-            InfoBar.success(
-                title=t("office.infobar.startSuccess.title"),
-                content=t("office.infobar.startSuccess.content", host=self._host, port=self._port),
-                parent=self,
-                position=InfoBarPosition.TOP,
-                duration=3500,
-            )
-        except Exception as e:
-            if self._server:
-                try:
-                    self._server.server_close()
-                except Exception:
-                    pass
-            self._server = None
-            self._server_thread = None
-            self._update_service_status()
-            InfoBar.error(
-                title="启动失败",
-                content=str(e),
-                parent=self,
-                position=InfoBarPosition.TOP,
-                duration=5000,
-            )
+            server = getattr(app.state, "office_server", None)
+            if server is None:
+                if self._ready_retries >= 150:
+                    raise RuntimeError(t("office.infobar.startFailed.apiNotReady"))
+                self._ready_retries += 1
+                QTimer.singleShot(200, self._start_when_ready)
+                return
+            dist_dir = _get_frontend_dist_dir()
+            if not dist_dir:
+                raise FileNotFoundError(t("office.infobar.startFailed.contentMissingDist"))
+            cert, key = _get_cert_paths()
+            self._schedule(server, True, server.start(dist_dir, cert, key, self._port))
+        except Exception as exc:
+            self._service_result(None, True, exc)
 
     def _on_stop_service(self):
-        if self._server is None:
-            InfoBar.warning(
-                title=t("office.infobar.notRunning.title"),
-                content=t("office.infobar.notRunning.content"),
-                parent=self,
-                position=InfoBarPosition.TOP,
-                duration=2500,
-            )
+        if self._server is None or self._busy:
+            return
+        self._busy = True
+        self._update_service_status()
+        self._schedule(self._server, False, self._server.stop())
+
+    def _schedule(self, server, starting, operation):
+        try:
+            future = asyncio.run_coroutine_threadsafe(operation, server.loop)
+        except RuntimeError as exc:
+            operation.close()
+            self._service_result(server, starting, exc)
             return
 
-        try:
-            self._server.shutdown()
-            self._server.server_close()
-            if self._server_thread is not None:
-                self._server_thread.join(timeout=2)
+        def finished(result):
+            if not result.cancelled():
+                self._service_finished.emit(server, starting, result.exception())
 
-            self._server = None
-            self._server_thread = None
-            self._update_service_status()
+        future.add_done_callback(finished)
+
+    @Slot(object, bool, object)
+    def _service_result(self, server, starting, error):
+        self._busy = False
+        if error is None:
+            self._server = server if starting else None
+            key = "office.infobar.startSuccess" if starting else "office.infobar.stopped"
             InfoBar.success(
-                title=t("office.infobar.stopped.title"),
-                content=t("office.infobar.stopped.content"),
+                title=t(f"{key}.title"),
+                content=t(f"{key}.content", host=self._host, port=self._port),
                 parent=self,
                 position=InfoBarPosition.TOP,
                 duration=3000,
             )
-        except Exception as e:
+        else:
+            logger.error("Office HTTPS service: %s", error)
             InfoBar.error(
-                title=t("office.infobar.stopFailed.title"),
-                content=str(e),
+                title=t("office.infobar.startFailed.title" if starting else "office.infobar.stopFailed.title"),
+                content=str(error),
                 parent=self,
                 position=InfoBarPosition.TOP,
                 duration=5000,
             )
+        self._update_service_status()
 
     def _retranslate(self, _locale: str = ""):
         """Update all translatable labels on this page."""
@@ -479,16 +421,6 @@ class OfficeInstallInterface(QWidget):
         self._update_service_status()
 
     def closeEvent(self, event):
-        """界面关闭时自动停止后台服务。"""
-        if self._server is not None:
-            try:
-                self._server.shutdown()
-                self._server.server_close()
-                if self._server_thread is not None:
-                    self._server_thread.join(timeout=2)
-            except Exception:
-                pass
-            finally:
-                self._server = None
-                self._server_thread = None
+        if self._server is not None and not self._busy and self._server.loop.is_running():
+            asyncio.run_coroutine_threadsafe(self._server.stop(), self._server.loop)
         super().closeEvent(event)

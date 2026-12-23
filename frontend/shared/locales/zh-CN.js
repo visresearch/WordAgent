@@ -159,6 +159,7 @@ export default {
     copyImageFailed: '复制失败，请尝试右键保存图片',
     mcpWaiting: '等待工具输出...', unknownArguments: '参数未知', imageTableSelection: '[图片+表格选区]',
     imageSelection: '[图片选区]', tableSelection: '[表格选区]', networkTimeout: '⏰ 网络连接超时，已自动断开',
+    officeNetworkError: '无法连接文策 AI（{address}）。请检查 Office 加载项服务和本机证书。{error}',
     networkError: '⚠️ 网络错误：{error}。请确保后端服务运行在 localhost:3880',
     networkInterruptedReconnecting: '⚠️ 网络连接已中断，本次请求已失败。正在自动恢复连接，请稍后重新发送。',
     readingDocumentById: '📑 正在读取文档（段落 ID {start} - {end}）',

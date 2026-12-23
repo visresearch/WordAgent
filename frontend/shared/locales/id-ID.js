@@ -151,6 +151,7 @@ export default {
     copyImageFailed: 'Gagal menyalin. Coba simpan gambar dari menu konteksnya.',
     mcpWaiting: 'Menunggu output alat...', unknownArguments: 'Argumen tidak tersedia', imageTableSelection: '[Pilihan gambar dan tabel]',
     imageSelection: '[Pilihan gambar]', tableSelection: '[Pilihan tabel]', networkTimeout: '⏰ Koneksi jaringan timeout dan telah ditutup.',
+    officeNetworkError: 'Tidak dapat terhubung ke WenCe AI di {address}. Periksa layanan add-in Office dan sertifikat lokal. {error}',
     networkError: '⚠️ Kesalahan jaringan: {error}. Pastikan layanan backend berjalan di localhost:3880.',
     networkInterruptedReconnecting: '⚠️ Koneksi terputus dan permintaan ini gagal. Menghubungkan kembali secara otomatis; kirim ulang sebentar lagi.',
     readingDocumentById: '📑 Membaca dokumen (ID paragraf {start} - {end})',

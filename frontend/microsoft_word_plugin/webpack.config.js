@@ -110,6 +110,11 @@ module.exports = async (env, options) => {
       }),
     ],
     devServer: {
+      proxy: [{
+        context: ["/api"],
+        target: "http://127.0.0.1:3880",
+        ws: true,
+      }],
       headers: {
         "Access-Control-Allow-Origin": "*",
       },

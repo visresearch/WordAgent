@@ -86,6 +86,7 @@ function chatPane(t, apiOverrides = {}) {
   t.mock.method(console, 'error', () => {});
   const streams = [];
   const api = {
+    getConfig: () => ({ baseURL: 'https://localhost:3000' }),
     chatStream(message, options) { streams.push(options); return { abort() {} }; },
     getSession: async () => ({ success: true, data: { pendingQuestion: null } }),
     ...apiOverrides

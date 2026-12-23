@@ -6,7 +6,7 @@ const params = { baseUrl: 'https://provider.example', apiKey: 'test-key', apiTyp
 
 test('connection test sends the current form and selected model and preserves millisecond latency', async (t) => {
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(url, 'http://localhost:3880/api/chat/providers/test-connection');
+    assert.equal(url, 'https://localhost:3000/api/chat/providers/test-connection');
     assert.equal(options.method, 'POST');
     assert.deepEqual(JSON.parse(options.body), {
       base_url: params.baseUrl, api_key: params.apiKey, api_type: 'anthropic', model: 'selected-model'

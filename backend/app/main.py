@@ -21,6 +21,7 @@ from app.core.logging import get_logger
 from app.services.agent.skills import sync_builtin_skills
 from app.services.mcp_runtime import runtime as mcp_runtime
 from app.services.memory import open_checkpointer
+from app.services.office_server import OfficeServer
 from app.services.templates import prepare_template_archives
 
 # The service file is named mcp-server.py, so load it through importlib.
@@ -94,11 +95,15 @@ async def lifespan(app: FastAPI):
             memory_tasks: set[asyncio.Task] = set()
             app.state.memory_tasks = memory_tasks
             logger.debug("LangGraph Checkpointer 已初始化")
+            office_server = OfficeServer(app)
+            app.state.office_server = office_server
             mcp_runtime.set_ready(True)
             try:
                 yield
             finally:
+                app.state.office_server = None
                 mcp_runtime.set_ready(False)
+                await office_server.stop()
                 if memory_tasks:
                     _, pending = await asyncio.wait(list(memory_tasks), timeout=10.0)
                     for task in pending:

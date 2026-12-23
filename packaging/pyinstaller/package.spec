@@ -69,6 +69,7 @@ if version_value:
         f.write(f"APP_VERSION={version_value}\n")
 
 datas = [
+    _data(import_module("certifi").where(), "certifi"),
     _data(os.path.join(backend_dir, "gui", "update", "install.ps1"), "gui/update"),
     _data(os.path.join(backend_dir, "gui", "update", "install-macos.sh"), "gui/update"),
     _data(os.path.join(backend_dir, "README.md"), "."),
@@ -115,6 +116,7 @@ hiddenimports = [
     "uvicorn.protocols.websockets.auto",
     "uvicorn.lifespan",
     "uvicorn.lifespan.on",
+    "uvicorn.lifespan.off",
     "fastapi",
     "fastapi.responses",
     "starlette",

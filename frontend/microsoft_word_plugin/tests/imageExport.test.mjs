@@ -10,7 +10,7 @@ const picture = () => ({
 
 test('Word exports image bytes only to the local image endpoint and returns a temp path', async t => {
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(url, 'http://localhost:3880/api/chat/image');
+    assert.equal(url, 'https://localhost:3000/api/chat/image');
     assert.equal(options.method, 'POST');
     const file = options.body.get('file');
     assert.equal(file.type, 'image/png');

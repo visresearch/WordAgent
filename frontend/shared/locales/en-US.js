@@ -157,6 +157,7 @@ export default {
     copyImageFailed: 'Copy failed. Try saving the image from its context menu.',
     mcpWaiting: 'Waiting for tool output...', unknownArguments: 'Arguments unavailable', imageTableSelection: '[Image and table selection]',
     imageSelection: '[Image selection]', tableSelection: '[Table selection]', networkTimeout: '⏰ The network connection timed out and was closed.',
+    officeNetworkError: 'Cannot reach WenCe AI at {address}. Check the Office add-in service and the local certificate. {error}',
     networkError: '⚠️ Network error: {error}. Make sure the backend service is running on localhost:3880.',
     networkInterruptedReconnecting: '⚠️ The connection was interrupted and this request failed. Reconnecting automatically; please resend shortly.',
     readingDocumentById: '📑 Reading document (paragraph IDs {start} - {end})',

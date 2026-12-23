@@ -54,7 +54,8 @@ def test_download_uses_official_digest_and_validates_stream(monkeypatch, tmp_pat
     monkeypatch.setattr(release, "_release", meta)
     calls = []
 
-    def fetch(request, timeout):
+    def fetch(request, timeout, *, context):
+        assert context is release._tls_context()
         official = release.REPOSITORY + "/releases/download/v1.0/test.zip"
         assert request.full_url in (official, "https://gh-proxy.com/" + official)
         calls.append(request.get_header("Range"))

@@ -15,10 +15,15 @@ function fixture(t, { middle = false, misplaced = false } = {}) {
   });
   const table = {
     parentTableOrNullObject: nullObject,
+    getRange() {
+      return { paragraphs: { items: items.filter(p => p.cell), load() {} } };
+    },
     insertParagraph(value, location) {
       assert.equal(location, "After");
       const p = paragraph(value, null, false);
       const last = items.findLastIndex(p => p.cell);
+      // Word may move the next paragraph's zero-width ID to the insertion point.
+      p.bookmarks.push(...items[last + 1].bookmarks.splice(0));
       items.splice(last + 1, 0, p);
       return p;
     }
@@ -37,7 +42,8 @@ function fixture(t, { middle = false, misplaced = false } = {}) {
         const p = paragraph(value, misplaced ? null : cell, false);
         const index = items.findLastIndex(p => p.cell === cell);
         items.splice(index + 1, 0, p);
-        return p;
+        // Some desktop Word builds return the old last paragraph here.
+        return misplaced ? p : items[index];
       }
     };
     return cell;
@@ -52,11 +58,17 @@ function fixture(t, { middle = false, misplaced = false } = {}) {
         return {
           parentContentControlOrNullObject: nullObject,
           getBookmarks: () => ({ value: p.bookmarks }),
-          insertBookmark: name => p.bookmarks.push(name),
+          insertBookmark: name => {
+            for (const item of items) item.bookmarks = item.bookmarks.filter(old => old !== name);
+            p.bookmarks.push(name);
+          },
           insertText(value, insertLocation) {
             assert.equal(location, p.cell ? "Content" : "End");
             assert.equal(insertLocation, "End");
             p.text += value;
+            const range = { font: {} };
+            (p.ranges ??= []).push(range);
+            return range;
           },
           compareLocationWith(range) {
             assert.equal(location, "Whole");
@@ -126,6 +138,8 @@ test("Word explicitly inserts outside the table with after_table", async t => {
   assert.equal(r.success, true, r.error);
   assert.deepEqual(f.items.map(p => p.text), ["before", "anchor", "neighbor", "Heading", "First sentence", "", "after"]);
   assert.equal(f.items.filter(p => p.cell).length, 2);
+  assert.deepEqual(f.after.bookmarks, ["_111111114_p"]);
+  assert.deepEqual(f.items.slice(3, 6).map(p => p.bookmarks), r.insertedParaIDs.map(id => [`_${id}_p`]));
 });
 
 test("Word refuses to write into a paragraph unexpectedly placed outside the cell", async t => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import { wsManager } from '../src/components/js/api.js';
 
 const source = readFileSync(new URL('../src/components/js/mcp-server.js', import.meta.url), 'utf8')
   .replace(/^import[\s\S]*?;\s*/gm, '')
@@ -35,7 +36,7 @@ function setup(overrides = {}) {
     deleteDocxPara: record('delete'), editDocxParagraph: record('edit'),
     insertBreakAfterParagraph: record('break'), generateDocxFromJSON: record('generate'),
     adjustDocument: record('adjust'),
-    createDocument: record('create'), wsManager: { clearDocumentCache() { calls.push(['clear']); } },
+    createDocument: record('create'), wsManager: { getWsURL: wsManager.getWsURL, clearDocumentCache() { calls.push(['clear']); } },
     ...overrides,
   });
   vm.runInContext(source, context);
@@ -50,7 +51,7 @@ test('Word dispatches document tools with Office signatures and returns matching
   h.context.startMcpBridge();
   assert.equal(h.sockets.length, 1);
   const socket = h.sockets[0];
-  assert.equal(socket.url, 'ws://127.0.0.1:3880/api/mcp/bridge?host=word');
+  assert.equal(socket.url, 'wss://localhost:3000/api/mcp/bridge?host=word');
   socket.request('read_document', { startParaIndex: 2, endParaIndex: 4, startParaID: 123, endParaID: 456, mode: 'lightweight' });
   socket.request('search_document', { query: { type: 'paragraph', filters: { text: 'hello' } } });
   socket.request('delete_document', { startParaID: 123, endParaID: 456 });
