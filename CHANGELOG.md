@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.7.1]
+
+### Changed
+- 整理重构后端代码
+
+### Fixed
+- 修复macOS安装TLS证书问题
+
 ## [v0.7.0]
 
 ### Added

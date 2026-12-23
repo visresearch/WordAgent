@@ -12,8 +12,8 @@ The Microsoft Word add-in connects to the local WordAgent backend over HTTPS. Ke
 
 Open the WordAgent desktop app and switch to the **Office Add-in** page:
 
-1. Click **Install Certificate**.
-2. Click **Start HTTPS Service**.
+1. Wait for HTTPS to start automatically. If it is stopped, click **Start HTTPS Service**.
+2. On first use or after a certificate change, click **Install Certificate** and follow the instructions for your system below.
 3. Click **Open in Browser** to verify that the local page loads without a certificate warning.
 
 ![Office add-in desktop setup](/MSoffice_pyQt.png)
@@ -27,7 +27,9 @@ On Windows, place the certificate into **Trusted Root Certification Authorities*
 
 ![Certificate installation step 3](/cert3.png)
 
-On macOS, clicking the certificate opens **Keychain Access**. Add the certificate to your login keychain, open its **Trust** section, set **When using this certificate** to **Always Trust**, and restart Word.
+On **macOS**, approve the system prompt to add the locally generated certificate to your login keychain. Trust is limited to SSL connections to `localhost` for your account. Wait for the app to confirm trust, then quit and reopen Word. A trusted certificate needs no further installation.
+
+If the app replaces an older certificate, approve the new one. If verification fails, restart HTTPS and try again. If needed, use **Keychain Access** to check the displayed `localhost.crt` certificate and its SSL trust settings. Never import or share the private key `localhost-key.pem`.
 
 ## 2. Download `manifest.xml`
 

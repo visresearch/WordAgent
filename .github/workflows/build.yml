@@ -256,7 +256,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
-        run: uv run --with pytest python -m pytest -q tests/test_desktop_instance.py tests/test_desktop_update.py tests/test_update_checker.py tests/test_home_update_status.py tests/test_office_static_server.py tests/test_model_connection.py tests/test_mcp_tools.py tests/test_console_wrap.py tests/test_python_sandbox.py tests/test_python_charts.py
+        run: uv run --with pytest python -m pytest -q tests/test_desktop_instance.py tests/test_desktop_update.py tests/test_update_checker.py tests/test_home_update_status.py tests/test_office_certificates.py tests/test_office_install_interface.py tests/test_office_static_server.py tests/test_model_connection.py tests/test_mcp_tools.py tests/test_console_wrap.py tests/test_python_sandbox.py tests/test_python_charts.py
 
       - name: Build app directory with PyInstaller
         working-directory: backend
