@@ -1,11 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { captureWpsDocument } from '../src/components/js/documentFiles.js';
-import { archiveDocumentTemplate } from '../../shared/js/documentTemplates.mjs';
+import { templateSnapshotText } from '../../shared/js/documentTemplates.mjs';
 
 const requestId = '12345678-1234-1234-1234-123456789abc';
 const bytes = Uint8Array.of(0x50, 0x4b, 3, 4, 1, 2, 3);
 const temp = '/tmp/wence-template-' + requestId + '.docx';
+
+test('DOC text previews preserve table order across empty and merged cells', () => {
+  const paragraph = text => ({ runs: [{ text }] });
+  const snapshot = { paragraphs: [
+    paragraph('上文'),
+    { tables: [{ cells: [
+      [{ paragraphs: [paragraph('姓名'), paragraph('部门')] }, { rowSpan: 0, colSpan: 0 }],
+      [{ cStyle: 'cS_1' }, { text: '研发部' }]
+    ] }] },
+    { runs: [{ text: '公式 ' }, { formula: 'x^2' }, { altText: '示意图' }] }
+  ] };
+  assert.equal(templateSnapshotText(snapshot), '上文\n姓名 部门  \n  研发部\n公式 x^2示意图');
+});
 
 function fixture(t, properties = {}) {
   const doc = {
@@ -79,27 +92,14 @@ test('autosaved cloud documents with a local cache still use the live export', a
   assert.equal(doc.SaveCopyAs.mock.callCount(), 1);
 });
 
-test('when native copy fails, full Flat OPC export is uploaded for lossless DOCX packaging', async t => {
-  const xml = '<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage"/>';
-  const { app, doc, remove } = fixture(t, {
-    WordOpenXML: '<?xml version="1.0" encoding="UTF-16"?>' + xml,
-    SaveCopyAs() { throw new Error('unsupported'); }
-  });
+test('unsupported native exports never read document XML', async t => {
+  const { app, doc, remove } = fixture(t, { SaveCopyAs() { throw new Error('unsupported'); } });
   t.mock.method(console, 'warn', () => {});
-  const result = await captureWpsDocument(app, doc, requestId, 'Fallback');
-  assert.equal(result.format, 'flat-opc');
-  assert.equal(await result.file.text(), xml);
+  const raw = t.mock.fn(() => { throw new Error('no raw document access'); });
+  Object.defineProperty(doc, 'WordOpenXML', { get: raw });
+  await assert.rejects(captureWpsDocument(app, doc, requestId, 'Fallback'), /完整副本/);
+  assert.equal(raw.mock.callCount(), 0);
   assert.equal(remove.mock.callCount(), 1);
-  t.mock.method(globalThis, 'fetch', async (url, { body }) => {
-    assert.equal(url, 'http://localhost:3880/api/templates');
-    assert.equal(body.get('original_format'), 'flat-opc');
-    assert.equal(body.get('original').name, '云端报告.docx');
-    assert.equal(await body.get('original').text(), xml);
-    return new Response('{}', { status: 200 });
-  });
-  await archiveDocumentTemplate('http://localhost:3880', { requestId, name: '模板', instructions: '说明' }, {
-    ...result, document: { paragraphs: [] }
-  });
 });
 
 test('cancelled or unsupported captures never modify the source or leave temporary files', async t => {

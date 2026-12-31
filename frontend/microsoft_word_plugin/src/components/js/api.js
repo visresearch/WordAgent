@@ -228,6 +228,7 @@ const DOCUMENT_TOOL_RESPONSES = {
   set_section_layout: 'set_section_layout_response',
   create_document: 'create_document_response',
   summary_document: 'summary_document_response',
+  read_word_attachment: 'read_word_attachment_response',
   view_document: 'view_document_response',
   copy_document: 'copy_document_response',
   json: 'generate_document_response'

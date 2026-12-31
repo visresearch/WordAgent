@@ -3,6 +3,21 @@ export function templateEndpoint(baseURL, id = '', action = '') {
   return id ? `${root}/${encodeURIComponent(id)}${action ? `/${action}` : ''}` : root;
 }
 
+export function templateSnapshotText(snapshot) {
+  function paragraphText(paragraph) {
+    return paragraph?.runs?.map(run => run.text ?? run.formula ?? run.altText ?? '').join('') || paragraph?.text || '';
+  }
+
+  function cellText(cell) {
+    // WPS omits paragraphs for empty cells and merged-cell placeholders.
+    return cell?.paragraphs?.map(paragraphText).join(' ') || cell?.text || '';
+  }
+
+  return snapshot.paragraphs.map(block => block.tables
+    ? block.tables.flatMap(table => table.cells.map(row => row.map(cellText).join('  '))).join('\n')
+    : paragraphText(block)).join('\n');
+}
+
 export async function templateRequest(url, options) {
   const response = await fetch(url, options);
   if (!response.ok) {
@@ -37,7 +52,6 @@ export async function archiveDocumentTemplate(baseURL, request, snapshot) {
   form.append('instructions', request.instructions);
   if (snapshot.preview?.size && snapshot.preview.size <= 50 * 1024 * 1024) form.append('preview', snapshot.preview, 'preview.pdf');
   form.append('original', snapshot.file, snapshot.name);
-  if (snapshot.format) form.append('original_format', snapshot.format);
   form.append('document_json', new Blob([JSON.stringify(snapshot.document)], { type: 'application/json' }), 'document.json');
   const response = await templateRequest(templateEndpoint(baseURL), { method: 'POST', body: form });
   return response.json();

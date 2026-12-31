@@ -5,7 +5,7 @@ import { exportWpsPdf } from './documentView.js';
 import { handleSectionLayout } from './sectionLayout.js';
 import { readPageMargins } from './pageMargins.js';
 import { findWpsDocument, captureWpsDocument } from './documentFiles.js';
-import { parseDocxToJSON } from './docxJsonConverter.js';
+import { exportImageToTemp, parseDocxToJSON } from './docxJsonConverter.js';
 
 export async function saveDocumentTemplate(request, isCurrent) {
   const app = window.Application;
@@ -16,8 +16,12 @@ export async function saveDocumentTemplate(request, isCurrent) {
   if (!isCurrent()) throw new Error('模板归档已停止。');
   const parsed = parseDocxToJSON(document.Content, null, null, document);
   if (!parsed || parsed.error) throw new Error(parsed?.error || '无法解析模板全文。');
-  if (/\.doc$/i.test(snapshot.name)) {
-    parsed.sectionLayout = handleSectionLayout({ type: 'read_section_layout', docId: request.docId }, isCurrent).layoutResult;
+  try {
+    parsed.sectionLayout = handleSectionLayout(
+      { type: 'read_section_layout', docId: request.docId }, isCurrent, exportImageToTemp
+    ).layoutResult;
+  } catch (error) {
+    console.warn('[templates] WPS section layout unavailable:', error);
   }
   const pageMarginsCm = readPageMargins(document);
   if (pageMarginsCm) parsed.meta = { ...parsed.meta, pageMarginsCm };

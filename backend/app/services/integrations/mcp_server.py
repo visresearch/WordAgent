@@ -180,7 +180,7 @@ async def read_document(
     mode: Literal["full", "lightweight"] = "full",
     host: Host | None = None,
 ) -> dict:
-    """Read a paragraph range. Use endParaIndex=-1 to read to the end. WPS returns native equations as LaTeX formula runs."""
+    """Read a paragraph range. Use endParaIndex=-1 to read to the end. WPS returns native equation text from the editor."""
     result = await bridge.call("read_document", locals())
     if isinstance(result.get("documentJson"), dict):
         result["documentJson"].pop("meta", None)
@@ -253,13 +253,14 @@ async def insert_break(
 
 @mcp.tool()
 async def read_section_layout(docId: int = 0, host: Host | None = None) -> dict:
-    """Inspect native section headers, footers, numbering and links."""
+    """Inspect section headers, footers, numbering and links. A null value means the editor cannot report it."""
     return await bridge.call("read_section_layout", {"docId": docId, "host": host})
 
 
 @mcp.tool()
 async def set_section_layout(settings: list[SectionEdit], docId: int = 0, host: Host | None = None) -> dict:
-    """Update native headers, footers and numbering. Word opens a copy for fields or advanced settings.
+    """Update native headers, footers and numbering. Word supports first-section story edits and opens a copy for fields when supported.
+    Use WPS for linked stories and page number formats or restarts.
     Check destination and tell the user to save the copy when it is newDocument.
     """
     return await bridge.call(

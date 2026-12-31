@@ -114,6 +114,23 @@ test('middle-of-cell insertion preserves subsequent existing paragraph and forma
   assert.equal(f.existing.Format.FirstLineIndent, 12);
 });
 
+test('WPS inserts a picture without an explicit type inline in an existing cell', () => {
+  const f = fixture();
+  const picture = { Width: 200, Height: 100 };
+  f.doc.InlineShapes = {
+    AddPicture(path, link, embed, range) {
+      assert.deepEqual([path, link, embed], ['/project/校徽.png', false, true]);
+      range.Text = '\u0001';
+      return picture;
+    }
+  };
+  const run = { url: '/project/校徽.png', width: 36, altText: '校徽' };
+  const result = generateDocxFromJSON({ paragraphs: [{ runs: [run] }] }, f.doc, f.anchor.ParaID);
+  assert.equal(result.success, true, result.error);
+  assert.deepEqual(picture, { Width: 36, Height: 18, AlternativeText: '校徽' });
+  assert.equal(f.neighbor.text, 'neighbor\r\u0007');
+});
+
 test('a 38-paragraph report and a subsequent append remain in the last cell', () => {
   const f = fixture({ compact: true });
   const report = Array.from({ length: 38 }, (_, i) => ({

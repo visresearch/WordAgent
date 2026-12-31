@@ -1,15 +1,20 @@
 """Local template gallery endpoints."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from app.services.documents import templates
 
 router = APIRouter(prefix="/templates")
+
+
+def _normalize_newlines(value):
+    # Browsers send multipart text with CRLF, including prompts written with LF.
+    return value.replace("\r\n", "\n").replace("\r", "\n") if isinstance(value, str) else value
 
 
 @router.get("")
@@ -19,18 +24,18 @@ def list_templates():
 
 @router.post("")
 def save_template(
-    template_id: UUID = Form(),
-    name: str = Form(max_length=120),
-    instructions: str = Form(max_length=templates.MAX_INSTRUCTIONS_LENGTH),
+    template_id: Annotated[UUID, Form()],
+    name: Annotated[str, Form(max_length=120)],
+    instructions: Annotated[
+        str, Form(max_length=templates.MAX_INSTRUCTIONS_LENGTH), BeforeValidator(_normalize_newlines)
+    ],
     original: UploadFile = File(),
     document_json: UploadFile = File(),
     preview: UploadFile | None = File(None),
-    original_format: Literal["binary", "flat-opc"] = Form("binary"),
+    original_format: Literal["binary"] = Form("binary"),
 ):
     try:
         source = original.file.read(templates.MAX_TEMPLATE_BYTES + 1)
-        if original_format == "flat-opc":
-            source = templates.package_flat_opc(source)
         return templates.save_template(
             template_id,
             name,
@@ -40,6 +45,8 @@ def save_template(
             document_json.file.read(templates.MAX_TEMPLATE_BYTES + 1),
             preview.file.read(templates.MAX_TEMPLATE_BYTES + 1) if preview else None,
         )
+    except FileNotFoundError as exc:
+        raise HTTPException(409, "Template archive is incomplete or has changed") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -78,8 +85,12 @@ def create_copy(template_id: UUID):
 
 
 class InstructionsUpdate(BaseModel):
-    instructions: str = Field(min_length=1, max_length=templates.MAX_INSTRUCTIONS_LENGTH)
-    previous: str = Field(max_length=templates.MAX_INSTRUCTIONS_LENGTH + 1)
+    instructions: Annotated[
+        str, Field(min_length=1, max_length=templates.MAX_INSTRUCTIONS_LENGTH), BeforeValidator(_normalize_newlines)
+    ]
+    previous: Annotated[
+        str, Field(max_length=templates.MAX_INSTRUCTIONS_LENGTH + 1), BeforeValidator(_normalize_newlines)
+    ]
 
 
 @router.put("/{template_id}/instructions")
@@ -100,6 +111,8 @@ def snapshot(template_id: UUID):
         return templates.read_snapshot(template_id)
     except FileNotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid template snapshot") from exc
 
 
 @router.get("/output/{output_id}/file", include_in_schema=False)
@@ -120,34 +133,5 @@ def preview_page(template_id: UUID, page: int):
             media_type="image/png",
             headers={"Cache-Control": "private, max-age=86400"},
         )
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(404, str(exc)) from exc
-
-
-@router.post("/live/section-layout")
-def live_section_layout(original: UploadFile = File(), edit: str | None = Form(None)):
-    """Inspect the Word host's in-memory DOCX export or return a separately patched copy."""
-    from io import BytesIO
-
-    from pydantic import TypeAdapter
-
-    from app.services.documents.sections import SectionEdit, apply_section_edits, describe_sections, drop_unused_stories
-
-    data = original.file.read(templates.MAX_TEMPLATE_BYTES + 1)
-    try:
-        if not data or len(data) > templates.MAX_TEMPLATE_BYTES:
-            raise ValueError("Word export exceeds the file size limit")
-        document = templates.open_native_document(BytesIO(data))
-        if edit is None:
-            return describe_sections(document)
-        apply_section_edits(
-            document, TypeAdapter(list[SectionEdit]).validate_json(edit), document.core_properties.title
-        )
-        drop_unused_stories(document)
-        result = BytesIO()
-        document.save(result)
-        return Response(
-            result.getvalue(), media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        )
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc

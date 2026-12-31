@@ -230,6 +230,7 @@ async def chat_websocket(websocket: WebSocket):
                     "insert_break_response",
                     "adjust_document_response",
                     "summary_document_response",
+                    "read_word_attachment_response",
                     "view_document_response",
                     "copy_document_response",
                     "read_section_layout_response",

@@ -2,7 +2,6 @@
   <div class="template-paper" :style="{ aspectRatio }" aria-hidden="true">
     <img v-if="thumbnail && !imageFailed" :src="thumbnail" alt="" loading="lazy"
       @load="setPageSize($event.target.naturalWidth, $event.target.naturalHeight)" @error="imageFailed = true" />
-    <TemplatePreview v-else-if="docxUrl" :url="docxUrl" format="docx" cover @page-size="setPageSize" />
     <div v-else class="template-paper-text">
       <p
         v-for="(line, index) in lines"
@@ -14,14 +13,10 @@
 </template>
 
 <script>
-import TemplatePreview from './TemplatePreview.vue';
-
 export default {
-  components: { TemplatePreview },
   props: {
     entry: { type: Object, required: true },
-    thumbnail: { type: String, default: '' },
-    docxUrl: { type: String, default: '' }
+    thumbnail: { type: String, default: '' }
   },
   data: () => ({ imageFailed: false, aspectRatio: '210 / 297' }),
   computed: {

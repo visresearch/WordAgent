@@ -159,6 +159,26 @@ test("a valid image is loaded once for repeated uses and retains size and altern
   }
 });
 
+test("Word requests archived template images using their project-relative paths", async t => {
+  const f = fixture(t);
+  const oldWindow = globalThis.window;
+  t.after(() => { globalThis.window = oldWindow; });
+  globalThis.window = {};
+  const base = "template/12345678-1234-1234-1234-123456789abc/assets/";
+  const paths = [base + "1.png", base + "original/校徽.png"];
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(Uint8Array.of(1, 2, 3)));
+  for (const [index, path] of paths.entries()) {
+    if (index === 1) window.__WENCE_TEMP_DIR__ = "D:\\custom\\project\\temp";
+    const url = index === 0 ? path : "D:\\custom\\project\\" + path.replaceAll("/", "\\");
+    const result = await generateDocxFromJSON({ paragraphs: [{ runs: [{ url }] }] }, "111111112");
+    assert.equal(result.success, true, result.error);
+    const request = new URL(fetch.mock.calls[index].arguments[0]);
+    assert.equal(request.pathname, "/api/chat/file");
+    assert.equal(request.searchParams.get("path"), path);
+    assert.equal(f.items[2].picture.bytes, "AQID");
+  }
+});
+
 test("Word refuses to write into a paragraph unexpectedly placed outside the cell", async t => {
   const f = fixture(t, { misplaced: true });
   const r = await generateDocxFromJSON({ paragraphs }, "111111112");

@@ -1,6 +1,7 @@
 import { archiveDocumentTemplate, templateEndpoint, templateRequest } from '../../../../shared/js/documentTemplates.mjs';
 import api from './api.js';
 import { readPageMargins } from './pageMargins.js';
+import { readSectionLayout } from './sectionLayout.js';
 import { encodeOfficeDocument, readOfficeDocumentFile } from './documentFiles.js';
 import { assertRevisionDocumentTarget } from './revisionPreview.mjs';
 
@@ -14,6 +15,8 @@ export async function saveDocumentTemplate(request, isCurrent) {
   const file = await readOfficeDocumentFile(globalThis.Office?.FileType?.Compressed ?? 'compressed');
   const parsed = await api.parseDocumentRange(0, -1, request.docId);
   if (!parsed || parsed.error) throw new Error(parsed?.error || 'Word could not parse the template.');
+  try { parsed.sectionLayout = await readSectionLayout({ exportImages: true }); }
+  catch (error) { console.warn('[templates] Word section layout unavailable:', error); }
   const pageMarginsCm = await Word.run(context => readPageMargins(context));
   if (pageMarginsCm) parsed.meta = { pageMarginsCm };
   let preview;

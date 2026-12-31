@@ -101,6 +101,24 @@ test("a missing style reference cannot imply defaults or prevent text matches", 
   assert.equal(count("paragraph", { text: "target" }), 1);
 });
 
+test("paragraph search requires a single text run to satisfy all font filters", () => {
+  const doc = {
+    styles: {
+      rS_1: ["Calibri", 12, true, false, 0, "#000000", "#000000"],
+      rS_2: ["Calibri", 18, false, false, 0, "#000000", "#FF0000"],
+    },
+    paragraphs: [
+      { runs: [{ text: "黑粗体", rStyle: "rS_1" }, { text: "红色常规", rStyle: "rS_2" }] },
+      { runs: [{ url: "picture.png" }] },
+    ],
+  };
+  const count = filters => executeStyleQuery(doc, { type: "paragraph", filters }).matchCount;
+  assert.equal(count({ bold: true, fontSize: 18, color: "#FF0000" }), 0);
+  assert.equal(count({ bold: false, fontSize: 12 }), 0);
+  assert.equal(count({ regex: "粗体红色", bold: false, fontSize: { gt: 14 }, color: "#ff0000" }), 1);
+  assert.equal(count({ bold: true, color: "#000000" }), 1);
+});
+
 test("query DSL searches table cell paragraphs", () => {
   const result = executeQuery(tableDocument, {
     query: { match: { field: "text", query: "Exact table target" } },

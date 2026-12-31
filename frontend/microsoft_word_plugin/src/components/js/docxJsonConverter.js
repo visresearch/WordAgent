@@ -295,49 +295,6 @@ function isWenceParaIDBookmarkName(bookmarkName) {
   return !!parseParaIDFromBookmarkName(bookmarkName);
 }
 
-function removeWenceParaIDBookmarksFromOoxml(ooxmlString) {
-  try {
-    const parser = new DOMParser();
-    const xmlDoc = parser.parseFromString(ooxmlString, "application/xml");
-    const serializer = new XMLSerializer();
-    const bookmarkStartEls = Array.from(xmlDoc.getElementsByTagNameNS(NS_W, "bookmarkStart"));
-    const bookmarkIDsToRemove = new Set();
-    let removedCount = 0;
-
-    for (const bookmarkStart of bookmarkStartEls) {
-      const name = getWAttr(bookmarkStart, "name");
-      if (!isWenceParaIDBookmarkName(name)) {
-        continue;
-      }
-      const id = getWAttr(bookmarkStart, "id");
-      if (id) {
-        bookmarkIDsToRemove.add(id);
-      }
-      bookmarkStart.parentNode?.removeChild(bookmarkStart);
-      removedCount++;
-    }
-
-    if (bookmarkIDsToRemove.size > 0) {
-      const bookmarkEndEls = Array.from(xmlDoc.getElementsByTagNameNS(NS_W, "bookmarkEnd"));
-      for (const bookmarkEnd of bookmarkEndEls) {
-        const id = getWAttr(bookmarkEnd, "id");
-        if (bookmarkIDsToRemove.has(id)) {
-          bookmarkEnd.parentNode?.removeChild(bookmarkEnd);
-          removedCount++;
-        }
-      }
-    }
-
-    if (removedCount === 0) {
-      return { changed: false, ooxml: ooxmlString, removedCount: 0 };
-    }
-
-    return { changed: true, ooxml: serializer.serializeToString(xmlDoc), removedCount };
-  } catch (e) {
-    return { changed: false, ooxml: ooxmlString, removedCount: 0, error: e?.message || String(e) };
-  }
-}
-
 async function collectWenceParaIDBookmarkNames(context, paragraph) {
   const bookmarkResults = [];
   for (const [rangeName, includeAdjacent] of [
@@ -905,7 +862,8 @@ function getUnderlineValue(underlineType) {
     Wave: 11,
     WavyHeavy: 27,
   };
-  return map[underlineType] || 0;
+  if (!underlineType || underlineType === "Mixed") return null;
+  return map[underlineType] ?? underlineType;
 }
 
 function getUnderlineType(value) {
@@ -923,53 +881,51 @@ function getUnderlineType(value) {
   return map[value] || "None";
 }
 
-/**
- * Office.js 高亮颜色枚举 -> 数值
- */
+// Map the editor's RGB values to the same highlight indices as WPS.
+const HIGHLIGHT_RGB = [
+  "", "#000000", "#0000FF", "#00FFFF", "#00FF00", "#FF00FF", "#FF0000", "#FFFF00", "#FFFFFF",
+  "#000080", "#008080", "#008000", "#800080", "#800000", "#808000", "#808080", "#C0C0C0",
+];
+
 function getHighlightValue(highlightColor) {
   if (typeof highlightColor === "number") return highlightColor;
+  if (highlightColor === null) return 0;
+  if (!highlightColor) return null; // Word reports an empty string for mixed colors.
+  if (highlightColor.startsWith("#")) {
+    const color = highlightColor.toUpperCase();
+    const index = HIGHLIGHT_RGB.indexOf(color);
+    return index < 0 ? color : index;
+  }
   const map = {
     NoHighlight: 0,
     Black: 1,
     Blue: 2,
     Turquoise: 3,
     BrightGreen: 4,
+    Lime: 4,
     Pink: 5,
     Red: 6,
     Yellow: 7,
+    White: 8,
     DarkBlue: 9,
     Teal: 10,
     Green: 11,
     Violet: 12,
+    Purple: 12,
     DarkRed: 13,
     DarkYellow: 14,
+    Olive: 14,
     Gray50: 15,
+    Gray: 15,
     Gray25: 16,
+    LightGray: 16,
   };
-  return map[highlightColor] || 0;
+  return map[highlightColor] ?? highlightColor;
 }
 
 function getHighlightColor(value) {
   if (typeof value === "string") return value;
-  const map = {
-    0: null,
-    1: "Black",
-    2: "Blue",
-    3: "Turquoise",
-    4: "BrightGreen",
-    5: "Pink",
-    6: "Red",
-    7: "Yellow",
-    9: "DarkBlue",
-    10: "Teal",
-    11: "Green",
-    12: "Violet",
-    13: "DarkRed",
-    14: "DarkYellow",
-    15: "Gray50",
-    16: "Gray25",
-  };
-  return map[value] || null;
+  return HIGHLIGHT_RGB[value] || null;
 }
 
 function isEmptyParagraph(para) {
@@ -1096,14 +1052,20 @@ function getBackendBaseURL() {
   return globalThis.window?.__WENCE_API_BASE__ || officeOrigin;
 }
 
-function getProjectRelativePath(absPath) {
-  const normalized = String(absPath || "").replace(/\\/g, "/");
+function getProjectRelativePath(path) {
+  const normalized = String(path || "").replace(/\\/g, "/").replace(/^\.\//, "");
   if (!normalized) {
     return "";
   }
 
-  if (normalized.startsWith("uploads/") || normalized.startsWith("temp/")) {
+  if (/^(uploads|temp|template)\//.test(normalized)) {
     return normalized;
+  }
+
+  // The desktop host can use a custom WENCE_DATA_DIR.
+  const project = getProjectDataDirFromTempDir();
+  if (project && normalized.startsWith(project + "/")) {
+    return normalized.slice(project.length + 1);
   }
 
   const lower = normalized.toLowerCase();
@@ -1166,11 +1128,13 @@ async function exportImageToTemp(pic, context) {
 /**
  * 把段落内嵌入式图片接到 runs 末尾（与 WPS 在段末挂图片 run 的行为一致）。
  */
-async function appendParagraphInlinePictureRuns(runs, para, context) {
+async function appendParagraphInlinePictureRuns(runs, para, context, loaded = false) {
   try {
     const pics = para.inlinePictures;
-    pics.load("items");
-    await context.sync();
+    if (!loaded) {
+      pics.load("items");
+      await context.sync();
+    }
     if (!pics.items || pics.items.length === 0) {
       return;
     }
@@ -1548,557 +1512,143 @@ function ensureRunsHaveFontName(runs, fallbackFontName = "") {
   return runs;
 }
 
-// ============== OOXML 解析辅助函数 ==============
+function loadTableParagraph(para) {
+  para.load("text,alignment,lineSpacing,firstLineIndent,leftIndent,rightIndent,spaceBefore,spaceAfter,style");
+  para.font?.load(BASE_FONT_READ_PROPERTIES);
+  para.inlinePictures?.load("items");
+}
 
-const NS_W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const NS_M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+async function readTableFormatting(context, table, includeUnderlineColor) {
+  const rows = table.rows.items;
+  const paragraphs = rows.flatMap(row => row.cells.items.flatMap(cell => cell.body.paragraphs.items));
+  const runsByParagraph = await readFormattedParagraphs(context, paragraphs, includeUnderlineColor);
+  for (const para of paragraphs) {
+    if (!para.inlinePictures?.items?.length) continue;
+    const runs = runsByParagraph.get(para) || [];
+    await appendParagraphInlinePictureRuns(runs, para, context, true);
+    runsByParagraph.set(para, runs);
+  }
+  // Office.js exposes preferredHeight, but no getter for the original height rule.
+  const rowHeights = rows.map(row => {
+    const height = Number(row.preferredHeight);
+    return Number.isFinite(height) && height > 0 && height < 9999999 ? height : 0;
+  });
+  const dimensions = rowHeights.some(height => height > 0) ? { rowHeights } : {};
+  return { dimensions, runsByParagraph };
+}
 
-/**
- * 判断字符是否为 CJK（中日韩）字符
- */
-function isCJK(ch) {
-  const code = ch.codePointAt(0);
-  return (
-    (code >= 0x4e00 && code <= 0x9fff) || // CJK 统一汉字
-    (code >= 0x3400 && code <= 0x4dbf) || // CJK 扩展A
-    (code >= 0x20000 && code <= 0x2a6df) || // CJK 扩展B
-    (code >= 0x2a700 && code <= 0x2b73f) || // CJK 扩展C
-    (code >= 0x2b740 && code <= 0x2b81f) || // CJK 扩展D
-    (code >= 0xf900 && code <= 0xfaff) || // CJK 兼容汉字
-    (code >= 0x3000 && code <= 0x303f) || // CJK 符号和标点
-    (code >= 0xff00 && code <= 0xffef) || // 全角字符
-    (code >= 0x3040 && code <= 0x309f) || // 平假名
-    (code >= 0x30a0 && code <= 0x30ff) || // 片假名
-    (code >= 0xac00 && code <= 0xd7af) // 韩文音节
+function readFontStyle(font, includeUnderlineColor) {
+  return makeRStyle(
+    font.name || "",
+    font.size > 0 && font.size < 9999999 ? font.size : null,
+    typeof font.bold === "boolean" ? font.bold : null,
+    typeof font.italic === "boolean" ? font.italic : null,
+    getUnderlineValue(font.underline),
+    getLoadedUnderlineColor(font, includeUnderlineColor),
+    font.color || null,
+    getHighlightValue(font.highlightColor),
+    typeof font.strikeThrough === "boolean" ? font.strikeThrough : null,
+    typeof font.superscript === "boolean" ? font.superscript : null,
+    typeof font.subscript === "boolean" ? font.subscript : null
   );
 }
 
-/**
- * 将混合脚本文本按 CJK / Latin 拆分为多个段，每段使用对应字体
- * 空格和标点跟随相邻的主要脚本
- *
- * @param {string} text - 文本
- * @param {string} fontAscii - 拉丁字符字体
- * @param {string} fontEastAsia - CJK 字符字体
- * @returns {Array<{text: string, font: string}>}
- */
-function splitByScript(text, fontAscii, fontEastAsia) {
-  if (!text) return [];
-
-  const segments = [];
-  let currentText = "";
-  let currentIsCJK = null; // null = undetermined (for leading spaces/punctuation)
-
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-
-    if (isCJK(ch)) {
-      // CJK character
-      if (currentIsCJK === false && currentText) {
-        segments.push({ text: currentText, font: fontAscii });
-        currentText = "";
-      }
-      currentIsCJK = true;
-      currentText += ch;
-    } else if (/[a-zA-Z0-9]/.test(ch)) {
-      // Latin alphanumeric
-      if (currentIsCJK === true && currentText) {
-        segments.push({ text: currentText, font: fontEastAsia });
-        currentText = "";
-      }
-      currentIsCJK = false;
-      currentText += ch;
+// Only use the ranges Word returned for this paragraph. A partial search
+// result must never replace the original text, even in a table of duplicates.
+function runsFromWordRanges(ranges, text, includeUnderlineColor) {
+  const runs = [];
+  let offset = 0;
+  for (const range of ranges.items) {
+    const part = cleanText(range.text);
+    if (!part) continue;
+    if (!text.startsWith(part, offset)) return null;
+    offset += part.length;
+    const rStyle = readFontStyle(range.font, includeUnderlineColor);
+    const previous = runs[runs.length - 1];
+    if (previous && rStyle.every((value, index) => value === previous.rStyle[index])) {
+      previous.text += part;
     } else {
-      // Space, punctuation, etc. - attach to current segment
-      currentText += ch;
+      runs.push({ text: part, rStyle });
     }
   }
-
-  if (currentText) {
-    const font =
-      currentIsCJK === false ? fontAscii : currentIsCJK === true ? fontEastAsia : fontAscii;
-    segments.push({ text: currentText, font });
-  }
-
-  return segments;
+  return offset === text.length ? runs.map(normalizeParsedRun) : null;
 }
 
-/**
- * 从 OOXML 元素上获取 w: 命名空间属性值
- */
-function getWAttr(element, attrName) {
-  return element.getAttributeNS(NS_W, attrName) || element.getAttribute("w:" + attrName) || "";
-}
-
-/**
- * 从段落 OOXML 中解析 runs（精确获取 Word 内部的格式化文本块边界）
- * 用于解决 getTextRanges 无法按格式拆分文本的问题
- *
- * @param {string} ooxmlString - paragraph.getOoxml() 返回的 OOXML 字符串
- * @returns {Array|null} - runs 数组（含 text 和 rStyle），解析失败时返回 null
- */
-function parseRunsFromOoxml(ooxmlString) {
-  try {
-    const parser = new DOMParser();
-    const xmlDoc = parser.parseFromString(ooxmlString, "application/xml");
-
-    // 找到 <w:p> 段落元素
-    const pElements = xmlDoc.getElementsByTagNameNS(NS_W, "p");
-    if (pElements.length === 0) return null;
-    const paragraphEl = pElements[0];
-
-    // === 解析主题字体映射 ===
-    const NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main";
-    const themeFonts = { majorLatin: "", majorEastAsia: "", minorLatin: "", minorEastAsia: "" };
-    try {
-      const themeElements = xmlDoc.getElementsByTagNameNS(NS_A, "theme");
-      if (themeElements.length > 0) {
-        const fontScheme = themeElements[0].getElementsByTagNameNS(NS_A, "fontScheme")[0];
-        if (fontScheme) {
-          const majorFont = fontScheme.getElementsByTagNameNS(NS_A, "majorFont")[0];
-          if (majorFont) {
-            const latin = majorFont.getElementsByTagNameNS(NS_A, "latin")[0];
-            if (latin) themeFonts.majorLatin = latin.getAttribute("typeface") || "";
-            const ea = majorFont.getElementsByTagNameNS(NS_A, "ea")[0];
-            if (ea) themeFonts.majorEastAsia = ea.getAttribute("typeface") || "";
-          }
-          const minorFont = fontScheme.getElementsByTagNameNS(NS_A, "minorFont")[0];
-          if (minorFont) {
-            const latin = minorFont.getElementsByTagNameNS(NS_A, "latin")[0];
-            if (latin) themeFonts.minorLatin = latin.getAttribute("typeface") || "";
-            const ea = minorFont.getElementsByTagNameNS(NS_A, "ea")[0];
-            if (ea) themeFonts.minorEastAsia = ea.getAttribute("typeface") || "";
+async function readFormattedParagraphs(context, paragraphs, includeUnderlineColor) {
+  const result = new Map();
+  const font = Object.fromEntries(getFontReadProperties(includeUnderlineColor).split(",").map(key => [key, true]));
+  // One wildcard match per character gives the effective font, including
+  // styles applied by Word. Batch the loads, never sync once per character.
+  const queryRanges = [
+    para => para.search("?", { matchWildcards: true }),
+    // Some hosts omit whitespace or symbols from wildcard results. Splitting
+    // on the paragraph's characters retains the delimiters and their fonts.
+    para => para.split([...new Set(para.text)], false, false),
+    para => para.getTextRanges(["\t", "\n"], false),
+  ];
+  async function loadBatch(batch, method = 0) {
+    const pending = [];
+    const retry = [];
+    for (const para of batch) {
+      const text = cleanText(para.text);
+      try {
+        const ranges = queryRanges[method](para);
+        ranges.load({ text: true, font });
+        pending.push({ para, ranges, text });
+      } catch {
+        retry.push(para);
+      }
+    }
+    if (pending.length) {
+      try {
+        await context.sync();
+        for (const { para, ranges, text } of pending) {
+          try {
+            const runs = runsFromWordRanges(ranges, text, includeUnderlineColor);
+            if (runs) result.set(para, runs);
+            else retry.push(para);
+          } catch {
+            retry.push(para);
           }
         }
-      }
-    } catch (e) {}
-
-    /**
-     * 解析主题字体引用为具体字体名
-     */
-    function resolveThemeFont(themeRef) {
-      if (!themeRef) return "";
-      const map = {
-        majorHAnsi: themeFonts.majorLatin,
-        majorAscii: themeFonts.majorLatin,
-        majorEastAsia: themeFonts.majorEastAsia,
-        minorHAnsi: themeFonts.minorLatin,
-        minorAscii: themeFonts.minorLatin,
-        minorEastAsia: themeFonts.minorEastAsia,
-      };
-      return map[themeRef] || "";
-    }
-
-    // === 构建样式继承链：docDefaults → 段落样式的 rPr → run 自身 rPr ===
-
-    /**
-     * 从 rPr 元素提取格式属性为对象
-     * 同时处理直接字体名和主题字体引用
-     */
-    function extractRprProps(rPr) {
-      if (!rPr) return {};
-      const props = {};
-
-      const rFonts = rPr.getElementsByTagNameNS(NS_W, "rFonts")[0];
-      if (rFonts) {
-        // 直接字体名
-        const directAscii = getWAttr(rFonts, "ascii");
-        const directEastAsia = getWAttr(rFonts, "eastAsia");
-        const directHAnsi = getWAttr(rFonts, "hAnsi");
-        const directCs = getWAttr(rFonts, "cs");
-
-        // 主题字体引用
-        const themeAscii = getWAttr(rFonts, "asciiTheme");
-        const themeEastAsia = getWAttr(rFonts, "eastAsiaTheme");
-        const themeHAnsi = getWAttr(rFonts, "hAnsiTheme");
-        const themeCs = getWAttr(rFonts, "cstheme");
-
-        // 直接字体名优先，否则从主题解析
-        props.fontAscii = directAscii || resolveThemeFont(themeAscii) || "";
-        props.fontEastAsia = directEastAsia || resolveThemeFont(themeEastAsia) || "";
-        props.fontHAnsi = directHAnsi || resolveThemeFont(themeHAnsi) || "";
-        props.fontCs = directCs || resolveThemeFont(themeCs) || "";
-      }
-
-      const sz = rPr.getElementsByTagNameNS(NS_W, "sz")[0];
-      if (sz) {
-        const val = getWAttr(sz, "val");
-        if (val) props.fontSize = parseInt(val, 10) / 2;
-      }
-      if (!props.fontSize) {
-        const szCs = rPr.getElementsByTagNameNS(NS_W, "szCs")[0];
-        if (szCs) {
-          const val = getWAttr(szCs, "val");
-          if (val) props.fontSize = parseInt(val, 10) / 2;
-        }
-      }
-
-      const bEl = rPr.getElementsByTagNameNS(NS_W, "b")[0];
-      if (bEl) {
-        const val = getWAttr(bEl, "val");
-        props.bold = val !== "0" && val !== "false";
-      }
-
-      const iEl = rPr.getElementsByTagNameNS(NS_W, "i")[0];
-      if (iEl) {
-        const val = getWAttr(iEl, "val");
-        props.italic = val !== "0" && val !== "false";
-      }
-
-      const uEl = rPr.getElementsByTagNameNS(NS_W, "u")[0];
-      if (uEl) {
-        const uVal = getWAttr(uEl, "val");
-        const uMap = {
-          single: 1,
-          double: 3,
-          dotted: 4,
-          thick: 6,
-          dottedHeavy: 7,
-          wave: 11,
-          wavyHeavy: 27,
-        };
-        props.underline = uMap[uVal] || (uVal && uVal !== "none" ? 1 : 0);
-        const uColor = getWAttr(uEl, "color");
-        if (uColor && uColor !== "auto") props.underlineColor = "#" + uColor;
-      }
-
-      const colorEl = rPr.getElementsByTagNameNS(NS_W, "color")[0];
-      if (colorEl) {
-        const colorVal = getWAttr(colorEl, "val");
-        if (colorVal && colorVal !== "auto") props.color = "#" + colorVal;
-      }
-
-      const hlEl = rPr.getElementsByTagNameNS(NS_W, "highlight")[0];
-      if (hlEl) {
-        const hlVal = getWAttr(hlEl, "val");
-        const hlMap = {
-          black: 1,
-          blue: 2,
-          cyan: 3,
-          green: 4,
-          magenta: 5,
-          red: 6,
-          yellow: 7,
-          darkBlue: 9,
-          teal: 10,
-          darkGreen: 11,
-          darkMagenta: 12,
-          darkRed: 13,
-          darkYellow: 14,
-          darkGray: 15,
-          lightGray: 16,
-        };
-        props.highlight = hlMap[hlVal] || 0;
-      }
-
-      const strikeEl = rPr.getElementsByTagNameNS(NS_W, "strike")[0];
-      if (strikeEl) {
-        const val = getWAttr(strikeEl, "val");
-        props.strikethrough = val !== "0" && val !== "false";
-      }
-
-      const vertAlignEl = rPr.getElementsByTagNameNS(NS_W, "vertAlign")[0];
-      if (vertAlignEl) {
-        const val = getWAttr(vertAlignEl, "val");
-        if (val === "superscript") props.superscript = true;
-        if (val === "subscript") props.subscript = true;
-      }
-
-      return props;
-    }
-
-    // 1. 从 <w:docDefaults> 提取默认 run 属性
-    let defaultProps = {};
-    try {
-      const docDefaults = xmlDoc.getElementsByTagNameNS(NS_W, "docDefaults")[0];
-      if (docDefaults) {
-        const rPrDefault = docDefaults.getElementsByTagNameNS(NS_W, "rPrDefault")[0];
-        if (rPrDefault) {
-          const rPr = rPrDefault.getElementsByTagNameNS(NS_W, "rPr")[0];
-          defaultProps = extractRprProps(rPr);
-        }
-      }
-    } catch (e) {}
-
-    // 2. 获取段落应用的样式名，从 <w:styles> 中找到该样式的 rPr
-    let styleProps = {};
-    try {
-      const pPr = paragraphEl.getElementsByTagNameNS(NS_W, "pPr")[0];
-      if (pPr) {
-        // 段落样式名
-        const pStyleEl = pPr.getElementsByTagNameNS(NS_W, "pStyle")[0];
-        const paraStyleId = pStyleEl ? getWAttr(pStyleEl, "val") : "";
-
-        // 段落自身 pPr 里的 rPr（段落级默认 run 格式）
-        const pPrRpr = pPr.getElementsByTagNameNS(NS_W, "rPr")[0];
-        if (pPrRpr) {
-          styleProps = { ...styleProps, ...extractRprProps(pPrRpr) };
-        }
-
-        // 从 <w:styles> 中查找样式定义
-        if (paraStyleId) {
-          const stylesEl = xmlDoc.getElementsByTagNameNS(NS_W, "styles")[0];
-          if (stylesEl) {
-            const styleEls = stylesEl.getElementsByTagNameNS(NS_W, "style");
-            for (let s = 0; s < styleEls.length; s++) {
-              const sId = getWAttr(styleEls[s], "styleId");
-              if (sId === paraStyleId) {
-                // 样式中的 rPr
-                const sRpr = styleEls[s].getElementsByTagNameNS(NS_W, "rPr")[0];
-                if (sRpr) {
-                  // 样式定义的优先级低于段落 pPr 中的 rPr，先设置样式，再覆盖
-                  const sProps = extractRprProps(sRpr);
-                  styleProps = { ...sProps, ...styleProps };
-                }
-
-                // 如果样式有 basedOn，递归查找父样式
-                const basedOnEl = styleEls[s].getElementsByTagNameNS(NS_W, "basedOn")[0];
-                if (basedOnEl) {
-                  const baseId = getWAttr(basedOnEl, "val");
-                  if (baseId) {
-                    for (let b = 0; b < styleEls.length; b++) {
-                      if (getWAttr(styleEls[b], "styleId") === baseId) {
-                        const baseRpr = styleEls[b].getElementsByTagNameNS(NS_W, "rPr")[0];
-                        if (baseRpr) {
-                          const baseProps = extractRprProps(baseRpr);
-                          // 父样式优先级最低
-                          styleProps = { ...baseProps, ...styleProps };
-                        }
-                        break;
-                      }
-                    }
-                  }
-                }
-                break;
-              }
-            }
-          }
-        }
-      }
-    } catch (e) {}
-
-    // 3. 合并继承链：docDefaults → 样式 → (run自身在processRunElement中覆盖)
-    const inheritedProps = { ...defaultProps, ...styleProps };
-
-    const runs = [];
-
-    function pushNormalizedRun(run) {
-      const normalized = normalizeParsedRun(run);
-      if (!normalized || !normalized.text) {
-        return;
-      }
-      runs.push(normalized);
-    }
-
-    function processMathElement(mathElement) {
-      if (!mathElement) return;
-      const mTextElements = mathElement.getElementsByTagNameNS(NS_M, "t");
-      let rawMathText = "";
-      for (let i = 0; i < mTextElements.length; i++) {
-        rawMathText += mTextElements[i].textContent || "";
-      }
-      rawMathText = cleanCellText(rawMathText);
-      if (!rawMathText) return;
-
-      const latexText = normalizeFormulaTextToLatex(rawMathText) || rawMathText;
-      pushNormalizedRun({
-        text: latexText,
-        rStyle: makeRStyle(
-          "Cambria Math",
-          12,
-          false,
-          true,
-          0,
-          "#000000",
-          "#000000",
-          0,
-          false,
-          false,
-          false
-        ),
-        isFormula: true,
-        formulaFormat: "latex",
-      });
-    }
-
-    // 遍历段落的子节点，处理 w:r 和 w:hyperlink 中的 w:r
-    function processRunElement(wRun) {
-      let text = "";
-      // 收集 <w:t> 文本
-      const tElements = wRun.getElementsByTagNameNS(NS_W, "t");
-      for (let j = 0; j < tElements.length; j++) {
-        text += tElements[j].textContent || "";
-      }
-      // 收集 <m:t> 文本（公式 OMML）
-      const mTextElements = wRun.getElementsByTagNameNS(NS_M, "t");
-      for (let j = 0; j < mTextElements.length; j++) {
-        text += mTextElements[j].textContent || "";
-      }
-      // 收集 <w:tab> 制表符
-      const tabElements = wRun.getElementsByTagNameNS(NS_W, "tab");
-      if (tabElements.length > 0) {
-        text += "\t";
-      }
-
-      // 清理文本
-      text = text.replace(/[\r\n\f\u0007]+$/g, "");
-      if (!text) return;
-
-      // 读取 run 自身格式属性
-      const rPr = wRun.getElementsByTagNameNS(NS_W, "rPr")[0];
-      const runProps = extractRprProps(rPr);
-
-      // 合并：继承属性 → run 自身属性（run 自身优先）
-      const merged = { ...inheritedProps, ...runProps };
-
-      // 获取不同脚本的字体
-      const fontAscii = merged.fontAscii || merged.fontHAnsi || "";
-      const fontEastAsia = merged.fontEastAsia || "";
-      const fontCs = merged.fontCs || "";
-      const baseFontProps = {
-        fontSize: merged.fontSize || 12,
-        bold: !!merged.bold,
-        italic: !!merged.italic,
-        underline: merged.underline || 0,
-        underlineColor: merged.underlineColor || "#000000",
-        color: merged.color || "#000000",
-        highlight: merged.highlight || 0,
-        strikethrough: !!merged.strikethrough,
-        superscript: !!merged.superscript,
-        subscript: !!merged.subscript,
-      };
-
-      // 如果中英文字体不同且文本包含混合脚本，按脚本拆分 run
-      if (fontAscii && fontEastAsia && fontAscii !== fontEastAsia) {
-        const segments = splitByScript(text, fontAscii, fontEastAsia);
-        for (const seg of segments) {
-          pushNormalizedRun({
-            text: seg.text,
-            rStyle: makeRStyle(
-              seg.font,
-              baseFontProps.fontSize,
-              baseFontProps.bold,
-              baseFontProps.italic,
-              baseFontProps.underline,
-              baseFontProps.underlineColor,
-              baseFontProps.color,
-              baseFontProps.highlight,
-              baseFontProps.strikethrough,
-              baseFontProps.superscript,
-              baseFontProps.subscript
-            ),
-          });
-        }
-      } else {
-        // 字体相同或只有一种，直接使用
-        const fontName = fontAscii || fontEastAsia || fontCs || "";
-        pushNormalizedRun({
-          text,
-          rStyle: makeRStyle(
-            fontName,
-            baseFontProps.fontSize,
-            baseFontProps.bold,
-            baseFontProps.italic,
-            baseFontProps.underline,
-            baseFontProps.underlineColor,
-            baseFontProps.color,
-            baseFontProps.highlight,
-            baseFontProps.strikethrough,
-            baseFontProps.superscript,
-            baseFontProps.subscript
-          ),
-        });
-      }
-    }
-
-    // 遍历段落子节点
-    for (let i = 0; i < paragraphEl.childNodes.length; i++) {
-      const child = paragraphEl.childNodes[i];
-      if (!child.localName) continue;
-
-      if (child.localName === "r" && child.namespaceURI === NS_W) {
-        processRunElement(child);
-      } else if (
-        (child.localName === "oMath" || child.localName === "oMathPara") &&
-        child.namespaceURI === NS_M
-      ) {
-        processMathElement(child);
-      } else if (child.localName === "hyperlink") {
-        // 超链接内也包含 w:r
-        const innerRuns = child.getElementsByTagNameNS(NS_W, "r");
-        for (let j = 0; j < innerRuns.length; j++) {
-          processRunElement(innerRuns[j]);
-        }
-      }
-    }
-
-    // 合并相邻相同格式的 runs
-    if (runs.length > 1) {
-      const merged = [runs[0]];
-      for (let i = 1; i < runs.length; i++) {
-        const prev = merged[merged.length - 1];
-        const curr = runs[i];
-        if (
-          JSON.stringify(prev.rStyle) === JSON.stringify(curr.rStyle) &&
-          prev.isFormula === curr.isFormula &&
-          prev.formulaFormat === curr.formulaFormat
-        ) {
-          prev.text += curr.text;
+      } catch {
+        // A rejected request can invalidate other objects in the same batch.
+        // Split it to isolate the host limitation to the affected paragraph.
+        const unresolved = pending.map(item => item.para);
+        if (unresolved.length > 1) {
+          const split = Math.ceil(unresolved.length / 2);
+          await loadBatch(unresolved.slice(0, split), method);
+          await loadBatch(unresolved.slice(split), method);
         } else {
-          merged.push(curr);
+          retry.push(...unresolved);
         }
       }
-      const inheritedFont =
-        inheritedProps.fontAscii ||
-        inheritedProps.fontHAnsi ||
-        inheritedProps.fontEastAsia ||
-        inheritedProps.fontCs ||
-        "";
-      return merged.length > 0 ? ensureRunsHaveFontName(merged, inheritedFont) : null;
     }
-
-    const inheritedFont =
-      inheritedProps.fontAscii ||
-      inheritedProps.fontHAnsi ||
-      inheritedProps.fontEastAsia ||
-      inheritedProps.fontCs ||
-      "";
-    return runs.length > 0 ? ensureRunsHaveFontName(runs, inheritedFont) : null;
-  } catch (e) {
-    return null;
+    if (!retry.length) return;
+    if (method + 1 < queryRanges.length) {
+      await loadBatch(retry, method + 1);
+    } else {
+      // Word didn't return an exact range. Keep text searchable, without
+      // fabricating a font, a 12 pt size or a non-bold match.
+      for (const para of retry) result.set(para, [{ text: cleanText(para.text) }]);
+    }
   }
-}
 
-async function readTableRowDimensions(context, table) {
-  const heights = table.rows.items.map(row => {
-    const height = Number(row.preferredHeight);
-    return Number.isFinite(height) && height >= 0 && height < 9999999 ? height : 0;
-  });
-  const rules = heights.map(height => height > 0 ? 1 : 0);
-  // preferredHeight alone cannot distinguish a minimum height from an exact
-  // height. Preserve the rule from OOXML, including auto rows, when available.
-  try {
-    const xml = table.getRange('Whole').getOoxml();
-    await context.sync();
-    const document = new DOMParser().parseFromString(xml.value, 'application/xml');
-    const namespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-    const tableNode = document.getElementsByTagNameNS(namespace, 'tbl')[0];
-    const rows = Array.from(tableNode.children).filter(node => node.localName === 'tr');
-    rows.forEach((row, index) => {
-      if (index >= heights.length) return;
-      const properties = Array.from(row.children).find(node => node.localName === 'trPr');
-      const height = properties && Array.from(properties.children).find(node => node.localName === 'trHeight');
-      if (!height) return;
-      const value = Number(height.getAttributeNS(namespace, 'val')) / 20;
-      if (Number.isFinite(value) && value >= 0) heights[index] = value;
-      const rule = height.getAttributeNS(namespace, 'hRule');
-      rules[index] = rule === 'exact' ? 2 : rule === 'auto' ? 0 : 1;
-    });
-  } catch (error) {
-    // Older hosts still expose preferredHeight; the minimum-height semantics
-    // of that API are retained when OOXML is unavailable.
+  let batch = [];
+  let length = 0;
+  for (const paragraph of paragraphs) {
+    const text = cleanText(paragraph.text);
+    if (!text) continue;
+    if (batch.length && (length + text.length > 2048 || batch.length >= 32)) {
+      await loadBatch(batch);
+      batch = [];
+      length = 0;
+    }
+    batch.push(paragraph);
+    length += text.length;
   }
-  return heights.some(height => height > 0) ? { rowHeights: heights, rowHeightRules: rules } : {};
+  if (batch.length) await loadBatch(batch);
+  return result;
 }
 
 // ============== 解析函数 ==============
@@ -2115,7 +1665,6 @@ async function readTableRowDimensions(context, table) {
  */
 async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex) {
   const includeUnderlineColor = supportsRequirementSet("WordApiDesktop", "1.3");
-  const fontReadProperties = getFontReadProperties(includeUnderlineColor);
   try {
     return await Word.run(async (context) => {
       await ensureAllParagraphsHaveHiddenBookmarks(context);
@@ -2234,7 +1783,6 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
               row.cells.load("items");
             }
             await context.sync();
-            Object.assign(tableData, await readTableRowDimensions(context, table));
             const tablePages = await loadParagraphPageRanges(context, [table], "Whole");
             Object.assign(tableData, tablePages.get(table) || {});
 
@@ -2263,13 +1811,14 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
             for (const row of tableRows.items) {
               for (const cell of row.cells.items) {
                 for (const para of cell.body.paragraphs.items) {
-                  para.load(
-                    "text,alignment,lineSpacing,firstLineIndent,leftIndent,rightIndent,spaceBefore,spaceAfter"
-                  );
+                  loadTableParagraph(para);
                 }
               }
             }
             await context.sync();
+
+            const { dimensions, runsByParagraph } = await readTableFormatting(context, table, includeUnderlineColor);
+            Object.assign(tableData, dimensions);
 
             // 解析单元格
             let tableParaCursor = tpr.start;
@@ -2284,81 +1833,15 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
 
                 const paragraphsData = [];
                 for (const para of cellParas.items) {
-                  const paraText = cleanText(para.text || "");
                   const cellParaIndex = tableParaCursor++;
                   const cellParaID = cellParaIndex <= tpr.end
                     ? getRangeParaIDByDocIndex(cellParaIndex)
                     : null;
 
-                  const cellRuns = [];
-                  if (paraText) {
-                    const inlineRanges = para.getTextRanges(["\t", "\n"], true);
-                    inlineRanges.load("items");
-                    await context.sync();
-
-                    for (const ir of inlineRanges.items) {
-                      ir.load("text");
-                      ir.font.load(
-                        "name,size,bold,italic,underline,color,highlightColor,strikeThrough,superscript,subscript"
-                      );
-                    }
-                    await context.sync();
-
-                    let lastFmtKey = null;
-                    let curRun = null;
-                    for (const ir of inlineRanges.items) {
-                      const t = ir.text || "";
-                      if (!t || t.match(/^[\r\n\u0007]$/)) continue;
-                      const font = ir.font;
-                      const fmtKey = `${font.name}_${font.size}_${font.bold}_${font.italic}_${font.color}_${font.highlightColor}`;
-                      if (fmtKey === lastFmtKey && curRun) {
-                        curRun.text += t;
-                      } else {
-                        if (curRun && curRun.text) {
-                          const normalizedRun = normalizeParsedRun(curRun);
-                          if (normalizedRun && normalizedRun.text) {
-                            cellRuns.push(normalizedRun);
-                          }
-                        }
-                        curRun = {
-                          text: t,
-                          rStyle: makeRStyle(
-                            font.name || "",
-                            font.size || 12,
-                            font.bold === true,
-                            font.italic === true,
-                            getUnderlineValue(font.underline),
-                            "#000000",
-                            font.color || "#000000",
-                            getHighlightValue(font.highlightColor),
-                            font.strikeThrough === true,
-                            font.superscript === true,
-                            font.subscript === true
-                          ),
-                        };
-                        lastFmtKey = fmtKey;
-                      }
-                    }
-                    if (curRun && curRun.text) {
-                      const normalizedRun = normalizeParsedRun(curRun);
-                      if (normalizedRun && normalizedRun.text) {
-                        cellRuns.push(normalizedRun);
-                      }
-                    }
-                  }
-
+                  const cellRuns = runsByParagraph.get(para) || [];
                   ensureRunsHaveFontName(cellRuns, documentFallbackFontName);
                   paragraphsData.push({
-                    pStyle: makePStyle(
-                      getAlignmentName(para.alignment),
-                      para.lineSpacing || 0,
-                      para.leftIndent || 0,
-                      para.rightIndent || 0,
-                      para.firstLineIndent || 0,
-                      para.spaceBefore || 0,
-                      para.spaceAfter || 0,
-                      ""
-                    ),
+                    pStyle: readParagraphPStyle(para),
                     runs: cellRuns,
                     paraIndex: cellParaIndex,
                     paraID: cellParaID,
@@ -2384,6 +1867,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
           }
         }
 
+        const remaining = [];
         let nextTable = 0;
         for (let idx = startParaIndex; idx <= endParaIndex; idx++) {
           const table = rangeResult.tables[nextTable];
@@ -2392,6 +1876,12 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
             nextTable++;
             continue;
           }
+          remaining.push(idx);
+        }
+        const runsByParagraph = await readFormattedParagraphs(
+          context, remaining.map(idx => allParas.items[idx]), includeUnderlineColor
+        );
+        for (const idx of remaining) {
           const para = allParas.items[idx];
           const paraID = getRangeParaIDByDocIndex(idx);
           const inTable = para.tableNestingLevel > 0;
@@ -2412,83 +1902,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
             continue;
           }
 
-          // 解析 runs（OOXML 优先）
-          let runs = null;
-          try {
-            const ooxmlResult = para.getOoxml();
-            await context.sync();
-            runs = parseRunsFromOoxml(ooxmlResult.value);
-            // A cell's OOXML may include the surrounding table. In that case
-            // use only the text ranges of the requested paragraph.
-            if (inTable && runs?.map(run => run.text).join("") !== paraText) runs = null;
-          } catch (e) {}
-
-          if (!runs) {
-            runs = [];
-            const inlineRanges = para.getTextRanges(["\t", "\n"], true);
-            inlineRanges.load("items");
-            await context.sync();
-            for (const ir of inlineRanges.items) {
-              ir.load("text");
-              ir.font.load(fontReadProperties);
-            }
-            await context.sync();
-            let lastFormatKey = null;
-            let currentRun = null;
-            for (const ir of inlineRanges.items) {
-              const t = ir.text || "";
-              if (!t || t.match(/^[\r\n\f\u0007]+$/)) continue;
-              const font = ir.font;
-              const formatKey = [
-                font.name,
-                font.size,
-                font.bold,
-                font.italic,
-                font.underline,
-                font.color,
-                font.highlightColor,
-                font.strikeThrough,
-                font.superscript,
-                font.subscript,
-              ].join("|");
-              if (formatKey === lastFormatKey && currentRun) {
-                currentRun.text += t;
-              } else {
-                if (currentRun && currentRun.text) {
-                  const normalizedRun = normalizeParsedRun(currentRun);
-                  if (normalizedRun && normalizedRun.text) {
-                    runs.push(normalizedRun);
-                  }
-                }
-                currentRun = {
-                  text: t,
-                  rStyle: makeRStyle(
-                    font.name || "",
-                    font.size || 12,
-                    font.bold === true,
-                    font.italic === true,
-                    getUnderlineValue(font.underline),
-                    getLoadedUnderlineColor(font, includeUnderlineColor),
-                    font.color || "#000000",
-                    getHighlightValue(font.highlightColor),
-                    font.strikeThrough === true,
-                    font.superscript === true,
-                    font.subscript === true
-                  ),
-                };
-                lastFormatKey = formatKey;
-              }
-            }
-            if (currentRun && currentRun.text) {
-              const normalizedRun = normalizeParsedRun(currentRun);
-              if (normalizedRun && normalizedRun.text) {
-                runs.push(normalizedRun);
-              }
-            }
-          }
-
-          if (inTable && !runs.length && paraText) runs.push({ text: paraText, rStyle: [...DEFAULT_RSTYLE] });
-
+          const runs = runsByParagraph.get(para) || [];
           await appendParagraphInlinePictureRuns(runs, para, context);
           ensureRunsHaveFontName(runs, documentFallbackFontName);
 
@@ -2573,7 +1987,6 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
             tStyle: [getAlignmentName(table.alignment)],
           };
 
-          Object.assign(tableData, await readTableRowDimensions(context, table));
           const tablePages = await loadParagraphPageRanges(context, [table], "Whole");
           Object.assign(tableData, tablePages.get(table) || {});
 
@@ -2593,15 +2006,14 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
             for (const cell of row.cells.items) {
               const cellParas = cell.body.paragraphs;
               for (const para of cellParas.items) {
-                para.load(
-                  "text,alignment,lineSpacing,firstLineIndent,leftIndent,rightIndent,spaceBefore,spaceAfter,style,lineUnitBefore,lineUnitAfter"
-                );
-                const runs = para.getTextRanges([" "], false);
-                runs.load("items");
+                loadTableParagraph(para);
               }
             }
           }
           await context.sync();
+
+          const { dimensions, runsByParagraph } = await readTableFormatting(context, table, includeUnderlineColor);
+          Object.assign(tableData, dimensions);
 
           // 捕获列宽（从第一行的单元格获取）
           try {
@@ -2627,127 +2039,14 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
               // 解析单元格段落和 runs
               const paragraphsData = [];
               for (const para of cellParas.items) {
-                const paraText = cleanText(para.text || "");
-                if (!paraText) {
-                  paragraphsData.push({
-                    pStyle: makePStyle(
-                      getAlignmentName(para.alignment),
-                      para.lineSpacing || 0,
-                      para.leftIndent || 0,
-                      para.rightIndent || 0,
-                      para.firstLineIndent || 0,
-                      para.spaceBefore || 0,
-                      para.spaceAfter || 0,
-                      ""
-                    ),
-                    runs: [],
-                  });
-                  continue;
-                }
-
-                // 加载 runs
-                const inlineRanges = para.getTextRanges(["\t", "\n"], true);
-                inlineRanges.load("items");
-                await context.sync();
-
-                for (const ir of inlineRanges.items) {
-                  ir.load("text");
-                  ir.font.load(
-                    "name,size,bold,italic,underline,color,highlightColor,strikeThrough,superscript,subscript"
-                  );
-                }
-                await context.sync();
-
-                const runs = [];
-                let lastFormatKey = null;
-                let currentRun = null;
-
-                for (const ir of inlineRanges.items) {
-                  const t = ir.text || "";
-                  if (!t || t.match(/^[\r\n\u0007]$/)) continue;
-
-                  const font = ir.font;
-                  const formatKey = `${font.name}_${font.size}_${font.bold}_${font.italic}_${font.color}_${font.highlightColor}`;
-
-                  if (formatKey === lastFormatKey && currentRun) {
-                    currentRun.text += t;
-                  } else {
-                    if (currentRun && currentRun.text) {
-                      const normalizedRun = normalizeParsedRun(currentRun);
-                      if (normalizedRun && normalizedRun.text) {
-                        runs.push(normalizedRun);
-                      }
-                    }
-                    currentRun = {
-                      text: t,
-                      rStyle: makeRStyle(
-                        font.name || "",
-                        font.size || 12,
-                        font.bold === true,
-                        font.italic === true,
-                        getUnderlineValue(font.underline),
-                        "#000000",
-                        font.color || "#000000",
-                        getHighlightValue(font.highlightColor),
-                        font.strikeThrough === true,
-                        font.superscript === true,
-                        font.subscript === true
-                      ),
-                    };
-                    lastFormatKey = formatKey;
-                  }
-                }
-                if (currentRun && currentRun.text) {
-                  const normalizedRun = normalizeParsedRun(currentRun);
-                  if (normalizedRun && normalizedRun.text) {
-                    runs.push(normalizedRun);
-                  }
-                }
-
+                const runs = runsByParagraph.get(para) || [];
                 ensureRunsHaveFontName(runs, documentFallbackFontName);
-                if (runs.length > 0) {
-                  paragraphsData.push({
-                    text: paraText,
-                    pStyle: makePStyle(
-                      getAlignmentName(para.alignment),
-                      para.lineSpacing || 0,
-                      para.leftIndent || 0,
-                      para.rightIndent || 0,
-                      para.firstLineIndent || 0,
-                      para.spaceBefore || 0,
-                      para.spaceAfter || 0,
-                      ""
-                    ),
-                    runs: runs,
-                  });
-                }
+                paragraphsData.push({ pStyle: readParagraphPStyle(para), runs });
               }
 
               // 获取单元格级别字体信息作为 rStyle（取第一个段落的字体）
-              let cellRStyle = undefined;
-              try {
-                if (cellParas.items.length > 0) {
-                  const firstPara = cellParas.items[0];
-                  const pFont = firstPara.font;
-                  pFont.load(
-                    "name,size,bold,italic,underline,color,highlightColor,strikeThrough,superscript,subscript"
-                  );
-                  await context.sync();
-                  cellRStyle = makeRStyle(
-                    pFont.name || "",
-                    pFont.size || 12,
-                    pFont.bold === true,
-                    pFont.italic === true,
-                    getUnderlineValue(pFont.underline),
-                    "#000000",
-                    pFont.color || "#000000",
-                    getHighlightValue(pFont.highlightColor),
-                    pFont.strikeThrough === true,
-                    pFont.superscript === true,
-                    pFont.subscript === true
-                  );
-                }
-              } catch (e) {}
+              const cellFont = cellParas.items[0]?.font;
+              const cellRStyle = cellFont ? readFontStyle(cellFont, false) : undefined;
 
               rowData.push({
                 text: cellText,
@@ -2853,6 +2152,10 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
           }
         }
 
+        const selected = bodyParas.items.filter((para, index) =>
+          !para.tableNestingLevel && (!inSelectionSet || inSelectionSet.has(index))
+        );
+        const runsByParagraph = await readFormattedParagraphs(context, selected, includeUnderlineColor);
         for (let _paraIdx = 0; _paraIdx < bodyParas.items.length; _paraIdx++) {
           // 选区模式：跳过不在选区内的段落
           if (inSelectionSet && !inSelectionSet.has(_paraIdx)) continue;
@@ -2889,172 +2192,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
             continue;
           }
 
-          let styleName = "";
-          try {
-            styleName = para.style || "";
-          } catch (e) {}
-
-          // === 优先使用 OOXML 解析 runs（精确获取 Word 内部 run 边界）===
-          let runs = null;
-          try {
-            const ooxmlResult = para.getOoxml();
-            await context.sync();
-            const ooxmlRuns = parseRunsFromOoxml(ooxmlResult.value);
-            if (ooxmlRuns && ooxmlRuns.length > 0) {
-              runs = ooxmlRuns;
-
-              // 如果仍有 run 字体为空，用 Office.js API 按字符偏移获取实际字体
-              const hasEmptyFont = runs.some((r) => !r.rStyle[RSTYLE.FONT_NAME]);
-              if (hasEmptyFont) {
-                try {
-                  // 获取段落中每个 run 对应的文本范围及其字体
-                  const paraRange = para.getRange("Whole");
-                  // 用每个 run 的文本去 search 定位
-                  let charOffset = 0;
-                  for (const run of runs) {
-                    if (run.rStyle[RSTYLE.FONT_NAME]) {
-                      charOffset += run.text.length;
-                      continue;
-                    }
-                    // 尝试通过 search 找到文本并读取字体
-                    try {
-                      const searchResults = para.search(run.text, {
-                        matchCase: true,
-                        matchWholeWord: false,
-                      });
-                      searchResults.load("items");
-                      await context.sync();
-                      if (searchResults.items.length > 0) {
-                        const matchItem = searchResults.items[0];
-                        matchItem.font.load("name");
-                        await context.sync();
-                        if (matchItem.font.name) {
-                          run.rStyle[RSTYLE.FONT_NAME] = matchItem.font.name;
-                        }
-                      }
-                    } catch (searchErr) {
-                      // search 失败，尝试用段落级字体
-                    }
-                    charOffset += run.text.length;
-                  }
-
-                  // 仍然有空字体的 run，最后用段落级字体兜底
-                  const stillEmpty = runs.filter((r) => !r.rStyle[RSTYLE.FONT_NAME]);
-                  if (stillEmpty.length > 0) {
-                    const paraFont = para.font;
-                    paraFont.load("name");
-                    await context.sync();
-                    if (paraFont.name) {
-                      for (const run of stillEmpty) {
-                        run.rStyle[RSTYLE.FONT_NAME] = paraFont.name;
-                      }
-                    }
-                  }
-                } catch (fontFallbackErr) {}
-              }
-            }
-          } catch (e) {}
-
-          // === 降级方案：使用 getTextRanges 拆分 ===
-          if (!runs) {
-            runs = [];
-            const inlineRanges = para.getTextRanges(["\t", "\n"], true);
-            inlineRanges.load("items");
-            await context.sync();
-
-            for (const ir of inlineRanges.items) {
-              ir.load("text");
-              ir.font.load(fontReadProperties);
-            }
-            await context.sync();
-
-            let lastFormatKey = null;
-            let currentRun = null;
-
-            for (const ir of inlineRanges.items) {
-              const t = ir.text || "";
-              if (!t || t.match(/^[\r\n\f\u0007]+$/)) continue;
-
-              const font = ir.font;
-              const formatKey = [
-                font.name,
-                font.size,
-                font.bold,
-                font.italic,
-                font.underline,
-                font.color,
-                font.highlightColor,
-                font.strikeThrough,
-                font.superscript,
-                font.subscript,
-              ].join("|");
-
-              if (formatKey === lastFormatKey && currentRun) {
-                currentRun.text += t;
-              } else {
-                if (currentRun && currentRun.text) {
-                  const normalizedRun = normalizeParsedRun(currentRun);
-                  if (normalizedRun && normalizedRun.text) {
-                    runs.push(normalizedRun);
-                  }
-                }
-                currentRun = {
-                  text: t,
-                  rStyle: makeRStyle(
-                    font.name || "",
-                    font.size || 12,
-                    font.bold === true,
-                    font.italic === true,
-                    getUnderlineValue(font.underline),
-                    getLoadedUnderlineColor(font, includeUnderlineColor),
-                    font.color || "#000000",
-                    getHighlightValue(font.highlightColor),
-                    font.strikeThrough === true,
-                    font.superscript === true,
-                    font.subscript === true
-                  ),
-                };
-                lastFormatKey = formatKey;
-              }
-            }
-            if (currentRun && currentRun.text) {
-              const normalizedRun = normalizeParsedRun(currentRun);
-              if (normalizedRun && normalizedRun.text) {
-                runs.push(normalizedRun);
-              }
-            }
-
-            // 最终降级：整段作为一个 run
-            if (runs.length === 0 && paraText) {
-              const font = para.getRange().font;
-              font.load(fontReadProperties);
-              await context.sync();
-
-              const fallbackRun = normalizeParsedRun({
-                text: paraText,
-                rStyle: makeRStyle(
-                  font.name || "",
-                  font.size || 12,
-                  font.bold === true,
-                  font.italic === true,
-                  getUnderlineValue(font.underline),
-                  getLoadedUnderlineColor(font, includeUnderlineColor),
-                  font.color || "#000000",
-                  getHighlightValue(font.highlightColor),
-                  font.strikeThrough === true,
-                  font.superscript === true,
-                  font.subscript === true
-                ),
-              });
-              if (fallbackRun && fallbackRun.text) {
-                runs.push(fallbackRun);
-              }
-            }
-          }
-
-          if (!runs) {
-            runs = [];
-          }
+          const runs = runsByParagraph.get(para) || [];
           await appendParagraphInlinePictureRuns(runs, para, context);
           ensureRunsHaveFontName(runs, documentFallbackFontName);
 
@@ -4180,12 +3318,23 @@ async function copyDocxRange(startParaID, endParaID, insertID, isCurrent) {
         target = range.getRange('After');
       }
     }
+    const originalLocalIds = paragraphs.items.map(para => para.uniqueLocalId);
     const source = start.expandTo(end).getOoxml();
     await context.sync();
     if (!isCurrent()) return false;
     if (!source.value) throw new Error('无法读取源范围的原生格式。');
-    const { ooxml } = removeWenceParaIDBookmarksFromOoxml(source.value);
-    target.insertOoxml(ooxml, 'Replace');
+    // Pass Word's native clipboard payload straight back to Word. Never
+    // inspect it. Restore the original paragraph IDs via the bookmark API.
+    target.insertOoxml(source.value, 'Replace');
+    await context.sync();
+    const updated = body.paragraphs;
+    updated.load('items/uniqueLocalId');
+    await context.sync();
+    const byId = new Map(updated.items.map(para => [para.uniqueLocalId, para]));
+    for (let i = first; i <= last; i++) {
+      const original = byId.get(originalLocalIds[i]);
+      if (original) insertParagraphIDBookmark(original, ids[i]);
+    }
     await context.sync();
     return true;
   });

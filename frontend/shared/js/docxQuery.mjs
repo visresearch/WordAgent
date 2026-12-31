@@ -491,7 +491,7 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
    */
   function matchRunFilters(run, filters, styles) {
     const rs = styleValues(run.rStyle, styles);
-    if (typeof run.rStyle === "string" && !rs.length) return false;
+    if (!rs.length) return false;
     const textRegex = buildRegex(filters.regex, filters.regexFlags);
 
     for (const [key, expected] of Object.entries(filters)) {
@@ -516,21 +516,22 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
           }
           break;
         case "fontSize":
-          if (!matchNumber(rs[RSTYLE.FONT_SIZE] || 12, expected)) {
+          if (rs[RSTYLE.FONT_SIZE] == null || !matchNumber(rs[RSTYLE.FONT_SIZE], expected)) {
             return false;
           }
           break;
         case "bold":
-          if (!!rs[RSTYLE.BOLD] !== !!expected) {
+          if (rs[RSTYLE.BOLD] == null || !!rs[RSTYLE.BOLD] !== !!expected) {
             return false;
           }
           break;
         case "italic":
-          if (!!rs[RSTYLE.ITALIC] !== !!expected) {
+          if (rs[RSTYLE.ITALIC] == null || !!rs[RSTYLE.ITALIC] !== !!expected) {
             return false;
           }
           break;
         case "underline":
+          if (rs[RSTYLE.UNDERLINE] == null) return false;
           if (typeof expected === "boolean") {
             if (expected && !rs[RSTYLE.UNDERLINE]) {
               return false;
@@ -550,6 +551,7 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
           }
           break;
         case "highlight":
+          if (rs[RSTYLE.HIGHLIGHT] == null) return false;
           if (typeof expected === "boolean") {
             if (expected && !rs[RSTYLE.HIGHLIGHT]) {
               return false;
@@ -564,17 +566,17 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
           }
           break;
         case "strikethrough":
-          if (!!rs[RSTYLE.STRIKETHROUGH] !== !!expected) {
+          if (rs[RSTYLE.STRIKETHROUGH] == null || !!rs[RSTYLE.STRIKETHROUGH] !== !!expected) {
             return false;
           }
           break;
         case "superscript":
-          if (!!rs[RSTYLE.SUPERSCRIPT] !== !!expected) {
+          if (rs[RSTYLE.SUPERSCRIPT] == null || !!rs[RSTYLE.SUPERSCRIPT] !== !!expected) {
             return false;
           }
           break;
         case "subscript":
-          if (!!rs[RSTYLE.SUBSCRIPT] !== !!expected) {
+          if (rs[RSTYLE.SUBSCRIPT] == null || !!rs[RSTYLE.SUBSCRIPT] !== !!expected) {
             return false;
           }
           break;
@@ -602,6 +604,7 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
     if (typeof para.pStyle === "string" && !ps.length &&
         ("alignment" in filters || "styleName" in filters || "lineSpacing" in filters)) return false;
     const paraRegex = buildRegex(filters.regex, filters.regexFlags);
+    const runFilters = {};
 
     for (const [key, expected] of Object.entries(filters)) {
       switch (key) {
@@ -642,7 +645,7 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
             return false;
           }
           break;
-        // paragraph 级别忽略 run 专属 filter，但可以检查"段落中是否有符合条件的 run"
+        // 文本条件匹配整段，所有字符格式条件必须由同一个文本块满足。
         case "fontName":
         case "fontSize":
         case "bold":
@@ -652,20 +655,15 @@ export function createDocxQuery({ PSTYLE, RSTYLE, getRunText, normalizeParaId })
         case "highlight":
         case "strikethrough":
         case "superscript":
-        case "subscript": {
-          // 段落级搜索 run 样式：检测段落中是否有任意 run 匹配
-          const runs = para.runs || [];
-          const hasMatch = runs.some((run) => matchRunFilters(run, { [key]: expected }, styles));
-          if (!hasMatch) {
-            return false;
-          }
+        case "subscript":
+          runFilters[key] = expected;
           break;
-        }
         default:
           break;
       }
     }
-    return true;
+    return !Object.keys(runFilters).length ||
+      (para.runs || []).some(run => getRunText(run) && matchRunFilters(run, runFilters, styles));
   }
 
   /**

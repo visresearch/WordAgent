@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
+from uuid import UUID
 
 from langchain_core.tools import tool
 from langgraph.config import get_stream_writer
@@ -169,19 +171,18 @@ def _extract_pdf_text(file_path: Path) -> str:
         return f"[PDF text extraction failed: {exc}]"
 
 
-def _extract_docx_text(file_path: Path) -> str:
-    try:
-        import docx
+def _read_word_attachment(relative: Path) -> str:
+    """Only the active editor can interpret an uploaded document."""
+    from app.services.tools.callback import has_active_chat
+    from app.services.tools.document_tools.bridge import EditorRequest
 
-        doc = docx.Document(str(file_path))
-        lines = [p.text for p in doc.paragraphs]
-        for table in doc.tables:
-            for row in table.rows:
-                cells = [cell.text.strip() for cell in row.cells]
-                lines.append(" | ".join(cells))
-        return "\n".join(lines).strip()
-    except Exception as exc:
-        return f"[DOCX text extraction failed: {exc}]"
+    if relative.parent.as_posix() == "uploads" and relative.suffix.lower() == ".docx" and has_active_chat():
+        reply = EditorRequest().send("read_word_attachment", path=relative.as_posix(), timeout=60) or {}
+        if reply.get("success") and isinstance(reply.get("attachmentText"), str):
+            return reply["attachmentText"]
+        if reply.get("error"):
+            return f"Word editor could not read the attachment: {reply['error']}"
+    return "Open this file in Word or WPS and use read_document."
 
 
 def build_list_file(description: str):
@@ -245,8 +246,25 @@ def build_read_file(description: str):
                 }
             )
         raw_path, range_start, range_end = _parse_line_range(path, start_line, end_line)
-        file_path = _resolve_project_path(raw_path, must_exist=True)
+        file_path = _resolve_project_path(raw_path)
+        relative = file_path.relative_to(_project_root())
+        if (
+            len(relative.parts) == 3
+            and relative.parts[0] == "template"
+            and relative.name.lower() in {"document.json", "original.docx", "original.doc"}
+        ):
+            from app.services.documents.templates import read_snapshot
 
+            source = relative.with_name("document.json").as_posix()
+            try:
+                snapshot = read_snapshot(UUID(relative.parts[1]))
+            except (ValueError, OSError):
+                return f"{source} is unavailable or invalid. Recapture the template in Word or WPS."
+            text = json.dumps(snapshot, ensure_ascii=False, indent=2)
+            return f"[Template] {source}\n{_truncate_text(_format_with_line_numbers(text, range_start, range_end))}"
+
+        if not file_path.exists():
+            raise FileNotFoundError(f"Path does not exist: {file_path}")
         if not file_path.is_file():
             return f"Not a file: {_safe_relative(file_path)}"
 
@@ -260,9 +278,9 @@ def build_read_file(description: str):
             text = _extract_pdf_text(file_path)
             return f"[PDF] {_safe_relative(file_path)}\n{_truncate_text(_format_with_line_numbers(text, range_start, range_end))}"
 
-        if suffix == ".docx":
-            text = _extract_docx_text(file_path)
-            return f"[DOCX] {_safe_relative(file_path)}\n{_truncate_text(_format_with_line_numbers(text, range_start, range_end))}"
+        if suffix in {".doc", ".docx", ".docm", ".dot", ".dotx", ".dotm", ".wps", ".wpt"}:
+            text = _read_word_attachment(relative)
+            return f"[Word] {relative.as_posix()}\n{_truncate_text(_format_with_line_numbers(text, range_start, range_end))}"
 
         text = _read_text_with_fallback(file_path)
         formatted = _format_with_line_numbers(text, range_start, range_end)

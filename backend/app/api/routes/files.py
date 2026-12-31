@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from app.core.config import get_upload_dir, get_wence_project_dir
 from app.services.documents.image_storage import MAX_IMAGE_BYTES, save_image_bytes
+from app.services.documents.templates import is_template_image_path
 from app.services.documents.view import MAX_PDF_BYTES, ViewMode, render_document_view
 
 router = APIRouter()
@@ -203,22 +204,23 @@ async def delete_uploaded_file(file_id: str):
 @router.get("/file")
 async def get_uploaded_file(path: str = Query(..., description="Project-relative file path, e.g. uploads/xxx.png")):
     """读取 project 下的文件（用于 Office 插件拉取图片）。"""
-    raw = path.strip().lstrip("/")
+    raw = path.strip().replace("\\", "/").lstrip("/")
     if not raw:
         raise HTTPException(status_code=400, detail="path 不能为空")
 
-    # 仅允许 uploads/temp 目录下的文件
-    if not (raw.startswith("uploads/") or raw.startswith("temp/")):
+    relative = Path(raw)
+    if ".." in relative.parts or ":" in raw or "\x00" in raw:
+        raise HTTPException(status_code=403, detail="非法路径")
+    # 模板只公开归档图片，不开放整个模板目录。
+    template_image = is_template_image_path(relative)
+    if not template_image and not raw.startswith(("uploads/", "temp/")):
         raise HTTPException(status_code=403, detail="不允许访问该路径")
 
-    project_root = get_wence_project_dir().resolve()
-    target = (project_root / raw).resolve()
-    try:
-        target.relative_to(project_root)
-    except Exception:
+    target = get_wence_project_dir().resolve() / relative
+    if target.resolve() != target:
         raise HTTPException(status_code=403, detail="非法路径")
-
-    if not target.exists() or not target.is_file():
+    if not target.is_file():
         raise HTTPException(status_code=404, detail="文件不存在")
 
-    return FileResponse(path=target, media_type=_get_content_type(target.name))
+    headers = {"Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"} if template_image else None
+    return FileResponse(path=target, media_type=_get_content_type(target.name), headers=headers)

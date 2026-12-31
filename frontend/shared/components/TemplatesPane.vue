@@ -25,16 +25,16 @@
             </button>
           </header>
           <p v-if="downloadPath" class="template-success" role="status">{{ $t('templates.downloaded', { path: downloadPath }) }}</p>
-          <div v-if="selected.previewPages" class="native-preview">
-            <img :src="url(selected.id, 'pages/' + page)" :alt="$t('templates.preview') + ' ' + page" />
+          <div v-if="previewMode === 'native'" class="native-preview">
+            <img :key="page" :src="url(selected.id, 'pages/' + page)" :alt="$t('templates.preview') + ' ' + page"
+              @error="previewMode = 'snapshot'" />
             <nav>
               <button type="button" class="template-button" :disabled="page === 1" :aria-label="$t('templates.previous')" @click="page--">←</button>
               <span>{{ page }} / {{ selected.previewPages }}</span>
               <button type="button" class="template-button" :disabled="page === selected.previewPages" :aria-label="$t('templates.next')" @click="page++">→</button>
             </nav>
           </div>
-          <TemplatePreview v-else :key="selected.id" :format="selected.format"
-            :url="url(selected.id, selected.format === 'docx' ? 'file' : 'snapshot')" />
+          <TemplatePreview v-else :url="url(selected.id, 'snapshot')" />
           <footer>
             <span class="template-original">{{ selected.originalName }}</span>
             <button v-if="nativeOpen && (!docxOnly || selected.format === 'docx')" type="button" class="template-button"
@@ -48,10 +48,13 @@
             <button v-if="!editing" type="button" class="template-button template-edit" @click="edit">{{ $t('templates.edit') }}</button>
           </header>
           <form v-if="editing" @submit.prevent="save">
-            <textarea ref="editor" v-model="draft" maxlength="50000" rows="13" :aria-label="$t('templates.instructions')" />
-            <div class="template-actions">
-              <button type="button" class="template-button" :disabled="saving" @click="editing = false">{{ $t('templates.cancel') }}</button>
-              <button class="template-button template-primary" :disabled="saving || !draft.trim()">{{ $t('templates.save') }}</button>
+            <textarea ref="editor" v-model="draft" :readonly="saving" maxlength="50000" rows="13" :aria-label="$t('templates.instructions')" />
+            <div>
+              <p v-if="saveError" ref="saveError" class="template-error" role="alert">{{ saveError }}</p>
+              <div class="template-actions">
+                <button type="button" class="template-button" :disabled="saving" @click="editing = false">{{ $t('templates.cancel') }}</button>
+                <button class="template-button template-primary" :disabled="saving || !draft.trim()">{{ $t('templates.save') }}</button>
+              </div>
             </div>
           </form>
           <div v-else class="template-markdown" v-html="instructionsHtml"></div>
@@ -67,8 +70,7 @@
           class="template-card setting-section"
           @click="openDetails(entry.id)"
         >
-          <TemplateCover :entry="entry" :thumbnail="coverUrl(entry)"
-            :docx-url="entry.format === 'docx' ? url(entry.id, 'file') : ''" />
+          <TemplateCover :entry="entry" :thumbnail="coverUrl(entry)" />
           <span class="template-card-name">{{ entry.name }}</span>
         </button>
       </div>
@@ -99,7 +101,11 @@ export default {
     nativeOpen: { type: Boolean, default: true },
     docxOnly: { type: Boolean, default: false }
   },
-  data: () => ({ entries: [], page: 1, selected: null, error: '', loading: true, creating: false, created: false, downloading: false, downloadPath: '', editing: false, saving: false, saved: false, draft: '' }),
+  data: () => ({
+    entries: [], selected: null, page: 1, previewMode: '', error: '', loading: true,
+    creating: false, created: false, downloading: false, downloadPath: '',
+    editing: false, saving: false, saved: false, saveError: '', draft: ''
+  }),
   computed: {
     instructionsHtml() {
       return this.selected ? markdown.render(this.selected.instructions) : '';
@@ -114,7 +120,7 @@ export default {
     },
     coverUrl(entry) {
       if (entry.previewPages) return this.url(entry.id, 'pages/1');
-      return entry.format !== 'docx' && entry.hasThumbnail ? this.url(entry.id, 'cover') : '';
+      return entry.hasThumbnail ? this.url(entry.id, 'cover') : '';
     },
     async fetchJson(id) {
       this.loading = true;
@@ -140,6 +146,7 @@ export default {
       this.page = 1;
       this.selected = await this.fetchJson(id);
       if (!this.selected) return;
+      this.previewMode = this.selected.previewPages ? 'native' : 'snapshot';
       await this.$nextTick();
       this.$refs.body.scrollTop = 0;
       this.$refs.heading.focus();
@@ -152,13 +159,15 @@ export default {
     async edit() {
       this.draft = this.selected.instructions;
       this.saved = false;
+      this.saveError = '';
       this.editing = true;
       await this.$nextTick();
       this.$refs.editor.focus();
     },
     async save() {
+      if (this.saving) return;
       this.saving = true;
-      this.error = '';
+      this.saveError = '';
       try {
         const res = await templateRequest(this.url(this.selected.id, 'instructions'), {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -167,8 +176,13 @@ export default {
         this.selected = await res.json();
         this.editing = false;
         this.saved = true;
-      } catch (err) { this.error = err.message; }
-      finally { this.saving = false; }
+      } catch (err) {
+        this.saveError = err.message;
+        await this.$nextTick();
+        this.$refs.saveError?.scrollIntoView({ block: 'nearest' });
+      } finally {
+        this.saving = false;
+      }
     },
     async downloadCopy() {
       if (this.downloading) return;

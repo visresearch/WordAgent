@@ -1,5 +1,5 @@
-import { latexToOmml, ommlToLatex } from '@quirekit/math-omml';
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { latexToOmml } from '@quirekit/math-omml';
+import { strFromU8, strToU8, zipSync } from 'fflate';
 
 const MATH_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -121,74 +121,6 @@ export function insertFormula(doc, position, formula) {
   throw new Error('WPS 未能插入原生公式，请确认文档格式和客户端版本支持公式');
 }
 
-function toOmmlElement(element) {
-  const name = (node) => {
-    if (node.namespaceURI === MATH_NS) return `m:${node.localName}`;
-    if (node.namespaceURI === WORD_NS) return `w:${node.localName}`;
-    return node.nodeName;
-  };
-  const children = [];
-  for (const child of Array.from(element.childNodes)) {
-    if (child.nodeType === 1) {
-      if (child.namespaceURI === WORD_NS && child.localName === 'del') continue;
-      const value = toOmmlElement(child);
-      if (child.namespaceURI === WORD_NS && child.localName === 'ins') {
-        children.push(...value['w:ins']);
-      } else {
-        children.push(value);
-      }
-    } else if ((child.nodeType === 3 || child.nodeType === 4) && element.localName === 't') {
-      children.push({ '#text': child.nodeValue });
-    }
-  }
-  const attributes = Object.fromEntries(
-    Array.from(element.attributes)
-      .filter(attribute => attribute.namespaceURI !== 'http://www.w3.org/2000/xmlns/')
-      .map(attribute => [`@_${name(attribute)}`, attribute.value])
-  );
-  const result = { [name(element)]: children };
-  if (Object.keys(attributes).length) result[':@'] = attributes;
-  return result;
-}
-
-function parseOmml(xml) {
-  if (typeof xml !== 'string' || !xml.includes('oMath')) return [];
-  const parsed = new DOMParser().parseFromString(xml, 'application/xml');
-  return Array.from(parsed.getElementsByTagNameNS(MATH_NS, 'oMath')).filter(equation => {
-    for (let parent = equation.parentElement; parent; parent = parent.parentElement) {
-      if (parent.namespaceURI === WORD_NS && parent.localName === 'del') return false;
-    }
-    return true;
-  });
-}
-
-function readOmml(range) {
-  let xml;
-  try {
-    xml = range.WordOpenXML;
-  } catch (error) {
-    xml = null;
-  }
-  const equations = parseOmml(xml);
-  if (equations.length || typeof range.XML !== 'function') return equations;
-  try {
-    return parseOmml(range.XML(false));
-  } catch (error) {
-    return [];
-  }
-}
-
-function exportOmml(range) {
-  const app = wpsFileAccess();
-  if (!app || typeof range.ExportFragment !== 'function') return [];
-  return withTemporaryDocx(app, (fs, path) => {
-    range.ExportFragment(path, 12); // wdFormatXMLDocument (.docx)
-    const archive = new Uint8Array(fs.ReadFileAsArrayBuffer(path));
-    const document = unzipSync(archive, { filter: file => file.name === DOCUMENT_PART })[DOCUMENT_PART];
-    return document ? parseOmml(strFromU8(document)) : [];
-  });
-}
-
 export function readFormulaRanges(range) {
   let maths;
   let count;
@@ -199,7 +131,6 @@ export function readFormulaRanges(range) {
     return [];
   }
 
-  let paragraphOmml;
   const formulas = [];
   for (let index = 1; index <= count; index += 1) {
     let mathRange;
@@ -214,21 +145,14 @@ export function readFormulaRanges(range) {
     }
     if (!Number.isInteger(start) || !Number.isInteger(end) || end <= start) continue;
 
+    // OMath.Range.Text is the editor's representation, not necessarily
+    // LaTeX. Never linearize the live equation or export its underlying file.
     let run;
     try {
-      const local = readOmml(mathRange);
-      let element = local.length === 1 ? local[0] : null;
-      if (!element) {
-        paragraphOmml ??= readOmml(range);
-        const exported = paragraphOmml.length === count ? [paragraphOmml[index - 1]] : exportOmml(mathRange);
-        if (exported.length === 1) element = exported[0];
-      }
-      if (element) {
-        const result = ommlToLatex(toOmmlElement(element));
-        run = result.ok ? { formula: result.latex } : { formulaError: result.reason };
-      } else {
-        run = { formulaError: 'WPS 未返回此原生公式的 OMML 结构' };
-      }
+      const text = String(mathRange.Text ?? '').replace(/[\r\u0007]+$/g, '');
+      run = text && !/^[\uFFFC\u0001\s]+$/.test(text)
+        ? { text, isFormula: true, formulaFormat: 'text' }
+        : { formulaError: 'WPS 未返回可读的公式文本' };
     } catch (error) {
       run = { formulaError: '读取原生公式失败：' + error.message };
     }

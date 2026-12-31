@@ -12,7 +12,7 @@
  *       pStyle: "pS_1",       // 必填：styles 中的段落样式 ID
  *       runs: [                // 空数组表示空白段落
  *         { text: "正文", rStyle: "rS_1" },
- *         { formula: "x^2" }, // 原生公式的 LaTeX 源码
+ *         { formula: "x^2" }, // 写入原生公式时提供 LaTeX
  *         {                    // 图片 run：省略 text
  *           url: "image.png",
  *           width: 320,
@@ -58,7 +58,8 @@
  *
  * read_document(full) 的读取结果是上述结构的扩展：普通段落还会带 paraID、
  * paraIndex，以及客户端支持时的 pageStart/pageEnd；顶层也可能带 hasTOC
- * 和 tocFieldCode。这些读取元数据不属于后端生成用的 DocumentOutput。
+ * 和 tocFieldCode。读取原生公式时返回编辑器提供的 text，并标记 isFormula。
+ * 这些读取元数据不属于后端生成用的 DocumentOutput。
  */
 
 import { canInsertFormula, insertFormula, prepareFormula, readFormulaRanges } from './documentFormula.js';
@@ -1053,6 +1054,13 @@ function getImageParagraphStyle(img, styles) {
   return normalized;
 }
 
+// WPS can return wdUndefined or no value for a mixed font property.
+function readFontFlag(value) {
+  if (value === true || value === -1 || value === 1) return true;
+  if (value === false || value === 0) return false;
+  return null;
+}
+
 // Keep native formula contents out of ordinary text runs.
 function readParagraphRuns(doc, range, formulas, inlineImages = [], inCell = false) {
   const chars = range.Characters;
@@ -1086,19 +1094,15 @@ function readParagraphRuns(doc, range, formulas, inlineImages = [], inCell = fal
     }
 
     const font = char.Font;
-    let highlight = 0;
-    if (!inCell) {
-      try {
-        highlight = char.HighlightColorIndex || 0;
-      } catch (error) {
-        try {
-          highlight = font.HighlightColorIndex || 0;
-        } catch (fallbackError) {}
-      }
+    let highlight = null;
+    try {
+      highlight = char.HighlightColorIndex ?? font.HighlightColorIndex ?? null;
+    } catch (error) {
+      try { highlight = font.HighlightColorIndex ?? null; } catch (fallbackError) {}
     }
+    const { Name, Size, Bold, Italic, Color, Underline, UnderlineColor, StrikeThrough, Superscript, Subscript } = font;
     const format = [
-      font.Name, font.Size, font.Bold, font.Italic, font.Color,
-      ...(inCell ? [] : [font.Underline, highlight, font.StrikeThrough, font.Superscript, font.Subscript])
+      Name, Size, Bold, Italic, Color, Underline, UnderlineColor, highlight, StrikeThrough, Superscript, Subscript
     ].join('|');
     if (format === lastFormat && currentRun) {
       currentRun.text += text;
@@ -1109,16 +1113,16 @@ function readParagraphRuns(doc, range, formulas, inlineImages = [], inCell = fal
     currentRun = {
       text,
       rStyle: makeRStyle(
-        font.Name || '', font.Size || 12,
-        font.Bold === -1 || font.Bold === true,
-        font.Italic === -1 || font.Italic === true,
-        font.Underline || 0,
-        getRGBColor(font.UnderlineColor),
-        getRGBColor(font.Color),
-        highlight,
-        !inCell && (font.StrikeThrough === -1 || font.StrikeThrough === true),
-        !inCell && (font.Superscript === -1 || font.Superscript === true),
-        !inCell && (font.Subscript === -1 || font.Subscript === true)
+        Name || '', Size > 0 && Size < 9999999 ? Size : null,
+        readFontFlag(Bold),
+        readFontFlag(Italic),
+        Underline === 9999999 ? null : Underline ?? null,
+        getRGBColor(UnderlineColor),
+        Color == null || Color === 9999999 ? null : getRGBColor(Color),
+        highlight === 9999999 ? null : highlight,
+        readFontFlag(StrikeThrough),
+        readFontFlag(Superscript),
+        readFontFlag(Subscript)
       )
     };
   }
@@ -1170,7 +1174,7 @@ function getImageExportTempDir() {
   }
 
   if (!dir) {
-    dir = window.Application.Options.DefaultFilePath(2) || '/tmp';
+    dir = globalThis.window?.Application?.Options?.DefaultFilePath?.(2) || '/tmp';
   }
 
   let normalized = dir.replace(/\\/g, '/').replace(/[\/]+$/, '');
@@ -1195,34 +1199,21 @@ function getImageExportTempDir() {
  * @returns {Object} - {url, saved}
  */
 function exportImageToTemp(shape) {
+  // SaveAsPicture operates on the shape itself. Keep the user's selection and clipboard intact.
   try {
-    shape.Select();
-    window.Application.Selection.Copy();
-
-    const tempDir = getImageExportTempDir();
-    const timestamp = Date.now();
-    const tempPath = `${tempDir}/wps_img_${timestamp}.png`;
-
-    try {
-      if (shape.SaveAsPicture) {
-        shape.SaveAsPicture(tempPath);
-        return { url: tempPath, saved: true };
-      }
-    } catch (e) {
-      console.log('SaveAsPicture 不可用:', e);
+    if (shape.SaveAsPicture) {
+      const filename = `wps_img_${Date.now()}_${Math.random().toString(36).slice(2)}.png`;
+      const tempPath = `${getImageExportTempDir()}/${filename}`;
+      if (shape.SaveAsPicture(tempPath) !== false) return { url: tempPath, saved: true };
     }
-
-    try {
-      if (shape.LinkFormat && shape.LinkFormat.SourceFullName) {
-        return { url: shape.LinkFormat.SourceFullName, saved: false };
-      }
-    } catch (e) {}
-
-    return { saved: false };
   } catch (e) {
-    console.log('导出图片出错:', e);
-    return { saved: false };
+    console.log('SaveAsPicture 不可用:', e);
   }
+  try {
+    const url = shape.LinkFormat?.SourceFullName;
+    if (url) return { url, saved: false };
+  } catch (e) {}
+  return { saved: false };
 }
 
 // ============== 解析函数 ==============
@@ -2128,71 +2119,38 @@ function parseDocxToJSON(range, startParaIndex, endParaIndex, docOverride, start
 // ============== 生成函数 ==============
 
 /**
- * 在指定位置插入图片
- * @param {Object} doc - 文档对象
- * @param {Object} img - 图片数据
- * @param {number} insertPos - 插入位置
- * @returns {number} - 插入后增加的字符数
+ * 在开始写入前检查图片，避免缺图时先插入文本或拆分单元格。
  */
-function insertImage(doc, img, insertPos, maxWidth) {
+function prepareImagePath(img) {
+  const imagePath = resolveImagePathForInsert(img.url);
+  if (!imagePath) throw new Error('图片路径为空，尚未插入');
+  if (img.type != null && !['inline', 'floating'].includes(img.type)) {
+    throw new Error('不支持的图片类型，尚未插入');
+  }
+  const fs = globalThis.window?.Application?.FileSystem;
+  if (isLikelyAbsolutePath(imagePath) && fs?.existsSync?.(imagePath) === false) {
+    throw new Error(`图片文件不存在，尚未插入：${imagePath}`);
+  }
+  return imagePath;
+}
+
+function insertImage(doc, img, imagePath, insertPos, maxWidth) {
   try {
-    const imagePath = resolveImagePathForInsert(img.url);
-    if (!imagePath) {
-      return 0;
+    const range = doc.Range(insertPos, insertPos);
+    const inline = doc.InlineShapes.AddPicture(imagePath, false, true, range);
+    if (!inline) throw new Error('WPS 未返回图片对象');
+    const shape = img.type === 'floating' ? inline.ConvertToShape() : inline;
+    const size = resolveTargetImageSize(img, shape.Width, shape.Height, maxWidth);
+    if (size.width) shape.Width = size.width;
+    if (size.height) shape.Height = size.height;
+    if (img.altText) shape.AlternativeText = img.altText;
+    if (img.type === 'floating') {
+      if (img.left != null) shape.Left = img.left;
+      if (img.top != null) shape.Top = img.top;
+      if (img.wrapType && shape.WrapFormat) shape.WrapFormat.Type = getWrapTypeValue(img.wrapType);
     }
-
-    const insertRange = doc.Range(insertPos, insertPos);
-
-    if (img.type === 'inline') {
-      try {
-        const inlineShape = doc.InlineShapes.AddPicture(imagePath, false, true, insertRange);
-        const targetSize = resolveTargetImageSize(img, inlineShape.Width, inlineShape.Height, maxWidth);
-        if (targetSize.width) {
-          inlineShape.Width = targetSize.width;
-        }
-        if (targetSize.height) {
-          inlineShape.Height = targetSize.height;
-        }
-        if (img.altText) {
-          inlineShape.AlternativeText = img.altText;
-        }
-        return 1;
-      } catch (e) {
-        console.log('插入嵌入式图片失败:', e);
-        return 0;
-      }
-    } else if (img.type === 'floating') {
-      try {
-        const inlineShape = doc.InlineShapes.AddPicture(imagePath, false, true, insertRange);
-        const shape = inlineShape.ConvertToShape();
-        const targetSize = resolveTargetImageSize(img, shape.Width, shape.Height, maxWidth);
-        if (targetSize.width) {
-          shape.Width = targetSize.width;
-        }
-        if (targetSize.height) {
-          shape.Height = targetSize.height;
-        }
-        if (img.left !== undefined) {
-          shape.Left = img.left;
-        }
-        if (img.top !== undefined) {
-          shape.Top = img.top;
-        }
-        if (img.altText) {
-          shape.AlternativeText = img.altText;
-        }
-        if (img.wrapType && shape.WrapFormat) {
-          shape.WrapFormat.Type = getWrapTypeValue(img.wrapType);
-        }
-        return 1;
-      } catch (e) {
-        console.log('插入浮动图片失败:', e);
-        return 0;
-      }
-    }
-    return 0;
-  } catch (e) {
-    return 0;
+  } catch (error) {
+    throw new Error(`插入图片失败：${error.message || error}`);
   }
 }
 
@@ -2565,7 +2523,9 @@ function assertCellInsertionPosition(cell, position, expectedStart = null) {
  * @returns {Object} - 成功返回 {success: true, doc, startPos, endPos}，失败返回 {error: string}
  */
 function generateDocxFromJSON(jsonData, doc, insertParaID) {
-  let formulaInsertion;
+  const imagePaths = new Map();
+  let currentPos;
+  let rollbackRange;
   let cellInsertionStarted = false;
   try {
     jsonData = normalizeDocumentJsonInput(jsonData);
@@ -2615,13 +2575,17 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
       for (const paragraph of paragraphs) {
         for (const run of paragraph.runs || []) {
           const formula = prepareFormula(run);
-          if (formula) formulas.set(run, formula);
+          if (formula) {
+            formulas.set(run, formula);
+          } else if (!run.text && (run.url != null || run.type === 'inline' || run.type === 'floating')) {
+            if (type === 'table') return { error: '新建表格时不能直接插图，请先建表再向目标单元格插图' };
+            imagePaths.set(run, prepareImagePath(run));
+          }
         }
       }
     }
 
     // 确定插入起始位置
-    let currentPos;
     let targetCell = null;
     let targetCellStart = null;
     let splitAnchorMark = false;
@@ -2710,7 +2674,7 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
     // generated paragraph own that mark rather than leaving a blank behind.
     const reuseFinalMark = splitAnchorMark || (originalEnd - currentPos === 1 &&
       doc.Range(currentPos, originalEnd).Text === '\r');
-    if (formulas.size) formulaInsertion = { start: insertStartPos, endBefore: doc.Content.End };
+    if (formulas.size || imagePaths.size) rollbackRange = { start: insertStartPos, endBefore: originalEnd };
     const insertedParagraphStyles = [];
     let docUsableWidth = getDocumentUsableWidth(doc);
     if (targetCell) {
@@ -2766,14 +2730,10 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
               assertCellInsertionPosition(targetCell, currentPos, targetCellStart);
               continue;
             }
-            // 检查是否是图片 run（没有 text 字段）
-            const isImageRun = !run.text && run.url;
-            if (isImageRun) {
+            if (imagePaths.has(run)) {
               const imageMaxWidth = Math.max(targetCell ? 1 : 120, docUsableWidth - indentLeft - indentRight);
-              const charAdded = insertImage(doc, run, currentPos, imageMaxWidth);
-              if (charAdded > 0) {
-                currentPos += charAdded;
-              }
+              insertImage(doc, run, imagePaths.get(run), currentPos, imageMaxWidth);
+              currentPos += 1;
               assertCellInsertionPosition(targetCell, currentPos, targetCellStart);
               continue;
             }
@@ -2937,10 +2897,15 @@ function generateDocxFromJSON(jsonData, doc, insertParaID) {
       nextInsertScope: processedElements.at(-1)?.type === 'table' ? 'after_table' : 'after_paragraph'
     };
   } catch (error) {
-    if (formulaInsertion) {
-      const { start, endBefore } = formulaInsertion;
+    if (rollbackRange) {
+      const { start, endBefore } = rollbackRange;
       try {
         const insertedLength = doc.Content.End - endBefore;
+        // A failed native picture call can leave the document in an unknown state.
+        // Never infer a deletion range from an unrelated change in document length.
+        if (imagePaths.size && start + insertedLength !== currentPos) {
+          throw new Error('无法确认图片插入范围');
+        }
         if (insertedLength > 0) doc.Range(start, start + insertedLength).Delete();
         if (doc.Content.End !== endBefore) throw new Error('插入范围未能完全回退');
       } catch (rollbackError) {

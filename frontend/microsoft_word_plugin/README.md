@@ -97,7 +97,9 @@ Word 的 `docId` 仅支持 `0`，代表加载项侧栏所属文档。请仅保�
 
 `create_document` 会打开新文档。后续调用前请关闭旧文档侧栏，再在新文档打开加载项；原侧栏仍绑定原文档。
 
-`set_section_layout` 在页眉或页脚中遇到 `{PAGE}`、`{NUMPAGES}`、`{SECTIONPAGES}` 或 `{TITLE}` 时，会把整批修改写进独立副本，返回 `destination: "newDocument"`。原件保持不变。请在新窗口检查并另存副本。普通、未链接的页眉页脚可直接替换文字，空字符串表示清空。
+文档内容和格式由编辑器接口读取。模板仿写和文字预览直接读取归档时保存的 `document.json`。读取上传的 DOCX 附件需要 WordApiHiddenDocument 1.3。
+
+`set_section_layout` 在第一节页眉或页脚中遇到 `{PAGE}`、`{NUMPAGES}`、`{SECTIONPAGES}` 或 `{TITLE}` 时，会把整批修改写进独立副本，返回 `destination: "newDocument"`。原件保持不变。请在新窗口检查并另存副本。此操作需要桌面 Word 支持 WordApiHiddenDocument 1.3 和 WordApi 1.5。第一节可直接替换普通文字，空字符串表示清空。后续节的页眉页脚、链接关系、页码格式和起始页码请在编辑器中设置。
 
 `generate_document` 在写入前加载整批图片。某张图片无法加载时，调用返回错误，文档中不会留下本批次的文字或空段落。需要在新表格中插图时，先创建表格，再向目标单元格插图。
 
@@ -117,7 +119,7 @@ Word 的 `docId` 仅支持 `0`，代表加载项侧栏所属文档。请仅保�
 
 完整模式下，`read_document` 只将完整选中的表格返回为表格块。按段落 ID 读取局部单元格时，返回选中段落的文字、样式和 `inTable: true`。
 
-表格的 `rowHeights` 是从上到下的高度数组（磅），`rowHeightRules` 是平行的规则数组：`0` 自动、`1` 最小高度、`2` 固定高度。读取结果还包含表格首末段落的 `paraID` / `endParaID`、全文段落索引范围，以及宿主可提供时的 `pageStart` / `pageEnd`。
+表格的 `rowHeights` 记录各行的首选高度（磅）。Word 读取时省略无法取得的 `rowHeightRules`。读取结果还包含表格首末段落的 `paraID` / `endParaID`、全文段落索引范围，以及宿主可提供时的 `pageStart` / `pageEnd`。
 
 `delete_document` 仅接受一个连续范围：`startParaID` 和可省略的 `endParaID`（省略表示单段）。范围包含两端，并删除其中完整的表格；不再接受 `paraIDs` 列表。删除整表时使用该表的首末 ID，部分表格边界、失效端点或反向范围会在删除前报错。不连续的目标应分多次调用。发生部分失败或结果未知时，重新读取确认剩余范围；替换生成应使用返回的 `replacementInsertParaID`。
 

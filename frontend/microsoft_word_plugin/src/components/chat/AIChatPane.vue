@@ -84,6 +84,7 @@ import {
 import api from '../js/api.js';
 import { copyDocument } from '../js/documentCopy.js';
 import { renderDocumentView } from '../js/documentView.js';
+import { readWordAttachment } from '../js/wordAttachment.js';
 import { handleSectionLayout } from '../js/sectionLayout.js';
 import { saveDocumentTemplate } from '../js/templateDocuments.js';
 import ChatMessages from './ChatMessages.vue';
@@ -1089,13 +1090,14 @@ export default {
         return operation;
       }
 
-      if (['copy_document', 'summary_document', 'view_document', 'read_section_layout', 'set_section_layout'].includes(data.type)) {
+      if (['copy_document', 'summary_document', 'read_word_attachment', 'view_document', 'read_section_layout', 'set_section_layout'].includes(data.type)) {
         const isCurrent = () => !msg._streamStopped;
         const capture = {
           read_section_layout: handleSectionLayout,
           set_section_layout: handleSectionLayout,
           copy_document: copyDocument,
           summary_document: saveDocumentTemplate,
+          read_word_attachment: readWordAttachment,
           view_document: renderDocumentView
         }[data.type];
         const execute = async () => {
@@ -1105,7 +1107,7 @@ export default {
             if (data.type === 'set_section_layout') api.wsManager.clearDocumentCache();
           }
         };
-        const queued = ['copy_document', 'read_section_layout', 'set_section_layout'].includes(data.type);
+        const queued = ['copy_document', 'read_word_attachment', 'read_section_layout', 'set_section_layout'].includes(data.type);
         const operation = queued ? this._insertQueue.then(execute) : execute();
         if (queued) this._insertQueue = operation.catch(() => {});
         return operation.then((result) => {
@@ -1117,6 +1119,7 @@ export default {
             sessionId: data.sessionId,
             requestId: data.requestId,
             layoutResult: result?.layoutResult,
+            attachmentText: result?.attachmentText,
             documentId: result?.documentId,
             documentName: result?.documentName,
             lastParagraph: result?.lastParagraph,

@@ -62,7 +62,7 @@ In addition, this project supports two types of pluggable extensions for custom 
 - [x] Context compression
 - [x] Short-term and long-term memory
 - [x] Rich-text editing for tables and illustrations
-- [x] Equation understanding, generation, and editing in WPS Writer. The agent reads native DOCX equations as LaTeX and writes editable equations into the document.
+- [x] Equation understanding, generation, and editing in WPS Writer. The agent reads equation text through the WPS API and inserts editable equations from LaTeX.
 - [x] LaTeX formula rendering in the WPS and Microsoft Word add-in chats
 - [ ] LAN access and cloud deployment beyond localhost
 

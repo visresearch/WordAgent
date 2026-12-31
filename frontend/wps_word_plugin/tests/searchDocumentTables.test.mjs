@@ -64,6 +64,20 @@ test('run style query searches table cell paragraphs', () => {
   assert.equal(result.matches[0].paragraphIndex, 1);
 });
 
+test('combined paragraph filters must match the same WPS text or formula run', () => {
+  const doc = {
+    paragraphs: [{ paraID: 42, runs: [
+      { text: 'Equation ', rStyle: ['Calibri', 12, true] },
+      { formula: 'x^2', rStyle: ['Cambria Math', 18, false] }
+    ] }]
+  };
+  const query = bold => executeStyleQuery(doc, {
+    type: 'paragraph', filters: { bold, fontSize: 18, regex: 'Equation x' }
+  });
+  assert.equal(query(true).matchCount, 0);
+  assert.equal(query(false).matches[0].paragraphId, 42);
+});
+
 test('query DSL searches table cell paragraphs', () => {
   const result = executeQuery(tableDocument, {
     query: { match: { field: 'text', query: 'Exact table target' } },

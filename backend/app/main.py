@@ -18,7 +18,6 @@ from app.core.config import settings
 from app.core.db import close_db, init_db
 from app.core.logging import get_logger
 from app.services.agent.skills import sync_builtin_skills
-from app.services.documents.templates import prepare_template_archives
 from app.services.integrations import mcp_server
 from app.services.integrations.mcp_runtime import runtime as mcp_runtime
 from app.services.integrations.office_server import OfficeServer
@@ -80,8 +79,6 @@ async def lifespan(app: FastAPI):
             builtin_result["skipped"],
             builtin_result["invalid"],
         )
-
-        await asyncio.to_thread(prepare_template_archives)
 
         # 启动时初始化数据库
         await init_db()

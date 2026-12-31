@@ -26,13 +26,27 @@ function describeRange(range) {
   return { text: range.Text.replace(/\r$/, ''), fields, alignment: alignments[range.ParagraphFormat.Alignment] ?? null };
 }
 
-function readStory(story, linkedToPrevious) {
+function readStory(story, linkedToPrevious, exportImage) {
   if (!story.Exists) return { linkedToPrevious, paragraphs: [] };
   const range = story.Range;
-  return { linkedToPrevious, paragraphs: [range, ...textFrames(range)].map(describeRange) };
+  const result = { linkedToPrevious, paragraphs: [range, ...textFrames(range)].map(describeRange) };
+  if (exportImage) {
+    result.images = [];
+    for (const key of ['InlineShapes', 'ShapeRange']) {
+      try {
+        const shapes = range[key];
+        for (let i = 1; i <= (shapes?.Count || 0); i++) {
+          const shape = shapes.Item(i);
+          const image = exportImage(shape);
+          if (image.saved) result.images.push({ url: image.url, width: shape.Width, height: shape.Height });
+        }
+      } catch (error) { /* Some hosts omit shapes for an empty story. */ }
+    }
+  }
+  return result;
 }
 
-function readSection(section, index) {
+function readSection(section, index, exportImage) {
   const numbers = section.Footers.Item(1).PageNumbers;
   const result = { section: index, differentFirstPage: Boolean(section.PageSetup.DifferentFirstPageHeaderFooter),
     pageFormat: formats[numbers.NumberStyle] ?? numbers.NumberStyle,
@@ -41,7 +55,8 @@ function readSection(section, index) {
     result[kind] = {};
     for (const variant of Object.keys(variants)) {
       const story = storyFor(section, kind, variant);
-      result[kind][variant] = readStory(story, index > 1 && Boolean(story.LinkToPrevious));
+      const linked = index > 1 && Boolean(story.LinkToPrevious);
+      result[kind][variant] = readStory(story, linked, linked ? null : exportImage);
     }
   }
   return result;
@@ -62,13 +77,13 @@ function replaceStory(story, text) {
   }
 }
 
-export function handleSectionLayout(request, isCurrent = () => true) {
+export function handleSectionLayout(request, isCurrent = () => true, exportImage = null) {
   const doc = findWpsDocument(window.Application, request.docId);
   if (!doc || !isCurrent()) throw new Error('目标文档已关闭或操作已停止。');
   const sections = doc.Sections;
   if (request.type === 'read_section_layout') {
-    return { layoutResult: { evenAndOddHeaders: Boolean(sections.Item(1).PageSetup.OddAndEvenPagesHeaderFooter),
-      sections: Array.from({ length: sections.Count }, (_, i) => readSection(sections.Item(i + 1), i + 1)) } };
+    return { layoutResult: { version: 1, evenAndOddHeaders: Boolean(sections.Item(1).PageSetup.OddAndEvenPagesHeaderFooter),
+      sections: Array.from({ length: sections.Count }, (_, i) => readSection(sections.Item(i + 1), i + 1, exportImage)) } };
   }
   const edits = orderedSectionEdits(request.settings, sections.Count);
   for (const edit of edits) applySection(doc, sections.Item(edit.section), edit);

@@ -80,17 +80,6 @@ export async function captureWpsDocument(app, document, requestId, fallbackName,
     }
   }
 
-  // Some clients expose the full document as Flat OPC XML even without SaveCopyAs.
-  // The local backend can losslessly package its XML and binary parts as a DOCX.
   if (!isCurrent()) throw new Error('模板归档已停止。');
-  let xml;
-  try { xml = document.WordOpenXML; } catch (error) { /* Unsupported on this host. */ }
-  if (typeof xml === 'string' && xml.includes('http://schemas.microsoft.com/office/2006/xmlPackage')) {
-    // JS strings are encoded into UTF-8 by Blob, even when the native XML
-    // declaration says UTF-16. Strip that declaration to keep encoding consistent.
-    const file = new Blob([xml.replace(/^\uFEFF?\s*<\?xml[^?]*\?>/i, '')], { type: 'application/xml' });
-    if (file.size > MAX_TEMPLATE_BYTES) throw new Error('模板源文件大于 50 MB。');
-    return { file, name, format: 'flat-opc' };
-  }
-  throw new Error('当前 WPS 无法导出此打开文档的完整副本（SaveCopyAs 和 WordOpenXML 均不可用）。请检查客户端版本或文档权限；原文档未被修改。');
+  throw new Error('当前 WPS 无法导出此文档的完整副本。请先在 WPS 中将文档保存到本地，再归档模板。');
 }

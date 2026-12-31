@@ -1,19 +1,28 @@
-import base64
 import io
 import json
 from pathlib import Path
 from uuid import UUID, uuid4
-from zipfile import ZipFile
 
 import pytest
-from docx import Document
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.api.routes import files as file_routes
 from app.api.routes.templates import router
 from app.services.documents import templates
 from app.services.tools import callback, file_tools
 from app.services.tools.document_tools import bridge, history
+
+# The original is an opaque editor export. It must never be unpacked by the server.
+WORD_EXPORT = b"PK\x03\x04opaque editor export"
+
+
+@pytest.fixture
+def sample_template(tmp_path, monkeypatch):
+    monkeypatch.setattr(templates, "get_wence_project_dir", lambda: tmp_path)
+    uid = uuid4()
+    templates.save_template(uid, "报告", "old", "报告.docx", WORD_EXPORT, b'{"paragraphs":[]}')
+    return uid
 
 
 def test_archives_docx_full_json_and_instructions_then_makes_independent_copies(tmp_path, monkeypatch):
@@ -23,12 +32,7 @@ def test_archives_docx_full_json_and_instructions_then_makes_independent_copies(
     diagram = cache / "diagram.png"
     diagram.write_bytes(b"preview bytes")
 
-    document = Document()
-    document.add_heading("项目报告", 0)
-    document.sections[0].header.paragraphs[0].text = "固定页眉"
-    source = io.BytesIO()
-    document.save(source)
-    source_bytes = source.getvalue()
+    source_bytes = WORD_EXPORT
 
     doc_json = {
         "paragraphs": [
@@ -67,7 +71,6 @@ def test_archives_docx_full_json_and_instructions_then_makes_independent_copies(
         second = Path(client.post(f"/templates/{template_id}/copy").json()["path"])
         assert first != second
         assert first.read_bytes() == second.read_bytes() == source_bytes
-        assert Document(first).sections[0].header.paragraphs[0].text == "固定页眉"
         first.write_bytes(b"edited independently")
         assert (archived / "original.docx").read_bytes() == source_bytes
 
@@ -83,22 +86,81 @@ def test_archives_docx_full_json_and_instructions_then_makes_independent_copies(
         assert list((tmp_path / "template").iterdir()) == [archived]
 
 
-def test_template_prompt_updates_are_persistent_and_conflicts_keep_newer_edit(tmp_path, monkeypatch):
-    monkeypatch.setattr(templates, "get_wence_project_dir", lambda: tmp_path)
-    template_id = uuid4()
-    folder = templates.get_template_root() / str(template_id)
-    folder.mkdir()
-    (folder / "metadata.json").write_text("{}")
-    (folder / "instructions.md").write_text("old\n")
+def test_template_prompt_updates_are_persistent_and_conflicts_keep_newer_edit(sample_template):
     app = FastAPI()
     app.include_router(router)
-    url = f"/templates/{template_id}"
+    url = f"/templates/{sample_template}"
     new = "  # 新要求\n\n结论保留两行。  \n"
     with TestClient(app) as client:
         assert client.put(url + "/instructions", json={"previous": "old\n", "instructions": new}).status_code == 200
         assert client.put(url + "/instructions", json={"previous": "old\n", "instructions": "stale"}).status_code == 409
         assert client.put(url + "/instructions", json={"previous": new, "instructions": " \n "}).status_code == 400
         assert client.get(url).json()["instructions"] == new
+
+
+def test_full_length_multiline_prompt_can_be_saved_again_after_multipart_upload(tmp_path, monkeypatch):
+    monkeypatch.setattr(templates, "get_wence_project_dir", lambda: tmp_path)
+    uid = uuid4()
+    prompt = "# 标题  \n\n".ljust(templates.MAX_INSTRUCTIONS_LENGTH, "文")
+    multipart = prompt.replace("\n", "\r\n")
+    app = FastAPI()
+    app.include_router(router)
+    with TestClient(app) as client:
+        response = client.post(
+            "/templates",
+            data={"template_id": str(uid), "name": "报告", "instructions": multipart},
+            files={
+                "original": ("报告.doc", bytes.fromhex("d0cf11e0a1b11ae1")),
+                "document_json": ("document.json", b'{"paragraphs":[]}'),
+            },
+        )
+        assert response.status_code == 200, response.text
+        saved = client.get(f"/templates/{uid}").json()["instructions"]
+        assert saved == prompt
+        url = f"/templates/{uid}/instructions"
+        assert client.put(url, json={"previous": saved, "instructions": saved}).status_code == 200
+        assert client.put(url, json={"previous": saved, "instructions": saved + "文"}).status_code == 422
+
+
+def test_bad_metadata_cannot_break_the_gallery_or_redirect_edits(sample_template):
+    [entry] = templates.list_templates()
+    uid = uuid4()
+    folder = templates.get_template_root() / str(uid)
+    folder.mkdir()
+    (folder / "instructions.md").write_text("old")
+    bad_date = {**entry, "id": str(uid), "createdAt": None}
+    app = FastAPI()
+    app.include_router(router)
+    with TestClient(app) as client:
+        for invalid in ("[", "[]", "null", json.dumps(entry), json.dumps(bad_date)):
+            (folder / "metadata.json").write_text(invalid)
+            assert client.get("/templates").json() == [entry]
+            assert client.get(f"/templates/{uid}").status_code == 404
+            result = client.put(f"/templates/{uid}/instructions", json={"previous": "old", "instructions": "new"})
+            assert result.status_code == 404
+            assert (folder / "instructions.md").read_text() == "old"
+        retry = client.post(
+            "/templates",
+            data={"template_id": str(uid), "name": "报告", "instructions": "new"},
+            files={
+                "original": ("报告.docx", templates.get_template_original(sample_template).read_bytes()),
+                "document_json": ("document.json", b'{"paragraphs":[]}'),
+            },
+        )
+        assert retry.status_code == 409
+        assert (folder / "instructions.md").read_text() == "old"
+        assert client.get(f"/templates/{sample_template}").json()["instructions"] == "old\n"
+
+
+def test_invalid_legacy_snapshot_does_not_trigger_parsing_of_original(sample_template):
+    folder = templates.get_template_original(sample_template).parent
+    (folder / "document.json").write_text("[]")
+    assert not (folder / "assets/original").exists()
+    app = FastAPI()
+    app.include_router(router)
+    with TestClient(app) as client:
+        assert client.get(f"/templates/{sample_template}/snapshot").status_code == 422
+        assert client.get(f"/templates/{sample_template}/file").status_code == 200
 
 
 def test_archive_exposes_current_instructions_and_native_media_to_file_tools(tmp_path, monkeypatch):
@@ -110,115 +172,120 @@ def test_archive_exposes_current_instructions_and_native_media_to_file_tools(tmp
     monkeypatch.setattr(file_tools, "get_wence_project_dir", lambda: tmp_path)
     monkeypatch.setattr(file_tools, "get_stream_writer", lambda: lambda event: None)
     uid = uuid4()
-    doc = Document()
-    picture = tmp_path / "logo.png"
+    (tmp_path / "temp").mkdir()
+    picture = tmp_path / "temp/logo.png"
     Image.new("RGB", (20, 20), "blue").save(picture)
-    doc.sections[0].header.paragraphs[0].add_run().add_picture(str(picture))
-    original = io.BytesIO()
-    doc.save(original)
-    templates.save_template(uid, "调研报告", "初稿", "报告.docx", original.getvalue(), b'{"paragraphs":[]}')
+    snapshot = {
+        "paragraphs": [{"runs": [{"text": "来自编辑器的正文"}]}],
+        "sectionLayout": {"version": 1, "sections": [{"header": {"images": [{"url": "temp/logo.png"}]}}]},
+    }
+    templates.save_template(uid, "调研报告", "初稿", "报告.docx", WORD_EXPORT, json.dumps(snapshot).encode())
     templates.update_instructions(uid, "最新的写作说明", "初稿\n")
 
     folder = f"template/{uid}"
     assert folder in list_file.invoke({"path": "template"})
     assert "调研报告" in read_file.invoke({"path": f"{folder}/metadata.json"})
     assert "最新的写作说明" in read_file.invoke({"path": f"{folder}/instructions.md"})
-    assert "assets/original/image1.png" in list_file.invoke({"path": folder, "recursive": True})
-    originals = tmp_path / folder / "assets/original"
-    assert (originals / "image1.png").read_bytes() == picture.read_bytes()
-    (originals / "image1.png").unlink()
-    originals.rmdir()
-    templates.prepare_template_archives()
-    assert (originals / "image1.png").read_bytes() == picture.read_bytes()
-    assert "最新的写作说明" in read_file.invoke({"path": f"{folder}/instructions.md"})
+    assert "assets/1.png" in list_file.invoke({"path": folder, "recursive": True})
+    assert (tmp_path / folder / "assets/1.png").read_bytes() == picture.read_bytes()
+    result = read_file.invoke({"path": f"{folder}/original.docx"})
+    assert "来自编辑器的正文" in result and "document.json" in result
+    assert "sectionLayout" in result and "opaque editor export" not in result
+    (tmp_path / folder / "document.json").write_text("[]")
+    assert "invalid" in read_file.invoke({"path": f"{folder}/original.docx"})
 
 
-def test_flat_opc_cloud_export_archives_complete_document_sections_and_media(tmp_path, monkeypatch):
-    from lxml import etree
+def test_word_can_fetch_both_kinds_of_template_images_after_cache_cleanup(tmp_path, monkeypatch):
     from PIL import Image
 
+    monkeypatch.setenv("WENCE_DATA_DIR", str(tmp_path))
+    project = templates.get_wence_project_dir()
+    cache = project / "temp"
+    cache.mkdir()
+    picture = cache / "logo.png"
+    Image.new("RGB", (12, 12), "blue").save(picture)
+    logo = picture.read_bytes()
+    uid = uuid4()
+    body = {"paragraphs": [{"runs": [{"url": "temp/logo.png"}]}]}
+    templates.save_template(uid, "报告", "保留图片", "报告.docx", WORD_EXPORT, json.dumps(body).encode())
+    picture.unlink()
+    exported = templates.read_snapshot(uid)["paragraphs"][0]["runs"][0]["url"]
+    folder = f"template/{uid}"
+    # Legacy gallery assets remain downloadable without reopening the original.
+    legacy = project / folder / "assets/original"
+    legacy.mkdir()
+    (legacy / "image1.png").write_bytes(logo)
+    app = FastAPI()
+    app.include_router(file_routes.router, prefix="/api/chat")
+    with TestClient(app) as client:
+        for path in (exported, f"{folder}/assets/original/image1.png"):
+            result = client.get("/api/chat/file", params={"path": path})
+            assert result.status_code == 200
+            assert result.headers["content-type"] == "image/png"
+            assert result.content == logo
+        for path in (
+            f"{folder}/instructions.md",
+            f"{folder}/original.docx",
+            f"{folder}/assets/info.txt",
+            f"{folder}/assets/../cover.png",
+            f"temp/../{folder}/document.json",
+            "template/invalid/assets/1.png",
+        ):
+            assert client.get("/api/chat/file", params={"path": path}).status_code == 403
+        assert client.get("/api/chat/file", params={"path": f"{folder}/assets/missing.png"}).status_code == 404
+
+
+def test_rejects_markup_exports_without_trying_to_package_them(tmp_path, monkeypatch):
     monkeypatch.setattr(templates, "get_wence_project_dir", lambda: tmp_path)
-    logo = io.BytesIO()
-    Image.new("RGB", (20, 20), "blue").save(logo, format="PNG")
-    document = Document()
-    document.add_paragraph("云文档的当前内容")
-    header = document.sections[0].header.paragraphs[0]
-    header.text = "固定页眉"
-    header.add_run().add_picture(logo)
-    original = io.BytesIO()
-    document.save(original)
-    ns = templates._FLAT_OPC
-    flat = etree.Element(f"{{{ns}}}package", nsmap={"pkg": ns})
-    with ZipFile(original) as package:
-        types = etree.fromstring(package.read("[Content_Types].xml"))
-        overrides = {node.get("PartName"): node.get("ContentType") for node in types if node.get("PartName")}
-        defaults = {node.get("Extension"): node.get("ContentType") for node in types if node.get("Extension")}
-        for name in package.namelist():
-            if name == "[Content_Types].xml":
-                continue
-            content_type = overrides.get("/" + name) or defaults[name.rsplit(".", 1)[1]]
-            part = etree.SubElement(
-                flat,
-                f"{{{ns}}}part",
-                {
-                    f"{{{ns}}}name": "/" + name,
-                    f"{{{ns}}}contentType": content_type,
-                },
-            )
-            content = package.read(name)
-            if name.endswith((".xml", ".rels")):
-                etree.SubElement(part, f"{{{ns}}}xmlData").append(etree.fromstring(content))
-            else:
-                etree.SubElement(part, f"{{{ns}}}binaryData").text = base64.b64encode(content).decode()
     app = FastAPI()
     app.include_router(router)
-    uid = uuid4()
     with TestClient(app) as client:
         response = client.post(
             "/templates",
-            data={
-                "template_id": str(uid),
-                "name": "云文档",
-                "instructions": "使用页眉",
-                "original_format": "flat-opc",
-            },
-            files={
-                "original": ("云文档.docx", etree.tostring(flat, encoding="UTF-8")),
-                "document_json": ("document.json", b'{"paragraphs":[]}'),
-            },
+            data={"template_id": str(uuid4()), "name": "报告", "instructions": "说明", "original_format": "flat-opc"},
+            files={"original": ("云文档.docx", b"<xml/>"), "document_json": ("document.json", b'{"paragraphs":[]}')},
         )
-    assert response.is_success, response.text
-    source = templates.get_template_original(uid)
-    archived = Document(source)
-    assert archived.paragraphs[0].text == "云文档的当前内容"
-    assert archived.sections[0].header.paragraphs[0].text == "固定页眉"
-    assert (source.parent / "assets/original/image1.png").read_bytes() == logo.getvalue()
-
-
-def test_flat_opc_rejects_unsafe_part_names_and_missing_document():
-    ns = templates._FLAT_OPC
-    for name in ("/../outside", "/word/../outside", "/word/document.xml"):
-        invalid = (
-            f'<pkg:package xmlns:pkg="{ns}"><pkg:part pkg:name="{name}" pkg:contentType="text/xml">'
-            "<pkg:xmlData><test/></pkg:xmlData></pkg:part></pkg:package>"
-        )
-        with pytest.raises(ValueError):
-            templates.package_flat_opc(invalid.encode())
+        assert response.status_code == 422
+        assert client.get("/templates").json() == []
 
 
 def test_archive_renders_native_first_page(tmp_path, monkeypatch):
     from matplotlib.figure import Figure
 
     monkeypatch.setattr(templates, "get_wence_project_dir", lambda: tmp_path)
-    original, pdf = io.BytesIO(), io.BytesIO()
-    Document().save(original)
+    pdf = io.BytesIO()
     Figure(figsize=(2, 3)).savefig(pdf, format="pdf")
     uid = uuid4()
     entry = templates.save_template(
-        uid, "报告", "参考模板", "报告.docx", original.getvalue(), b'{"paragraphs":[]}', pdf.getvalue()
+        uid, "报告", "参考模板", "报告.docx", WORD_EXPORT, b'{"paragraphs":[]}', pdf.getvalue()
     )
     assert entry["previewPages"] == 1
     assert templates.get_preview_page(uid, 1).startswith(b"\x89PNG")
+
+
+def test_unusable_pdf_does_not_discard_the_template_or_break_preview_requests(tmp_path, monkeypatch):
+    monkeypatch.setattr(templates, "get_wence_project_dir", lambda: tmp_path)
+    uid = uuid4()
+    app = FastAPI()
+    app.include_router(router)
+    with TestClient(app) as client:
+        response = client.post(
+            "/templates",
+            data={"template_id": str(uid), "name": "报告", "instructions": "保留标题"},
+            files={
+                "original": ("报告.docx", WORD_EXPORT),
+                "document_json": ("document.json", b'{"paragraphs":[]}'),
+                "preview": ("preview.pdf", b"broken PDF"),
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["previewPages"] == 0
+        pdf = templates.get_template_original(uid).with_name("preview.pdf")
+        assert not pdf.exists()
+        assert client.get(f"/templates/{uid}/file").content == WORD_EXPORT
+        assert client.get(f"/templates/{uid}").json()["instructions"] == "保留标题\n"
+        pdf.write_bytes(b"broken after capture")
+        assert client.get(f"/templates/{uid}/pages/1").status_code == 404
 
 
 @pytest.mark.parametrize("create_blank", [False, True], ids=["named-open-target", "new-blank-target"])
@@ -237,10 +304,6 @@ def test_main_agent_archives_the_read_document_and_writes_from_edited_guide(tmp_
     monkeypatch.setattr(file_tools, "get_wence_project_dir", lambda: tmp_path)
     monkeypatch.setattr(skills, "get_skills_dir", skills.get_builtin_skills_dir)
     monkeypatch.setattr(skills, "get_user_settings_file", lambda: tmp_path / "settings.json")
-    source = Document()
-    source.add_paragraph("参考原稿")
-    original = io.BytesIO()
-    source.save(original)
     source_id, target_id = 31, -57
     events = {}
     body = {"paragraphs": [{"runs": [{"text": "参考原稿"}]}]}
@@ -261,7 +324,7 @@ def test_main_agent_archives_the_read_document_and_writes_from_edited_guide(tmp_
                 event["name"],
                 event["instructions"],
                 "参考.docx",
-                original.getvalue(),
+                WORD_EXPORT,
                 json.dumps(body).encode(),
             )
         elif event["type"] == "create_document":
@@ -337,7 +400,7 @@ def test_main_agent_archives_the_read_document_and_writes_from_edited_guide(tmp_
         if create_blank:
             assert f"documentId={target_id}" in writes[0]
         assert json.loads(writes[-1])["success"]
-        assert (tmp_path / folder / "original.docx").read_bytes() == original.getvalue()
+        assert (tmp_path / folder / "original.docx").read_bytes() == WORD_EXPORT
     finally:
         callback._current_chat_id.reset(token)
 
@@ -363,10 +426,46 @@ def test_existing_chat_download_link_still_serves_its_archived_draft(tmp_path, m
     folder = tmp_path / "documents" / uid.hex
     folder.mkdir(parents=True)
     path = folder / "旧稿.docx"
-    Document().save(path)
+    path.write_bytes(WORD_EXPORT)
     (folder / "~$旧稿.docx").touch()
     app = FastAPI()
     app.include_router(router)
     with TestClient(app) as client:
         assert client.get(f"/templates/output/{uid}/file").content == path.read_bytes()
         assert client.get(f"/templates/output/{uuid4()}/file").status_code == 404
+
+
+def test_read_file_always_delegates_uploaded_docx_to_editor(tmp_path, monkeypatch):
+    monkeypatch.setattr(file_tools, "get_wence_project_dir", lambda: tmp_path)
+    monkeypatch.setattr(file_tools, "get_stream_writer", lambda: None)
+    monkeypatch.setattr(callback, "has_active_chat", lambda: True)
+    upload = tmp_path / "uploads" / f"{uuid4().hex}_附件.docx"
+    upload.parent.mkdir()
+    upload.write_bytes(WORD_EXPORT)
+    events = []
+    monkeypatch.setattr(bridge, "get_stream_writer", lambda: events.append)
+    reply = {"success": True, "attachmentText": "第一段\n第二段\n第三段"}
+    monkeypatch.setattr(bridge, "wait_for_frontend_response", lambda request_id, timeout: reply)
+    read = file_tools.build_read_file("read").invoke
+    path = upload.relative_to(tmp_path).as_posix()
+    result = read({"path": f"{path}:2"})
+    assert "第二段" in result and "第一段" not in result
+    assert events[0]["type"] == "read_word_attachment" and events[0]["path"] == path
+    assert "opaque" not in str(events)
+    reply.clear()
+    reply.update(success=False, error="host rejected file")
+    assert "host rejected file" in read({"path": path})
+    monkeypatch.setattr(callback, "has_active_chat", lambda: False)
+    assert "read_document" in read({"path": path})
+    assert len(events) == 2
+
+
+def test_read_file_can_use_snapshot_after_original_is_removed(sample_template, monkeypatch):
+    path = templates.get_template_original(sample_template)
+    monkeypatch.setattr(file_tools, "get_wence_project_dir", lambda: path.parents[2])
+    monkeypatch.setattr(file_tools, "get_stream_writer", lambda: None)
+    path.unlink()
+    read = file_tools.build_read_file("read").invoke
+    folder = f"template/{sample_template}"
+    result = read({"path": f"{folder}/original.docx"})
+    assert "paragraphs" in result and result == read({"path": f"{folder}/document.json"})

@@ -123,7 +123,9 @@ def _live_layout_request(kind: str, doc_id: RequiredDocIdInput, **payload) -> di
 
 @tool
 def read_section_layout(docId: RequiredDocIdInput) -> dict:
-    """Read native section numbering, first/odd/even headers and footers, fields, links and text before editing."""
+    """Read native section headers, footers, fields, numbering and links before editing.
+    A null value means the editor cannot report it.
+    """
     return _live_layout_request("read_section_layout", docId)
 
 
@@ -131,8 +133,9 @@ def read_section_layout(docId: RequiredDocIdInput) -> dict:
 def set_section_layout(docId: RequiredDocIdInput, settings: list[SectionEdit]) -> dict:
     """Set native headers, footers and numbering by section. Submit all desired changes in one call. Inspect read_section_layout first.
     Story text replaces its entire contents; omit text for alignment or links alone. Following
-    linked sections inherit changes. WPS edits in place. Word opens a copy for fields (including
-    page numbers) or advanced settings. Report the destination and ask the user to save any new copy.
+    linked sections inherit changes. WPS edits in place and supports links, page formats and numbering restarts.
+    Word only edits first-section stories and opens a copy for fields when supported.
+    Report the destination and ask the user to save any new copy.
     """
     return _live_layout_request(
         "set_section_layout", docId, settings=[s.model_dump(exclude_none=True) for s in settings]
