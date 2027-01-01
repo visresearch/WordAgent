@@ -33,7 +33,7 @@ export async function readSectionLayout({ exportImages = false } = {}) {
         for (const variant of Object.keys(variants)) {
           const body = story(section, kind, variant);
           body.paragraphs.load('items/text,items/alignment');
-          body.inlinePictures.load('items/width,items/height,items/altTextDescription');
+          body.inlinePictures.load('items/width,items/height,items/altTextDescription,items/altTextTitle');
           const data = entry[kind][variant] = { linkedToPrevious: index ? null : false };
           stories.push({ body, data });
         }
@@ -52,7 +52,8 @@ export async function readSectionLayout({ exportImages = false } = {}) {
       }));
       data.images = [];
       for (const pic of body.inlinePictures.items) {
-        const image = { width: pic.width, height: pic.height, altText: pic.altTextDescription };
+        const image = { width: pic.width, height: pic.height, altText: pic.altTextDescription || pic.altTextTitle || '' };
+        if (pic.altTextTitle) image.altTextTitle = pic.altTextTitle;
         if (exportImages) {
           const exported = await exportImageToTemp(pic, context);
           if (exported.saved) image.url = exported.url;

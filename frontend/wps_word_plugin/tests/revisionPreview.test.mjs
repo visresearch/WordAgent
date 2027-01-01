@@ -125,7 +125,17 @@ function documentWith(revisions = []) {
   return doc;
 }
 
-test('AI 编辑使用文策AI作者，完成后恢复用户名且不接管协作者的修订', () => {
+function mockPlatform(t, platform) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { platform } });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'navigator', previous);
+    else delete globalThis.navigator;
+  });
+}
+
+test('Linux WPS 编辑使用文策AI作者，完成后恢复用户名且不接管协作者的修订', t => {
+  mockPlatform(t, 'Linux x86_64');
   const existing = revision({ type: 1, start: 1, end: 3, text: '已有内容', author: '张三' });
   const doc = documentWith([existing]);
   const state = beginTrackedEdit(doc);
@@ -145,7 +155,8 @@ test('AI 编辑使用文策AI作者，完成后恢复用户名且不接管协作
 });
 
 for (const action of ['accept', 'reject']) {
-  test(`Linux WPS 把修订署为账户用户时仍只${action}本轮 AI 修订`, () => {
+  test(`Linux WPS 把修订署为账户用户时仍只${action}本轮 AI 修订`, t => {
+    mockPlatform(t, 'Linux x86_64');
     const human = revision({ type: 2, start: 2, end: 6, text: '用户旧修订', author: '登录用户', date: '2026-07-27' });
     const doc = Object.assign(documentWith([human]), { DocID: 26 });
     let localMode = false;
@@ -191,7 +202,8 @@ for (const action of ['accept', 'reject']) {
   });
 }
 
-test('Linux WPS 改写同名修订后拒绝静默清除确认入口', () => {
+test('Linux WPS 改写同名修订后拒绝静默清除确认入口', t => {
+  mockPlatform(t, 'Linux x86_64');
   const doc = Object.assign(documentWith(), { DocID: 27 });
   doc.Application.UserName = '登录用户';
   const state = beginTrackedEdit(doc);
@@ -208,7 +220,8 @@ test('Linux WPS 改写同名修订后拒绝静默清除确认入口', () => {
   assert.match(alerts[0], /无法安全确认/);
 });
 
-test('Linux 旧版未记录归属的用户署名修订不会被按钮静默跳过', () => {
+test('Linux 旧版未记录归属的用户署名修订不会被按钮静默跳过', t => {
+  mockPlatform(t, 'Linux x86_64');
   const oldRevision = revision({ type: 2, start: 20, end: 24, text: '旧 AI 删除', author: '登录用户' });
   const doc = Object.assign(documentWith([oldRevision]), { DocID: 28 });
   const alerts = [];
@@ -221,15 +234,7 @@ test('Linux 旧版未记录归属的用户署名修订不会被按钮静默跳�
 });
 
 test('Windows WPS 保持原有用户名切换路径', (t) => {
-  const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { platform: 'Win32' } });
-  t.after(() => {
-    if (previousNavigator) {
-      Object.defineProperty(globalThis, 'navigator', previousNavigator);
-    } else {
-      delete globalThis.navigator;
-    }
-  });
+  mockPlatform(t, 'Win32');
   const doc = documentWith();
   Object.defineProperty(doc.Application, 'Options', { get() { assert.fail('Windows 不应访问本地用户信息设置'); } });
   const revisions = Object.getOwnPropertyDescriptor(doc, 'Revisions');

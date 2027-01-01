@@ -4,7 +4,7 @@ import socket
 import ssl
 import subprocess
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 
 from cryptography import x509
@@ -29,7 +29,7 @@ def _login_keychain() -> str:
     result = _security("login-keychain", "-d", "user")
     result.check_returncode()
     path = result.stdout.strip().strip('"')
-    if not Path(path).is_absolute():
+    if not PurePosixPath(path).is_absolute():
         raise RuntimeError("macOS did not return a login keychain")
     return path
 

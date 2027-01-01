@@ -10,7 +10,17 @@ for (const fail of [false, true]) {
     const previous = globalThis.window;
     t.after(() => { globalThis.window = previous; });
     t.mock.method(globalThis, 'fetch', async () => new Response('opaque'));
-    const close = t.mock.fn();
+    const selection = { Start: 2, End: 4, StoryType: 1 };
+    const duplicate = { ...selection, Select: t.mock.fn(() => Object.assign(selection, { Start: 2, End: 4 })) };
+    selection.Range = { Duplicate: duplicate };
+    const active = {
+      DocID: 1, Close: () => assert.fail('must not close active document'),
+      Activate: t.mock.fn(() => { window.Application.ActiveDocument = active; })
+    };
+    const close = t.mock.fn(() => {
+      window.Application.ActiveDocument = { DocID: 2 };
+      selection.Start = selection.End = 0;
+    });
     const remove = t.mock.fn();
     const write = t.mock.fn();
     const open = t.mock.fn(() => ({
@@ -21,7 +31,7 @@ for (const fail of [false, true]) {
       Close: close
     }));
     globalThis.window = { Application: {
-      ActiveDocument: { Close: () => assert.fail('must not close active document') },
+      ActiveDocument: active, Selection: selection,
       Documents: { Open: open }, Env: { GetTempPath: () => '/tmp' },
       FileSystem: { writeAsBinaryString: write, unlinkSync: remove }
     } };
@@ -33,6 +43,9 @@ for (const fail of [false, true]) {
     assert.equal(open.mock.calls[0].arguments[11], false);
     assert.deepEqual(close.mock.calls[0].arguments, [0]);
     assert.deepEqual(remove.mock.calls[0].arguments, [path]);
+    assert.equal(window.Application.ActiveDocument, active);
+    assert.deepEqual([selection.Start, selection.End], [2, 4]);
+    assert.equal(duplicate.Select.mock.callCount(), 1);
   });
 }
 

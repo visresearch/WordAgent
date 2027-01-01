@@ -11,9 +11,11 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.api.routes import files
-from app.services.documents import image_storage
+from app.services.documents import content, image_storage
+from app.services.documents.image_runs import ensure_image_payload_shape
 from app.services.middleware.image_paths import ImagePathMiddleware
 from app.services.tools import callback
+from app.services.tools.schemas import DocumentOutput, Run
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1cAAAAASUVORK5CYII=")
 DATA_IMAGE = "data:image/png;base64," + base64.b64encode(PNG).decode()
@@ -23,6 +25,34 @@ DATA_IMAGE = "data:image/png;base64," + base64.b64encode(PNG).decode()
 def image_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(image_storage, "get_temp_dir", lambda: tmp_path)
     return tmp_path
+
+
+def test_empty_text_does_not_hide_an_image_from_preparation_or_compact_reads(image_dir, monkeypatch):
+    path = image_dir / "image.png"
+    path.write_bytes(PNG)
+    image = {"url": str(path), "text": "", "altText": "完整图片描述", "altTextTitle": "短标题"}
+    document = DocumentOutput(
+        paragraphs=[{"pStyle": "pS_1", "runs": [image]}],
+        styles={"pS_1": ["left", 0, 0, 0, 0, 0, 0, "正文", 1]},
+    ).model_dump(exclude_none=True)
+    ensure_image_payload_shape(document)
+    run = document["paragraphs"][0]["runs"][0]
+    assert "text" not in run
+    assert run["type"] == "inline"
+    assert content.count_generated_blocks(document) == (1, 0, 1)
+    monkeypatch.setattr(content, "MAX_DOC_JSON_CHARS", 1)
+    compact = json.loads(content.compact_doc_json(document))["paragraphs"][0]["runs"][0]
+    assert compact["url"] == str(path)
+    assert compact["altText"] == "完整图片描述"
+    assert compact["altTextTitle"] == "短标题"
+
+
+def test_image_run_rejects_ambiguous_text_and_missing_paths():
+    with pytest.raises(ValueError, match="separate runs"):
+        Run(text="图前", url="temp/example.png")
+    with pytest.raises(ValueError, match="non-empty URL"):
+        Run(text="", url="  ")
+    assert Run(text="").text == ""
 
 
 def test_office_image_endpoint_saves_bytes_and_reuses_identical_pictures(image_dir):

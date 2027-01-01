@@ -196,6 +196,7 @@ def compact_doc_json(doc_json: dict) -> str:
                             "top",
                             "wrapType",
                             "altText",
+                            "altTextTitle",
                         )
                         and v is not None
                     }

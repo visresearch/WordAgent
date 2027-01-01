@@ -177,7 +177,7 @@ async function getParagraphLocationByParaID(paraID) {
   try {
     return await Word.run(async (context) => {
       const paragraphs = context.document.body.paragraphs;
-      paragraphs.load("items/uniqueLocalId");
+      paragraphs.load("items");
       await context.sync();
 
       const paraIDs = await resolveParagraphParaIDs(context, paragraphs.items);
@@ -1117,7 +1117,8 @@ async function exportImageToTemp(pic, context) {
       saved: true,
       width: pic.width,
       height: pic.height,
-      altText: pic.altTextTitle || pic.altTextDescription || "",
+      altText: pic.altTextDescription || pic.altTextTitle || "",
+      ...(pic.altTextTitle ? { altTextTitle: pic.altTextTitle } : {}),
     };
   } catch (e) {
     console.warn("[exportImageToTemp] Office InlinePicture 导出失败:", e);
@@ -1125,9 +1126,39 @@ async function exportImageToTemp(pic, context) {
   }
 }
 
-/**
- * 把段落内嵌入式图片接到 runs 末尾（与 WPS 在段末挂图片 run 的行为一致）。
- */
+// Word omits pictures from Paragraph.text. Count the text preceding each
+// picture, including when adjacent pictures share the same text offset.
+async function inlinePictureOffsets(para, pictures, context) {
+  try {
+    const start = para.getRange("Start");
+    const prefixes = pictures.map(pic => {
+      const prefix = start.expandTo(pic.getRange("Start"));
+      prefix.load("text");
+      return prefix;
+    });
+    await context.sync();
+    return prefixes.map(prefix => cleanText(prefix.text).length);
+  } catch (error) {
+    console.warn("[inlinePictureOffsets] 无法获取图片位置，将图片保留在段末", error);
+    return [];
+  }
+}
+
+function insertPictureAtOffset(runs, offset, picture) {
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i];
+    if (!run.text) continue;
+    if (offset < run.text.length) {
+      if (offset === 0) runs.splice(i, 0, picture);
+      else runs.splice(i, 1, { ...run, text: run.text.slice(0, offset) }, picture,
+        { ...run, text: run.text.slice(offset) });
+      return;
+    }
+    offset -= run.text.length;
+  }
+  runs.push(picture);
+}
+
 async function appendParagraphInlinePictureRuns(runs, para, context, loaded = false) {
   try {
     const pics = para.inlinePictures;
@@ -1138,12 +1169,13 @@ async function appendParagraphInlinePictureRuns(runs, para, context, loaded = fa
     if (!pics.items || pics.items.length === 0) {
       return;
     }
-    for (const pic of pics.items) {
+    const offsets = runs.length ? await inlinePictureOffsets(para, pics.items, context) : [];
+    for (const [index, pic] of pics.items.entries()) {
       const info = await exportImageToTemp(pic, context);
       if (!info.saved || !info.url) {
         continue;
       }
-      runs.push({
+      insertPictureAtOffset(runs, offsets[index] ?? Infinity, {
         type: "inline",
         url: info.url,
         width: info.width ?? null,
@@ -1152,6 +1184,7 @@ async function appendParagraphInlinePictureRuns(runs, para, context, loaded = fa
         top: null,
         wrapType: null,
         altText: info.altText || "",
+        ...(info.altTextTitle ? { altTextTitle: info.altTextTitle } : {}),
       });
     }
   } catch (e) {
@@ -1202,7 +1235,7 @@ async function loadImageAsBase64ForInsert(url) {
 }
 
 function isImageRun(run) {
-  return run?.text == null && run?.url != null;
+  return run?.url != null && (run.text == null || run.text === "");
 }
 
 async function prepareImages(elements) {
@@ -1495,15 +1528,17 @@ function normalizeParsedRun(run) {
   };
 }
 
-function ensureRunsHaveFontName(runs, fallbackFontName = "") {
+function finalizeParsedRuns(runs, fallbackFontName = "") {
   if (!Array.isArray(runs) || runs.length === 0) {
     return runs;
   }
   const fallback = String(fallbackFontName || "").trim() || DEFAULT_FALLBACK_FONT_NAME;
-  for (const run of runs) {
+  for (const [index, run] of runs.entries()) {
     if (!run || !Array.isArray(run.rStyle)) {
       continue;
     }
+    // Formula normalization can change the text length. Locate pictures first.
+    runs[index] = normalizeParsedRun(run);
     const current = String(run.rStyle[RSTYLE.FONT_NAME] || "").trim();
     if (!current) {
       run.rStyle[RSTYLE.FONT_NAME] = fallback;
@@ -1571,7 +1606,7 @@ function runsFromWordRanges(ranges, text, includeUnderlineColor) {
       runs.push({ text: part, rStyle });
     }
   }
-  return offset === text.length ? runs.map(normalizeParsedRun) : null;
+  return offset === text.length ? runs : null;
 }
 
 async function readFormattedParagraphs(context, paragraphs, includeUnderlineColor) {
@@ -1686,7 +1721,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
         }
 
         const allParas = context.document.body.paragraphs;
-        allParas.load("items/uniqueLocalId");
+        allParas.load("items");
         await context.sync();
 
         // endParaIndex === -1 表示解析到文档末尾
@@ -1713,7 +1748,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
         // 批量 load 范围内所有段落（完整属性）
         for (let idx = startParaIndex; idx <= endParaIndex; idx++) {
           allParas.items[idx].load(
-            "text,alignment,lineSpacing,firstLineIndent,leftIndent,rightIndent,spaceBefore,spaceAfter,style,isListItem,tableNestingLevel,lineUnitBefore,lineUnitAfter,outlineLevel,uniqueLocalId"
+            "text,alignment,lineSpacing,firstLineIndent,leftIndent,rightIndent,spaceBefore,spaceAfter,style,isListItem,tableNestingLevel,lineUnitBefore,lineUnitAfter,outlineLevel"
           );
         }
         // 范围外段落只需加载 tableNestingLevel（用于全文表格映射）
@@ -1839,7 +1874,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
                     : null;
 
                   const cellRuns = runsByParagraph.get(para) || [];
-                  ensureRunsHaveFontName(cellRuns, documentFallbackFontName);
+                  finalizeParsedRuns(cellRuns, documentFallbackFontName);
                   paragraphsData.push({
                     pStyle: readParagraphPStyle(para),
                     runs: cellRuns,
@@ -1904,7 +1939,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
 
           const runs = runsByParagraph.get(para) || [];
           await appendParagraphInlinePictureRuns(runs, para, context);
-          ensureRunsHaveFontName(runs, documentFallbackFontName);
+          finalizeParsedRuns(runs, documentFallbackFontName);
 
           rangeResult.paragraphs.push({
             pStyle: readParagraphPStyle(para),
@@ -1921,7 +1956,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
 
       // 加载段落和表格（核心，不可失败）
       const paragraphs = range.paragraphs;
-      paragraphs.load("items/uniqueLocalId");
+      paragraphs.load("items");
       const tables = range.tables;
       tables.load("items");
       await context.sync();
@@ -2040,7 +2075,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
               const paragraphsData = [];
               for (const para of cellParas.items) {
                 const runs = runsByParagraph.get(para) || [];
-                ensureRunsHaveFontName(runs, documentFallbackFontName);
+                finalizeParsedRuns(runs, documentFallbackFontName);
                 paragraphsData.push({ pStyle: readParagraphPStyle(para), runs });
               }
 
@@ -2073,7 +2108,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
       // === 解析段落 ===
       // 始终从 body.paragraphs 获取段落，数组下标即全文索引
       const bodyParas = context.document.body.paragraphs;
-      bodyParas.load("items/uniqueLocalId");
+      bodyParas.load("items");
       await context.sync();
 
       if (bodyParas.items && bodyParas.items.length > 0) {
@@ -2097,7 +2132,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
 
         for (const para of bodyParas.items) {
           para.load(
-            "text,alignment,lineSpacing,firstLineIndent,leftIndent,rightIndent,spaceBefore,spaceAfter,style,isListItem,tableNestingLevel,lineUnitBefore,lineUnitAfter,outlineLevel,uniqueLocalId"
+            "text,alignment,lineSpacing,firstLineIndent,leftIndent,rightIndent,spaceBefore,spaceAfter,style,isListItem,tableNestingLevel,lineUnitBefore,lineUnitAfter,outlineLevel"
           );
         }
         await context.sync();
@@ -2194,7 +2229,7 @@ async function parseDocxToJSON(scope = "selection", startParaIndex, endParaIndex
 
           const runs = runsByParagraph.get(para) || [];
           await appendParagraphInlinePictureRuns(runs, para, context);
-          ensureRunsHaveFontName(runs, documentFallbackFontName);
+          finalizeParsedRuns(runs, documentFallbackFontName);
 
           const paragraphData = {
             pStyle: readParagraphPStyle(para),
@@ -2694,6 +2729,7 @@ async function generateDocxFromJSON(jsonData, insertParaID) {
               const endR = newParagraph.getRange(targetCellBody ? "Content" : "End");
               const pic = endR.insertInlinePictureFromBase64(b64, Word.InsertLocation.end);
               if (run.altText != null) pic.altTextDescription = run.altText;
+              if (run.altTextTitle != null) pic.altTextTitle = run.altTextTitle;
               if (run.width) {
                 pic.width = run.width;
               }
@@ -3127,7 +3163,7 @@ async function insertBreakAfterParagraph(paraID, breakType) {
   try {
     return await Word.run(async (context) => {
       const paragraphs = context.document.body.paragraphs;
-      paragraphs.load("items/uniqueLocalId");
+      paragraphs.load("items");
       await context.sync();
       const paraIDs = await resolveParagraphParaIDs(context, paragraphs.items);
       const targetIndex = paraIDs.findIndex((id) => id === normalizedParaID);
@@ -3143,7 +3179,7 @@ async function insertBreakAfterParagraph(paraID, breakType) {
 
       await ensureAllParagraphsHaveHiddenBookmarks(context);
       const updatedParagraphs = context.document.body.paragraphs;
-      updatedParagraphs.load("items/uniqueLocalId");
+      updatedParagraphs.load("items");
       await context.sync();
       const updatedIDs = await resolveParagraphParaIDs(context, updatedParagraphs.items);
       const paragraphAfterIndex =
@@ -3209,7 +3245,7 @@ async function deleteDocxPara(startParaID, endParaID = null) {
 
       const tableParagraphs = tables.items.map(table => {
         const items = table.getRange('Whole').paragraphs;
-        items.load('items/uniqueLocalId');
+        items.load('items');
         return { table, items };
       });
       await context.sync();
@@ -3296,7 +3332,7 @@ async function copyDocxRange(startParaID, endParaID, insertID, isCurrent) {
     const tableRanges = tables.items.map(table => {
       const range = table.getRange('Whole');
       const members = range.paragraphs;
-      members.load('items/uniqueLocalId');
+      members.load('items');
       return { range, members };
     });
     if (tableRanges.length) await context.sync();

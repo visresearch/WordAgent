@@ -92,6 +92,65 @@ test('autosaved cloud documents with a local cache still use the live export', a
   assert.equal(doc.SaveCopyAs.mock.callCount(), 1);
 });
 
+test('a no-op SaveCopyAs falls back to the entire live range and trims only the extra mark on the copy', async t => {
+  const { app, doc, remove } = fixture(t, {
+    DocID: 1, Saved: false, TrackRevisions: true, SaveCopyAs: t.mock.fn(), Paragraphs: { Count: 2 },
+    Content: { Text: '未保存\r\r', ExportFragment: t.mock.fn() }
+  });
+  const copy = {
+    FullName: temp, DocID: 2, Content: { Text: doc.Content.Text + '\r' },
+    TrackRevisions: false, Saved: false,
+    Paragraphs: {
+      Count: 3,
+      Item(index) {
+        assert.equal(index, 3);
+        return { Range: { Delete() {
+          assert.equal(copy.TrackRevisions, false);
+          copy.Content.Text = copy.Content.Text.slice(0, -1);
+          copy.Paragraphs.Count--;
+        } } };
+      }
+    },
+    Save() {
+      assert.equal(copy.TrackRevisions, true);
+      copy.Saved = true;
+    },
+    Close: t.mock.fn()
+  };
+  app.ActiveDocument = doc;
+  app.Documents = { Open: t.mock.fn(() => copy) };
+  app.FileSystem.ReadFileAsArrayBuffer = () => copy.Saved ? bytes : new Uint8Array();
+  const result = await captureWpsDocument(app, doc, requestId, 'Fallback');
+  assert.deepEqual(doc.Content.ExportFragment.mock.calls[0].arguments, [temp, 12]);
+  assert.deepEqual(app.Documents.Open.mock.calls[0].arguments.slice(0, 4), [temp, false, false, false]);
+  assert.equal(app.Documents.Open.mock.calls[0].arguments[11], false);
+  assert.equal(copy.Content.Text, '未保存\r\r');
+  assert.equal(doc.Saved, false);
+  assert.deepEqual(new Uint8Array(await result.file.arrayBuffer()), bytes);
+  assert.deepEqual(copy.Close.mock.calls[0].arguments, [0]);
+  assert.deepEqual(remove.mock.calls[0].arguments, [temp]);
+});
+
+for (const mode of ['incomplete', 'source']) {
+  test('unsaved template export refuses an unsafe copy: ' + mode, async t => {
+    t.mock.method(console, 'warn', () => {});
+    const { app, doc, remove } = fixture(t, {
+      DocID: 1, Saved: false, Content: { Text: '完整正文\r', ExportFragment() {} },
+      InlineShapes: { Count: 1 }
+    });
+    const copy = {
+      FullName: temp, DocID: mode === 'source' ? 1 : 2, Content: { Text: doc.Content.Text },
+      InlineShapes: { Count: 0 }, Save: t.mock.fn(), Close: t.mock.fn()
+    };
+    app.ActiveDocument = { DocID: 3 };
+    app.Documents = { Open: () => copy };
+    await assert.rejects(captureWpsDocument(app, doc, requestId, 'Fallback'), /完整副本/);
+    assert.equal(copy.Save.mock.callCount(), 0);
+    assert.equal(copy.Close.mock.callCount(), mode === 'source' ? 0 : 1);
+    assert.equal(remove.mock.callCount(), 1);
+  });
+}
+
 test('unsupported native exports never read document XML', async t => {
   const { app, doc, remove } = fixture(t, { SaveCopyAs() { throw new Error('unsupported'); } });
   t.mock.method(console, 'warn', () => {});

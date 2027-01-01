@@ -283,16 +283,14 @@ def save_template(
         (folder / "assets").mkdir()
         _archive_images(document, folder, destination)
         preview_pages = 0
-        if preview:
-            if len(preview) > MAX_TEMPLATE_BYTES:
-                raise ValueError("Template preview exceeds 50 MB")
+        if preview and len(preview) <= MAX_TEMPLATE_BYTES:
             pdf = folder / "preview.pdf"
-            pdf.write_bytes(preview)
             try:
+                pdf.write_bytes(preview)
                 preview_pages = pdf_preview(pdf)
-            except ValueError as exc:
+            except (OSError, ValueError, RuntimeError) as exc:
                 # A failed optional host export must not discard a valid original and guide.
-                pdf.unlink()
+                pdf.unlink(missing_ok=True)
                 get_logger(__name__).warning("模板 %s 的 PDF 预览不可用：%s", template_id, exc)
         metadata = _TemplateMetadata(
             id=str(template_id),

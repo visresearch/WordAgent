@@ -263,8 +263,10 @@ def test_archive_renders_native_first_page(tmp_path, monkeypatch):
     assert templates.get_preview_page(uid, 1).startswith(b"\x89PNG")
 
 
-def test_unusable_pdf_does_not_discard_the_template_or_break_preview_requests(tmp_path, monkeypatch):
+@pytest.mark.parametrize("preview", [b"broken PDF", b"x" * 65], ids=["invalid", "oversized"])
+def test_unusable_pdf_does_not_discard_the_template_or_break_preview_requests(tmp_path, monkeypatch, preview):
     monkeypatch.setattr(templates, "get_wence_project_dir", lambda: tmp_path)
+    monkeypatch.setattr(templates, "MAX_TEMPLATE_BYTES", 64)
     uid = uuid4()
     app = FastAPI()
     app.include_router(router)
@@ -275,7 +277,7 @@ def test_unusable_pdf_does_not_discard_the_template_or_break_preview_requests(tm
             files={
                 "original": ("报告.docx", WORD_EXPORT),
                 "document_json": ("document.json", b'{"paragraphs":[]}'),
-                "preview": ("preview.pdf", b"broken PDF"),
+                "preview": ("preview.pdf", preview),
             },
         )
         assert response.status_code == 200, response.text

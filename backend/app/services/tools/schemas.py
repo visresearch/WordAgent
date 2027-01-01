@@ -68,6 +68,7 @@ class Run(BaseModel):
         description="Floating wrap type: inline/topBottom/square/none/tight/through/behindText/inFrontOfText",
     )
     altText: str | None = Field(default=None, description="Alternative text")
+    altTextTitle: str | None = Field(default=None, description="Word picture title, separate from altText")  # noqa: N815
 
     @model_validator(mode="before")
     @classmethod
@@ -77,12 +78,20 @@ class Run(BaseModel):
         return data
 
     @model_validator(mode="after")
-    def validate_formula(self):
+    def validate_content(self):
         if self.formula is not None:
             if not self.formula.strip():
                 raise ValueError("formula requires non-empty LaTeX source")
             if self.text is not None or self.url is not None:
                 raise ValueError("A formula run cannot also contain text or an image URL")
+        if self.url is not None:
+            if not self.url.strip():
+                raise ValueError("An image run requires a non-empty URL or file path")
+            if self.text:
+                raise ValueError("Use separate runs for text and an image URL")
+            # Some clients send an empty text placeholder alongside the URL.
+            # Normalize it before image preparation, counting, and MCP serialization.
+            self.text = None
         return self
 
 

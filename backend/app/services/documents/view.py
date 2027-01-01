@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 from uuid import UUID
 
-from PySide6.QtCore import QBuffer, QIODevice, QSize, Qt
+from PySide6.QtCore import QBuffer, QFile, QIODevice, QSize, Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtPdf import QPdfDocument
 
@@ -58,9 +58,15 @@ def _white_canvas(width: int, height: int) -> QImage:
 
 def pdf_preview(path: Path, page: int | None = None) -> bytes | int:
     """Count pages in an archived PDF or render a one-based page as a gallery PNG."""
+    # Qt can keep a failed filename load open until the exception traceback is
+    # released. Own the device so Windows can discard a bad preview immediately.
+    source = QFile(str(path))
+    if not source.open(QIODevice.OpenModeFlag.ReadOnly):
+        raise ValueError("Cannot open the template preview")
     pdf = QPdfDocument(None)
     try:
-        if pdf.load(str(path)) != QPdfDocument.Error.None_ or not pdf.pageCount():
+        pdf.load(source)
+        if pdf.status() != QPdfDocument.Status.Ready or not pdf.pageCount():
             raise ValueError("Cannot open the template preview")
         if page is None:
             return pdf.pageCount()
@@ -77,6 +83,7 @@ def pdf_preview(path: Path, page: int | None = None) -> bytes | int:
         return bytes(buf.data())
     finally:
         pdf.close()
+        source.close()
 
 
 def render_document_view(pdf: bytes, request_id: UUID, page_start: int, page_end: int, mode: ViewMode) -> None:

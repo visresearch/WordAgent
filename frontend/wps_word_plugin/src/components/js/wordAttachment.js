@@ -1,6 +1,7 @@
 import { strFromU8 } from 'fflate';
 import { fetchWordAttachment } from '../../../../shared/js/wordAttachment.mjs';
 import api from './api.js';
+import { withTemporaryDocument } from './documentFiles.js';
 
 export async function readWordAttachment(request, isCurrent) {
   const app = window.Application;
@@ -18,26 +19,15 @@ export async function readWordAttachment(request, isCurrent) {
   if (!/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(dir)) throw new Error('WPS 未提供本地临时目录。');
   const path = dir.replace(/[\\/]+$/, '') + '/wence-read-' + request.requestId + '.docx';
   if (!isCurrent()) throw new Error('操作已停止。');
-  let temporary;
   try {
     if (fs.writeAsBinaryString(path, strFromU8(bytes, true)) === false) throw new Error('无法创建附件临时副本。');
-    // ReadOnly, AddToRecentFiles=false and Visible=false. Never save or close
-    // the active document, even if reading the attachment fails.
-    const active = app.ActiveDocument;
-    const opened = app.Documents.Open(path, false, true, false, '', '', false, '', '', 0, 0, false);
-    if (!opened || opened === active || (active?.DocID != null && opened.DocID === active.DocID)) {
-      throw new Error('WPS 未能独立打开附件。');
-    }
-    temporary = opened;
-    const text = temporary?.Content?.Text;
-    if (typeof text !== 'string') throw new Error('WPS 无法读取此附件。');
-    return { attachmentText: text.replace(/\r\u0007/g, '\n').replace(/\r/g, '\n') };
+    return withTemporaryDocument(app, path, { readOnly: true }, temporary => {
+      const text = temporary.Content?.Text;
+      if (typeof text !== 'string') throw new Error('WPS 无法读取此附件。');
+      return { attachmentText: text.replace(/\r\u0007/g, '\n').replace(/\r/g, '\n') };
+    });
   } finally {
-    try {
-      temporary?.Close(0);
-    } finally {
-      if (fs.unlinkSync) fs.unlinkSync(path);
-      else fs.Remove(path);
-    }
+    if (fs.unlinkSync) fs.unlinkSync(path);
+    else fs.Remove(path);
   }
 }
